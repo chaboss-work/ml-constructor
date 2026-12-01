@@ -3600,6 +3600,18 @@ def test_every_broken_graph_is_explained_and_repaired():
     print(f"[stage21] {len(BROKEN_GRAPHS)} broken graphs explained and repaired with the buttons alone")
 
 
+import numpy as _np  # noqa: E402
+
+
+#: a small autoencoder (it gives back its input: no classes to rate — Stage 25's Try it refuses it)
+_AUTOENCODER = {"nodes": [{"id": "in", "type": "Input", "params": {"shape": [8]}},
+                          {"id": "enc", "type": "Linear", "params": {"out_features": 3}},
+                          {"id": "dec", "type": "Linear", "params": {"out_features": 8}},
+                          {"id": "out", "type": "Output", "params": {"any_shape": True}}],
+                "edges": [["in", "enc"], ["enc", "dec"], ["dec", "out"]],
+                "train": {"dataset": "blobs", "epochs": 1}}
+
+
 def test_every_code_is_explained_with_a_fix():
     """Every code of the catalogue has a title, why and what to do in plain words, its
     glossary words defined, and at least one fix — offered for a real case."""
@@ -3625,13 +3637,16 @@ def test_every_code_is_explained_with_a_fix():
         lambda: mlc.read_weights(_newer_weights()),                              # weights_newer
         lambda: W.fit_state_dict(torch.nn.Linear(4, 3), {"weight": torch.zeros(5, 4), "bias": torch.zeros(5)}),
         lambda: mlc.run_path("0123456789abcdef"),                                # run_missing
+        lambda: mnist_like(_np.zeros(5)),                                        # predict_input
+        lambda: mlc.predict(GraphSpec.model_validate(_AUTOENCODER), "0123456789abcdef", input=[0.0] * 8),
     ):
         try:
             call()
         except (GraphError, KeyError) as exc:
             raised.append(exc)
     assert {getattr(e, "code", None) for e in raised} >= {
-        "too_big", "task_inputs", "weights_file", "weights_unsafe", "weights_newer", "weights_mismatch", "run_missing"}, \
+        "too_big", "task_inputs", "weights_file", "weights_unsafe", "weights_newer", "weights_mismatch", "run_missing",
+        "predict_input", "predict_needs_classifier"}, \
         [getattr(e, "code", None) for e in raised]
     for exc in raised:
         p = mlc.describe_error(exc, mlp)
@@ -4168,6 +4183,119 @@ def test_numbers_agree_in_russian():
     print("[stage24] numbers agree with their nouns in Russian (1 нода, 2 ноды, 5 нод)")
 
 
+# --------------------------------------------------------------------------- #
+# Stage 25 — try the model
+# --------------------------------------------------------------------------- #
+import numpy as np  # noqa: E402
+
+from mlconstructor.predict import class_labels, fit_picture, mnist_like  # noqa: E402
+from mlconstructor.weights import fit_state_dict as _fit_sd  # noqa: E402
+from mlconstructor.weights import load_run as _load_run  # noqa: E402
+
+
+def _offline_probs(spec_dict: dict, run_id: str, x) -> list[float]:
+    """What a run's weights make of ``x``, computed here without /predict — the offline result."""
+    model, _b = mlc.build_model(GraphSpec.model_validate(spec_dict))
+    mapped, _how = _fit_sd(model, _load_run(run_id)["state_dict"])
+    model.load_state_dict(mapped)
+    model.eval()
+    with torch.no_grad():
+        scores = model(torch.from_numpy(np.ascontiguousarray(x, dtype=np.float32))[None])
+    return torch.softmax(scores[0].double(), dim=-1).tolist()
+
+
+def _stroke_digit(size: int = 84) -> np.ndarray:
+    """A "1" drawn the way the page draws: white strokes on black, off-centre."""
+    img = np.zeros((size, size), dtype=np.float32)
+    img[size // 8: size - size // 6, size // 2 - 3: size // 2 + 3] = 255
+    img[size // 8: size // 8 + 6, size // 2 - 12: size // 2 + 3] = 255
+    return img
+
+
+def test_predict_matches_the_offline_result():
+    """/predict gives exactly what the run's weights compute offline — for a row, for a picture
+    brought to the Input's size, and for a drawn digit made MNIST-like."""
+    st, res = _post("/train", RUN_MLP)
+    run = res["run_id"]
+    n = next(nd for nd in RUN_MLP["nodes"] if nd["type"] == "Input")["params"]["shape"][0]
+    rng = np.random.default_rng(25)
+    for _ in range(3):
+        row = rng.normal(size=n).round(3).tolist()
+        st, p = _post("/predict", {"spec": RUN_MLP, "run_id": run, "input": row})
+        assert st == 200, p
+        off = _offline_probs(RUN_MLP, run, row)
+        assert np.allclose(p["probs"], off, atol=1e-12) and abs(sum(p["probs"]) - 1) < 1e-9, (p["probs"], off)
+        assert p["prediction"] == int(np.argmax(off)) and p["confidence"] == max(p["probs"])
+        assert [t["index"] for t in p["top"]] == sorted(range(len(off)), key=lambda i: (-off[i], i))[:3]
+        assert p["labels"] == [str(i) for i in range(len(off))] and p["note"] is None
+    # a picture network: a drawing, brought to the Input's size, gives the offline result too
+    cnn = {**CNN_MLP, "train": {**CNN_MLP["train"], "dataset": "blobs", "epochs": 1, "samples": 256}}
+    st, r2 = _post("/train", cnn)
+    img = _stroke_digit()
+    st, p2 = _post("/predict", {"spec": cnn, "run_id": r2["run_id"], "image": img.tolist(), "invert": "no"})
+    seen = fit_picture(img, (1, 28, 28), "no")
+    assert st == 200 and np.allclose(p2["probs"], _offline_probs(cnn, r2["run_id"], seen), atol=1e-12), p2
+    # MNIST: the same weights, the graph set to MNIST — the drawing is made like MNIST's digits
+    mn = {**cnn, "train": {**cnn["train"], "dataset": "mnist"}}
+    st, p3 = _post("/predict", {"spec": mn, "run_id": r2["run_id"], "image": img.tolist()})
+    want = mnist_like(img)[None]
+    assert st == 200 and np.allclose(np.asarray(p3["input_used"]), want, atol=1e-4), p3.get("note")
+    assert np.allclose(p3["probs"], _offline_probs(mn, r2["run_id"], want), atol=1e-12)
+    assert "MNIST" in p3["note"]
+    print(f"[stage25] /predict = the offline result for rows, a picture and a drawn digit made MNIST-like "
+          f"(guess {p3['prediction']} at {p3['confidence']:.3f})")
+
+
+def test_pictures_are_made_like_the_training_ones():
+    img = _stroke_digit()
+    out = mnist_like(img)
+    ys, xs = np.nonzero(out > 0.1)
+    assert out.shape == (28, 28) and max(ys.max() - ys.min(), xs.max() - xs.min()) + 1 <= 20
+    m = out.sum()
+    cy = float((np.arange(28)[:, None] * out).sum() / m)
+    cx = float((np.arange(28)[None, :] * out).sum() / m)
+    assert abs(cy - 13.5) <= 0.6 and abs(cx - 13.5) <= 0.6, (cy, cx)  # centred by its mass, as MNIST is
+    assert np.allclose(mnist_like(255 - img), out)  # dark ink on light paper is turned around
+    assert np.allclose(mnist_like(img / 255), out)  # 0…1 values read the same as 0…255
+    assert not mnist_like(np.zeros((40, 40))).any()  # nothing drawn: an empty picture
+    small = np.zeros((10, 10))
+    small[2:8, 4:6] = 255
+    ys2, _xs2 = np.nonzero(mnist_like(small) > 0.1)
+    assert ys2.max() - ys2.min() + 1 == 20  # a tiny drawing is enlarged to MNIST's 20 px
+    pic = fit_picture(np.full((64, 48), 128.0), (3, 32, 32))
+    assert pic.shape == (3, 32, 32) and np.allclose(pic, 128 / 255, atol=1e-6)
+    assert class_labels("cifar10", 10)[:2] == ["airplane", "automobile"]
+    assert class_labels("mnist", 10) == [str(i) for i in range(10)] and class_labels("blobs", 3) == ["0", "1", "2"]
+    with language("ru"):
+        assert class_labels("cifar10", 10)[:3] == ["самолёт", "автомобиль", "птица"]
+    print("[stage25] a drawing is made MNIST-like (white on black, 20×20, centred by mass); pictures resized; "
+          "CIFAR-10 names in both languages")
+
+
+def test_predict_explains_what_does_not_fit():
+    st, res = _post("/train", RUN_MLP)
+    run = res["run_id"]
+    for body in ({"input": [1, 2, 3]}, {"image": [[0, 255], [255, 0]]}, {}):
+        st, bad = _post("/predict", {"spec": RUN_MLP, "run_id": run, **body})
+        assert st == 422 and bad["error"]["code"] == "predict_input", bad
+    st, gone = _post("/predict", {"spec": RUN_MLP, "run_id": "0123456789abcdef", "input": [0.0]})
+    assert st == 404, gone
+    ae = {"nodes": [{"id": "in", "type": "Input", "params": {"shape": [8]}},
+                    {"id": "enc", "type": "Linear", "params": {"out_features": 3}},
+                    {"id": "dec", "type": "Linear", "params": {"out_features": 8}},
+                    {"id": "out", "type": "Output", "params": {"any_shape": True}}],
+          "edges": [["in", "enc"], ["enc", "dec"], ["dec", "out"]],
+          "train": {"dataset": "blobs", "epochs": 1}}
+    st, gen = _post("/predict", {"spec": ae, "run_id": run, "input": [0.0] * 8})
+    assert st == 422 and gen["error"]["code"] == "predict_needs_classifier", gen
+    body = json.dumps({"spec": RUN_MLP, "run_id": run, "input": [1, 2, 3]}).encode()
+    st, ru = _asgi("POST", "/predict", body, extra_headers=[(b"accept-language", b"ru")])
+    assert st == 422 and _CYR.search(ru["error"]["title"]) and _CYR.search(ru["detail"]), ru
+    st, health = _asgi("GET", "/health")
+    assert health["api"] == mlc.API_LEVEL >= 25
+    print("[stage25] a wrong input, no input, a gone run and a generative network are explained (in Russian too)")
+
+
 if __name__ == "__main__":
     test_layer_catalog()
     test_build_summary_shapes()
@@ -4302,8 +4430,11 @@ if __name__ == "__main__":
     test_backend_speaks_russian()
     test_language_follows_the_request()
     test_numbers_agree_in_russian()
+    test_predict_matches_the_offline_result()
+    test_pictures_are_made_like_the_training_ones()
+    test_predict_explains_what_does_not_fit()
     print(
         "\nALL CHECKS PASSED (v1 + Stage 1 + Stage 2 + Stage 3 + Stage 4 + Stage 5 + Stage 6 "
         "+ Stage 7 + Stage 8 + Stage 9 + Stage 10 offline + Stage 11 + Stage 12 + Stage 13 + Stage 14 "
-        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22 + Stage 23 + Stage 24)"
+        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22 + Stage 23 + Stage 24 + Stage 25)"
     )

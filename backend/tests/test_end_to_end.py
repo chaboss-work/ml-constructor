@@ -3639,6 +3639,7 @@ def test_every_code_is_explained_with_a_fix():
         lambda: mlc.run_path("0123456789abcdef"),                                # run_missing
         lambda: mnist_like(_np.zeros(5)),                                        # predict_input
         lambda: mlc.predict(GraphSpec.model_validate(_AUTOENCODER), "0123456789abcdef", input=[0.0] * 8),
+        lambda: mlc.inspect_run(GraphSpec.model_validate(_AUTOENCODER), "0123456789abcdef"),  # inside_needs_classifier
     ):
         try:
             call()
@@ -3646,7 +3647,7 @@ def test_every_code_is_explained_with_a_fix():
             raised.append(exc)
     assert {getattr(e, "code", None) for e in raised} >= {
         "too_big", "task_inputs", "weights_file", "weights_unsafe", "weights_newer", "weights_mismatch", "run_missing",
-        "predict_input", "predict_needs_classifier"}, \
+        "predict_input", "predict_needs_classifier", "inside_needs_classifier"}, \
         [getattr(e, "code", None) for e in raised]
     for exc in raised:
         p = mlc.describe_error(exc, mlp)
@@ -4296,6 +4297,276 @@ def test_predict_explains_what_does_not_fit():
     print("[stage25] a wrong input, no input, a gone run and a generative network are explained (in Russian too)")
 
 
+# --------------------------------------------------------------------------- #
+# Stage 26 — inside the model
+# --------------------------------------------------------------------------- #
+import math  # noqa: E402
+
+from mlconstructor.watch import GRAD_BINS, VANISH_RATIO, WEIGHT_BINS, LayerWatch, grads_hist  # noqa: E402
+
+
+def _deep_sigmoid(depth: int = 8) -> dict:
+    """A deep stack of Sigmoids without normalization: the classic network whose gradients fade."""
+    nodes = [{"id": "in", "type": "Input", "params": {"shape": [16]}}]
+    edges, prev = [], "in"
+    for i in range(depth):
+        nodes += [{"id": f"fc{i}", "type": "Linear", "params": {"out_features": 32}},
+                  {"id": f"s{i}", "type": "Sigmoid", "params": {}}]
+        edges += [[prev, f"fc{i}"], [f"fc{i}", f"s{i}"]]
+        prev = f"s{i}"
+    nodes += [{"id": "head", "type": "Linear", "params": {"out_features": 4}}, {"id": "out", "type": "Output", "params": {}}]
+    edges += [[prev, "head"], ["head", "out"]]
+    return {"nodes": nodes, "edges": edges,
+            "train": {"dataset": "blobs", "epochs": 4, "lr": 0.1, "optimizer": "sgd", "samples": 1024, "num_classes": 4}}
+
+
+def _library(arch: str, dataset: str, **train) -> dict:
+    """A library architecture on MNIST or CIFAR-10 — its Input set to the dataset's pictures (and a ViT's
+    patches to a size that divides them) — trained small."""
+    spec = get_architecture(arch).model_dump()
+    shape = [1, 28, 28] if dataset == "mnist" else [3, 32, 32]
+    nodes = []
+    for nd in spec["nodes"]:
+        if nd["type"] == "Input":
+            nd = {**nd, "params": {**nd["params"], "shape": shape}}
+        if nd["type"] == "PatchEmbed" and dataset == "cifar10":
+            nd = {**nd, "params": {**nd["params"], "patch_size": 8}}
+        nodes.append(nd)
+    return {**spec, "nodes": nodes,
+            "train": {**spec["train"], "dataset": dataset, "samples": 400, "epochs": 2, "batch_size": 64, **train}}
+
+
+def test_layers_are_watched_while_training():
+    """Every layer with weights is followed, in the graph's order: a snapshot before training and
+    after every epoch. The weights' histogram holds every weight, the gradients' every gradient."""
+    st, r = _post("/train", RUN_MLP)
+    assert st == 200, r
+    _model, build = mlc.build_model(GraphSpec.model_validate(RUN_MLP))
+    sizes = {lay.id: lay.num_params for lay in build.layers if lay.num_params}
+    assert [t["id"] for t in r["layers"]] == list(sizes) and r["layers_total"] == len(sizes), r["layers"]
+    epochs = RUN_MLP["train"]["epochs"]
+    for t in r["layers"]:
+        assert t["epochs"] == list(range(epochs + 1)) and t["params"] == sizes[t["id"]] and t["type"] == "Linear"
+        for h in t["weights"]:
+            assert len(h["counts"]) == WEIGHT_BINS and sum(h["counts"]) == t["params"] and h["lo"] < h["hi"], h
+        assert t["grads"][0] is None and t["grad_rms"][0] is None  # before training: no gradients yet
+        for h in t["grads"][1:]:
+            assert len(h["counts"]) == GRAD_BINS and sum(h["counts"]) + h["zeros"] == t["params"], h
+        assert all(v is not None and v > 0 for v in t["grad_rms"][1:]) and not any(t["broken"])
+        assert t["weights"][0] != t["weights"][-1] and len(t["weight_rms"]) == epochs + 1  # the weights moved
+    assert r["grad_warnings"] == [] and r["early_stop"] == 0 and r["best_epoch"] is None
+    assert r["stopped_epoch"] is None and r["diverged_step"] is None
+    # a long run keeps a snapshot every few epochs, the last one always
+    long = {**RUN_MLP, "train": {**RUN_MLP["train"], "epochs": 45, "samples": 128}}
+    st, r2 = _post("/train", long)
+    ep = r2["layers"][0]["epochs"]
+    assert ep[0] == 0 and ep[-1] == 45 and len(ep) <= 32 and ep == sorted(set(ep)), ep
+    print(f"[stage26] {len(sizes)} layers followed over {epochs} epochs (histograms of every weight and gradient); "
+          f"a 45-epoch run keeps {len(ep)} snapshots")
+
+
+def test_gradients_that_vanish_or_explode_are_told():
+    """Gradients fading on the way back to the input, and steps so big the numbers break, are told in
+    plain words; a run whose numbers break stops before the step and keeps weights that work."""
+    st, r = _post("/train", _deep_sigmoid())
+    v = [w for w in r["grad_warnings"] if w["kind"] == "vanishing"]
+    assert len(v) == 1 and v[0]["ids"][0] == "fc0" and "head" not in v[0]["ids"] and v[0]["value"] < VANISH_RATIO, r["grad_warnings"]
+    rms = {t["id"]: t["grad_rms"][-1] for t in r["layers"]}
+    assert rms["fc0"] < rms["fc4"] < rms["fc7"] < rms["head"], rms  # fainter and fainter towards the input
+    body = json.dumps(_deep_sigmoid()).encode()
+    st, ru = _asgi("POST", "/train", body, extra_headers=[(b"accept-language", b"ru")])
+    assert st == 200 and _CYR.search(ru["grad_warnings"][0]["text"]) and "млн" in ru["grad_warnings"][0]["text"], ru["grad_warnings"]
+    # a step far too big: training stops before the step that would break the weights, and says why
+    hot = {**RUN_MLP, "train": {**RUN_MLP["train"], "lr": 1e4, "optimizer": "sgd"}}
+    st, h = _post("/train", hot)
+    assert st == 200 and h["diverged_step"] and h["steps"] == h["diverged_step"] - 1, h.get("detail")
+    e = [w for w in h["grad_warnings"] if w["kind"] == "exploding"]
+    assert e and set(e[0]["ids"]) == {t["id"] for t in h["layers"]} and "count" in e[0]["text"], h["grad_warnings"]
+    assert any("broke down at step" in w for w in h["warnings"]) and all(math.isfinite(x) for x in h["loss_curve"])
+    assert h["final_loss"] is None or math.isfinite(h["final_loss"])
+    assert all(bool(torch.isfinite(t).all()) for t in _load_run(h["run_id"])["state_dict"].values())
+    st, text = _post_raw_stream("/train/stream", hot)
+    events = [json.loads(line) for line in text.splitlines() if line.strip()]  # every line is JSON: no NaN
+    stop = [ev for ev in events if ev["type"] == "stopped"]
+    assert stop and stop[0]["reason"] == "diverged" and stop[0]["step"] == h["diverged_step"], stop
+    assert events[-1]["type"] == "done" and events[-1]["result"]["diverged_step"] == h["diverged_step"]
+    # the two ways of exploding, told apart: huge numbers, or no numbers at all
+    two = torch.nn.Sequential(torch.nn.Linear(4, 4), torch.nn.Linear(4, 2))
+    w = LayerWatch(two, epochs=1)
+    w.snapshot(0)
+    for p in two.parameters():
+        p.grad = torch.full_like(p, 50.0)
+    assert w.after_backward()
+    w.snapshot(1)
+    big = w.warnings()
+    assert [x.kind for x in big] == ["exploding"] and big[0].value == 50.0 and "huge" in big[0].text, big
+    w2 = LayerWatch(two, epochs=1)
+    w2.snapshot(0)
+    for p in two.parameters():
+        p.grad = torch.full_like(p, float("nan"))
+    assert not w2.after_backward()
+    w2.finish(1)
+    broke = w2.warnings()
+    assert broke[0].kind == "exploding" and broke[0].value is None and "count" in broke[0].text, broke
+    # sizes beyond the histogram's 1e-12…1e2 land in its end bins; exact zeros are counted apart
+    gh = grads_hist(torch.tensor([0.0, 1e-20, -1e-3, 1e9, float("inf")]))
+    assert gh.zeros == 1 and gh.counts[0] == 1 and gh.counts[-1] == 2 and sum(gh.counts) == 4, gh
+    print(f"[stage26] vanishing told (fc0's gradients {rms['head'] / rms['fc0']:.1e} times fainter than the head's), "
+          f"exploding told; lr 1e4 stopped at step {h['diverged_step']} with working weights")
+
+
+def test_early_stopping_keeps_the_best_epoch():
+    """Early stopping on the held-out loss: training stops once it has not improved for `early_stop`
+    epochs, and the weights of the best epoch are the ones kept and measured."""
+    patience = 2
+    spec = {**RUN_MLP, "train": {**RUN_MLP["train"], "epochs": 60, "early_stop": patience}}
+    st, r = _post("/train", spec)
+    assert st == 200, r
+    s, b = r["stopped_epoch"], r["best_epoch"]
+    assert s is not None and s < 60 and b == s - patience and r["early_stop"] == patience, (s, b)
+    curve = r["val_loss_curve"]
+    assert len(curve) == s and len(r["acc_curve"]) == s and curve[b - 1] <= min(curve) + 1e-4
+    assert abs(r["final_val_loss"] - curve[b - 1]) < 1e-9, (r["final_val_loss"], curve[b - 1])  # the best epoch's weights
+    assert abs(r["final_val_accuracy"] - r["val_acc_curve"][b - 1]) < 1e-9
+    assert r["layers"][0]["epochs"][-1] == s
+    st, text = _post_raw_stream("/train/stream", spec)
+    events = [json.loads(line) for line in text.splitlines() if line.strip()]
+    stop = [ev for ev in events if ev["type"] == "stopped"]
+    assert stop == [{"type": "stopped", "reason": "early", "epoch": s, "best_epoch": b, "step": None}], stop
+    # without held-out rows there is nothing to watch: it says so and trains every epoch
+    st, r0 = _post("/train", {**spec, "train": {**spec["train"], "val_fraction": 0.0, "test_fraction": 0.0, "epochs": 4}})
+    assert r0["stopped_epoch"] is None and r0["early_stop"] == 0 and len(r0["acc_curve"]) == 4
+    assert any("Early stopping" in w for w in r0["warnings"]), r0["warnings"]
+    # a network that generates: it says so too
+    st, g = _post("/train", {**_AUTOENCODER, "train": {**_AUTOENCODER["train"], "early_stop": 2, "epochs": 2}})
+    assert st == 200 and any("Early stopping" in w for w in g["warnings"]) and g["layers"], g.get("detail")
+    print(f"[stage26] early stopping: stopped after epoch {s} of 60, kept epoch {b}'s weights "
+          f"(held-out loss {r['final_val_loss']:.4f})")
+
+
+def test_inspect_tells_what_is_confused():
+    """/inspect: the confusion matrix of the held-out rows (rows: the right class, columns: the answer),
+    every class's numbers, and the surest mistakes first — one cell's on request."""
+    spec = _library("cnn", "mnist", epochs=1, samples=300)
+    st, r = _post("/train", spec)
+    run = r["run_id"]
+    st, ins = _post("/inspect", {"spec": spec, "run_id": run})
+    assert st == 200 and ins["part"] == "validation" and ins["samples"] == r["val_samples"], ins
+    C = np.asarray(ins["confusion"])
+    assert C.shape == (10, 10) and C.sum() == ins["samples"] and abs(np.trace(C) / C.sum() - ins["accuracy"]) < 1e-12
+    assert abs(ins["accuracy"] - r["final_val_accuracy"]) < 1e-6  # the very rows training measured
+    for c in ins["classes"]:
+        i = c["index"]
+        row = C[i].copy()
+        assert c["count"] == row.sum() and c["correct"] == C[i, i] and c["label"] == str(i)
+        assert c["accuracy"] == (C[i, i] / row.sum() if row.sum() else None)
+        assert c["precision"] == (C[i, i] / C[:, i].sum() if C[:, i].sum() else None)
+        row[i] = 0
+        assert c["confused_with"] == (int(np.argmax(row)) if row.max() else None) and c["confused_count"] == row.max()
+    ms = ins["mistakes"]
+    assert ins["mistakes_total"] == C.sum() - np.trace(C) > 0 and len(ms) == min(48, ins["mistakes_total"])
+    assert all(m["true"] != m["answer"] and m["prob"] >= m["true_prob"] for m in ms)
+    assert [m["prob"] for m in ms] == sorted((m["prob"] for m in ms), reverse=True)  # the surest first
+    assert all((m["image"]["w"], m["image"]["h"], m["image"]["c"]) == (28, 28, 1) for m in ms)
+    t, a = ms[0]["true"], ms[0]["answer"]
+    st, cell = _post("/inspect", {"spec": spec, "run_id": run, "pair": [t, a], "limit": 3})
+    assert cell["mistakes_total"] == C[t, a] and cell["pair"] == [t, a] and len(cell["mistakes"]) == min(3, C[t, a])
+    assert all(m["true"] == t and m["answer"] == a for m in cell["mistakes"])
+    # a mistake's index leads Activations to the very same row
+    st, act = _post("/activations", {"spec": spec, "run_id": run, "index": ms[0]["index"]})
+    brief = ({k: act.get(k) for k in ("true", "prediction", "confidence")}, {k: ms[0][k] for k in ("true", "answer", "prob")})
+    assert st == 200 and act["true"] == t and act["prediction"] == a and abs(act["confidence"] - ms[0]["prob"]) < 1e-6, brief
+    assert act["input"]["data"] == ms[0]["image"]["data"]
+    # vector rows have no pictures; a run that keeps no held-out rows says its numbers flatter it
+    flat = {**RUN_MLP, "train": {**RUN_MLP["train"], "val_fraction": 0.0, "test_fraction": 0.0, "epochs": 1, "lr": 0.001}}
+    st, r2 = _post("/train", flat)
+    st, i2 = _post("/inspect", {"spec": flat, "run_id": r2["run_id"]})
+    assert i2["part"] == "training" and i2["note"] and all(m["image"] is None for m in i2["mistakes"]), i2["note"]
+    st, other = _post("/inspect", {"spec": {**spec, "train": {**spec["train"], "seed": 7}}, "run_id": run})
+    assert other["same_split"] is False and other["warnings"]
+    st, gone = _post("/inspect", {"spec": spec, "run_id": "0123456789abcdef"})
+    assert st == 404, gone
+    st, gen = _post("/inspect", {"spec": _AUTOENCODER, "run_id": run})
+    assert st == 422 and gen["error"]["code"] == "inside_needs_classifier", gen
+    st, ru = _asgi("POST", "/inspect", json.dumps({"spec": _AUTOENCODER, "run_id": run}).encode(),
+                   extra_headers=[(b"accept-language", b"ru")])
+    assert st == 422 and _CYR.search(ru["error"]["title"]) and _CYR.search(ru["detail"]), ru
+    print(f"[stage26] /inspect: {ins['samples']} held-out digits, {ins['mistakes_total']} mistakes "
+          f"(surest: {t} taken for {a} at {ms[0]['prob']:.2f}); one cell, vector rows, refusals")
+
+
+def test_activations_show_every_convolution():
+    """/activations: every convolution's most active maps for one example, the first one's filters, the
+    example as the network reads it — for a held-out row or a drawing made as Try it makes it."""
+    spec = _library("cnn", "mnist", epochs=1, samples=300)
+    st, r = _post("/train", spec)
+    run = r["run_id"]
+    st, a = _post("/activations", {"spec": spec, "run_id": run, "index": 0, "channels": 8})
+    assert st == 200 and [lay["id"] for lay in a["layers"]] == ["conv1", "conv2"], a
+    c1, c2 = a["layers"]
+    assert (c1["shape"], c1["total"], c2["shape"], c2["total"]) == ([16, 28, 28], 16, [32, 14, 14], 32)
+    for lay in a["layers"]:
+        assert len(lay["maps"]) == len(lay["channels"]) == 8 and lay["channels"] == sorted(lay["channels"])
+        for m in lay["maps"]:
+            px = np.frombuffer(base64.b64decode(m["data"]), dtype=np.uint8)
+            assert (m["w"], m["h"], m["c"]) == (lay["shape"][2], lay["shape"][1], 1) and px.size == m["w"] * m["h"]
+            assert px.max() == 255 or px.min() == px.max()  # each map scaled to its own range
+    # the most active channels, computed here with a hook
+    model, _b = mlc.build_model(GraphSpec.model_validate(spec))
+    mapped, _how = _fit_sd(model, _load_run(run)["state_dict"])
+    model.load_state_dict(mapped)
+    model.eval()
+    seen = {}
+    hook = model._mods[model._key("conv2")].register_forward_hook(lambda m, i, o: seen.setdefault("o", o))
+    x = torch.from_numpy(np.frombuffer(base64.b64decode(a["input"]["data"]), dtype=np.uint8).astype(np.float32) / 255)
+    with torch.no_grad():
+        model(x.reshape(1, 1, 28, 28))
+    hook.remove()
+    strength = seen["o"][0].abs().mean(dim=(1, 2))
+    assert sorted(torch.argsort(-strength)[:8].tolist()) == c2["channels"]
+    f = a["filters"]
+    assert f["id"] == "conv1" and f["shape"] == [16, 1, 3, 3] and len(f["images"]) == f["total"] == 16
+    assert (f["images"][0]["w"], f["images"][0]["c"]) == (3, 1)
+    assert (a["input"]["w"], a["input"]["c"]) == (28, 1) and a["true"] is not None and a["label"] == str(a["true"])
+    # a drawing of your own, made as Try it makes it: the same answer as /predict
+    img = _stroke_digit().tolist()
+    st, d = _post("/activations", {"spec": spec, "run_id": run, "image": img})
+    st2, p = _post("/predict", {"spec": spec, "run_id": run, "image": img})
+    assert st == 200 and d["index"] is None and d["true"] is None and d["prediction"] == p["prediction"]
+    assert abs(d["confidence"] - p["confidence"]) < 1e-12 and len(d["layers"]) == 2
+    st, bad = _post("/activations", {"spec": spec, "run_id": run, "index": 10 ** 6})
+    assert st == 422 and bad["error"]["code"] == "predict_input", bad
+    # a network without convolutions: nothing to map, said so
+    st, rm = _post("/train", RUN_MLP)
+    st, m0 = _post("/activations", {"spec": RUN_MLP, "run_id": rm["run_id"], "index": 0})
+    assert st == 200 and m0["layers"] == [] and m0["filters"] is None and m0["note"] and m0["input"] is None
+    print("[stage26] /activations: conv1 16×28×28 and conv2 32×14×14 (the 8 most active maps), 16 filters 3×3; "
+          "a drawing answered as /predict does")
+
+
+def test_inside_views_work_for_the_library_on_mnist_and_cifar10():
+    """Stage 26's "done when": every view works for the library's picture classifiers — the CNN, the
+    ResNet and the mini ViT — on MNIST and on CIFAR-10."""
+    convs = {"cnn": ["conv1", "conv2"],
+             "resnet": ["stem_conv", "b1_conv1", "b1_conv2", "b2_conv1", "b2_proj", "b2_conv2"],
+             "vit": ["patches.proj"]}
+    done = []
+    for arch in ("cnn", "resnet", "vit"):
+        for ds, ch in (("mnist", 1), ("cifar10", 3)):
+            spec = _library(arch, ds)
+            st, r = _post("/train", spec)
+            assert st == 200 and r["layers"] and all(t["epochs"] == [0, 1, 2] for t in r["layers"]), (arch, ds, r.get("detail"))
+            st, ins = _post("/inspect", {"spec": spec, "run_id": r["run_id"], "limit": 6})
+            assert st == 200 and np.asarray(ins["confusion"]).shape == (10, 10) and ins["samples"] == r["val_samples"], (arch, ds)
+            assert len(ins["mistakes"]) == min(6, ins["mistakes_total"]) and all(m["image"]["c"] == ch for m in ins["mistakes"])
+            assert ins["labels"][0] == ("airplane" if ds == "cifar10" else "0")
+            st, act = _post("/activations", {"spec": spec, "run_id": r["run_id"], "index": 0})
+            assert st == 200 and [lay["id"] for lay in act["layers"]] == convs[arch] and act["input"]["c"] == ch, (arch, ds)
+            assert act["filters"]["shape"][1] == ch and act["filters"]["images"][0]["c"] == ch
+            done.append(f"{arch}/{ds} {ins['accuracy']:.2f}")
+    print(f"[stage26] inside views for the library on MNIST and CIFAR-10: {', '.join(done)}")
+
+
 if __name__ == "__main__":
     test_layer_catalog()
     test_build_summary_shapes()
@@ -4433,8 +4704,14 @@ if __name__ == "__main__":
     test_predict_matches_the_offline_result()
     test_pictures_are_made_like_the_training_ones()
     test_predict_explains_what_does_not_fit()
+    test_layers_are_watched_while_training()
+    test_gradients_that_vanish_or_explode_are_told()
+    test_early_stopping_keeps_the_best_epoch()
+    test_inspect_tells_what_is_confused()
+    test_activations_show_every_convolution()
+    test_inside_views_work_for_the_library_on_mnist_and_cifar10()
     print(
         "\nALL CHECKS PASSED (v1 + Stage 1 + Stage 2 + Stage 3 + Stage 4 + Stage 5 + Stage 6 "
         "+ Stage 7 + Stage 8 + Stage 9 + Stage 10 offline + Stage 11 + Stage 12 + Stage 13 + Stage 14 "
-        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22 + Stage 23 + Stage 24 + Stage 25)"
+        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22 + Stage 23 + Stage 24 + Stage 25 + Stage 26)"
     )

@@ -359,6 +359,36 @@ export interface DrawResult {
 }
 
 /** Stage 16 — the final test: a run's weights on the rows used for nothing else. */
+/** Stage 25 — try a trained run on one input: a row / a picture's values (`input`), or a picture to make
+ * like the training ones first (`image`: brightness 0…255 as rows, or three colour planes). */
+export interface PredictRequest {
+  spec: GraphSpec;
+  run_id: string;
+  input?: unknown[];
+  image?: unknown[];
+  invert?: 'auto' | 'yes' | 'no';
+}
+
+export interface PredictClass {
+  index: number;
+  label: string;
+  prob: number;
+}
+
+/** Stage 25 — every class's probability, the three most likely, the guess and how sure it is. */
+export interface PredictResult {
+  ok: boolean;
+  run_id: string;
+  probs: number[];
+  labels: string[];
+  top: PredictClass[];
+  prediction: number;
+  confidence: number;
+  /** the input as the network saw it (a drawing made MNIST-like, a photo resized) */
+  input_used?: unknown[] | null;
+  note?: string | null;
+}
+
 export interface TestResult {
   ok: boolean;
   run_id: string;

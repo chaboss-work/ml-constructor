@@ -23,6 +23,8 @@ import {
   ProjectSaveResult,
   ProjectSummary,
   SuggestResult,
+  PredictRequest,
+  PredictResult,
   TestResult,
   TrainEvent,
   TrainResult,
@@ -104,6 +106,11 @@ export class ApiService {
   /** The final test: a run's weights on the graph's test rows. */
   test(spec: GraphSpec, runId: string): Observable<TestResult> {
     return this.http.post<TestResult>(`${API_BASE}/test`, { spec, run_id: runId });
+  }
+
+  /** Stage 25: what a trained run makes of one input — every class's probability. */
+  predict(req: PredictRequest): Observable<PredictResult> {
+    return this.http.post<PredictResult>(`${API_BASE}/predict`, req);
   }
 
   /** Load a weights file (.pt, base64) into the graph; the server keeps it as a run. */

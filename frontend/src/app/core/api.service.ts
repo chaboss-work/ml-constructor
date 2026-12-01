@@ -1,4 +1,5 @@
 import { HttpClient } from '@angular/common/http';
+import { currentLang } from './i18n/lang';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
@@ -187,7 +188,7 @@ export class ApiService {
   async trainStream(spec: GraphSpec, onEvent: (e: TrainEvent) => void): Promise<void> {
     const resp = await fetch(`${API_BASE}/train/stream`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'Accept-Language': currentLang() }, // Stage 24
       body: JSON.stringify(spec),
     });
     if (!resp.ok || !resp.body) {

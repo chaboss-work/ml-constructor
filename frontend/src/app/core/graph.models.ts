@@ -372,6 +372,8 @@ export interface TestResult {
   /** true: trained on this very split; false: on other data / another split; null: unknown. */
   same_split?: boolean | null;
   note?: string | null;
+  /** Stage 24 — the test agrees with validation (the note says it in words) */
+  confirmed?: boolean;
   warnings?: string[];
   /** Stage 20 — a generative network is tested by its error, not accuracy. */
   task?: string;

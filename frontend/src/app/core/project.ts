@@ -9,6 +9,7 @@
  * directly — what this very app wrote into browser storage.
  */
 
+import { tr } from './i18n';
 import { EdgeSetting, EditorEdge, EditorNode, ProjectFile, ProjectNode, TrainCfg } from './graph.models';
 
 export const PROJECT_FORMAT = 'mlconstructor.project';
@@ -78,7 +79,7 @@ export function toProjectFile(s: EditorSnapshot): ProjectFile {
   return {
     format: PROJECT_FORMAT,
     version: PROJECT_FORMAT_VERSION,
-    name: s.name.trim().slice(0, MAX_NAME_LENGTH) || 'Untitled',
+    name: s.name.trim().slice(0, MAX_NAME_LENGTH) || tr().msg.untitled,
     description: s.description.slice(0, MAX_DESCRIPTION_LENGTH),
     created_at: s.createdAt,
     updated_at: null,
@@ -126,7 +127,7 @@ export function fromProjectFile(p: ProjectFile): EditorSnapshot {
       ? { pan_x: v.pan_x, pan_y: v.pan_y, zoom: Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, v.zoom)) }
       : { ...DEFAULT_VIEW };
   return {
-    name: p.name || 'Untitled',
+    name: p.name || tr().msg.untitled,
     description: p.description ?? '',
     createdAt: p.created_at ?? null,
     nodes,
@@ -311,7 +312,7 @@ export class ProjectStorage {
   /** Save a project under `id` (a new id when null). Keeps the creation date of an
    * existing project. Returns the id and the project as stored. */
   save(id: string | null, project: ProjectFile, now = new Date().toISOString()): { id: string; project: ProjectFile } {
-    if (!this.store) throw new Error('browser storage is not available');
+    if (!this.store) throw new Error(tr().edit.noStorage);
     const pid = id ?? newLocalId();
     const isNew = this.store.getItem(itemKey(pid)) === null;
     const stored: ProjectFile = { ...project, created_at: project.created_at ?? now, updated_at: now };
@@ -347,7 +348,7 @@ export class ProjectStorage {
   }
 
   private writeJson(key: string, value: unknown): void {
-    if (!this.store) throw new Error('browser storage is not available');
+    if (!this.store) throw new Error(tr().edit.noStorage);
     this.store.setItem(key, JSON.stringify(value));
   }
 }

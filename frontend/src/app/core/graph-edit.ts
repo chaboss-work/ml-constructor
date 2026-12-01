@@ -8,6 +8,7 @@
  * so every result can go straight into the undo history. No Angular here.
  */
 import { freshNodeId } from './fixes';
+import { tr } from './i18n';
 import { EditorEdge, EditorNode } from './graph.models';
 import { layoutGraph } from './project';
 
@@ -246,16 +247,17 @@ export function connectRefusal(
 ): string | null {
   const s = nodes.find((n) => n.id === source);
   const t = nodes.find((n) => n.id === target);
-  if (!s || !t) return 'That layer is gone.';
-  if (source === target) return 'A layer cannot feed itself.';
-  if (t.type === 'Input') return 'An Input takes no connection: it is where the data comes in.';
-  if (edges.some((e) => e.source === source && e.target === target)) return 'These two are already connected.';
+  const d = tr().edit;
+  if (!s || !t) return d.gone;
+  if (source === target) return d.itself;
+  if (t.type === 'Input') return d.intoInput;
+  if (edges.some((e) => e.source === source && e.target === target)) return d.already;
   const max = maxInputs(t);
   const has = edges.filter((e) => e.target === target).length;
   if (has >= max) {
     return max === 1
-      ? `${t.type} takes one input. To combine branches, use a merge layer (Add or Concat).`
-      : `${t.type} takes ${max} inputs and has them all.`;
+      ? d.full1(t.type)
+      : d.fullN(t.type, max);
   }
   // a loop: the target already reaches the source
   const succ = new Map<string, string[]>();
@@ -264,7 +266,7 @@ export function connectRefusal(
   const stack = [target];
   while (stack.length) {
     const n = stack.pop()!;
-    if (n === source) return 'That would make a loop: the data has to flow one way.';
+    if (n === source) return d.loop;
     for (const m of succ.get(n) ?? []) {
       if (!seen.has(m)) {
         seen.add(m);
@@ -301,35 +303,36 @@ export function wrapInRepeat(
 ): { nodes: EditorNode[]; edges: EditorEdge[]; block: string } | { reason: string } {
   const chosen = new Set(ids);
   const sel = nodes.filter((n) => chosen.has(n.id));
-  if (!sel.length) return { reason: 'Choose the layers to wrap first.' };
+  const d = tr().edit;
+  if (!sel.length) return { reason: d.chooseFirst };
   for (const n of sel) {
     if (!wrappable(n.type, categoryOf(n.type))) {
-      return { reason: `${n.type} cannot go inside a block (no inputs, outputs, merges or blocks there).` };
+      return { reason: d.notInside(n.type) };
     }
-    if (n.disabled) return { reason: `${n.id} is switched off — switch it on first.` };
+    if (n.disabled) return { reason: d.isOff(n.id) };
   }
   const inside = edges.filter((e) => chosen.has(e.source) && chosen.has(e.target));
   if (inside.some((e) => e.transform && e.transform !== 'auto')) {
-    return { reason: 'A connection inside has a transform of its own; a block joins its layers directly.' };
+    return { reason: d.transformInside };
   }
   const nextOf = new Map(inside.map((e) => [e.source, e.target]));
   const heads = sel.filter((n) => !inside.some((e) => e.target === n.id));
   const branching = sel.some(
     (n) => inside.filter((e) => e.source === n.id).length > 1 || inside.filter((e) => e.target === n.id).length > 1,
   );
-  if (heads.length !== 1 || branching) return { reason: 'The layers must run in one line, each feeding the next.' };
+  if (heads.length !== 1 || branching) return { reason: d.oneLine };
   const order: string[] = [heads[0].id];
   while (nextOf.has(order[order.length - 1]) && order.length <= sel.length) order.push(nextOf.get(order[order.length - 1])!);
-  if (order.length !== sel.length) return { reason: 'The layers must run in one line, each feeding the next.' };
+  if (order.length !== sel.length) return { reason: d.oneLine };
   const head = order[0];
   const tail = order[order.length - 1];
   const intoChain = edges.filter((e) => chosen.has(e.target) && !chosen.has(e.source));
   const outOfChain = edges.filter((e) => chosen.has(e.source) && !chosen.has(e.target));
   if (intoChain.some((e) => e.target !== head) || intoChain.length > 1) {
-    return { reason: 'Only the first layer of the chain may take a connection from outside.' };
+    return { reason: d.onlyFirst };
   }
   if (outOfChain.some((e) => e.source !== tail)) {
-    return { reason: 'Only the last layer of the chain may send its output outside.' };
+    return { reason: d.onlyLast };
   }
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const block = freshNodeId(new Set(nodes.map((n) => n.id)), 'Repeat');
@@ -369,7 +372,7 @@ export function insertAfter(
   rowStep = 112,
 ): { nodes: EditorNode[]; edges: EditorEdge[]; id: string } {
   const a = nodes.find((n) => n.id === after);
-  if (!a) throw new Error(`no node ${after}`);
+  if (!a) throw new Error(tr().edit.noNode(after));
   const id = freshNodeId(new Set(nodes.map((n) => n.id)), layer.type);
   const next = edges.filter((e) => e.source === after).map((e) => nodes.find((n) => n.id === e.target)!);
   const below = next.length ? next[0] : null;
@@ -387,9 +390,9 @@ export function insertAfter(
 // ---------------------------------------------------------- switch a layer off
 /** Why a layer cannot be switched off (null when it can). */
 export function disableRefusal(node: EditorNode, edges: readonly EditorEdge[]): string | null {
-  if (node.type === 'Input' || node.type === 'Output') return 'Inputs and outputs stay on.';
+  if (node.type === 'Input' || node.type === 'Output') return tr().edit.ioStayOn;
   const inputs = edges.filter((e) => e.target === node.id).length;
-  if (inputs !== 1) return 'Only a layer with one input can be switched off: its input then passes straight through.';
+  if (inputs !== 1) return tr().edit.oneInputOnly;
   return null;
 }
 

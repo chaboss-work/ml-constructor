@@ -8,6 +8,7 @@
 // fix-cases.json holds cases the backend wrote; both sides are tested against them.
 //
 // Framework-free on purpose (unit-tested with vitest, like project.ts).
+import { tr } from './i18n';
 import { EditorEdge, EditorNode, FixOp } from './graph.models';
 
 export interface FixState {
@@ -58,7 +59,7 @@ export function applyFixOps(state: FixState, ops: FixOp[], layout: FixLayout = D
   };
   const node = (nid: string): EditorNode => {
     const n = nodes.find((x) => x.id === nid);
-    if (!n) throw new Error(`the fix names a node that is not in the graph: ${nid}`);
+    if (!n) throw new Error(tr().edit.fixNoNode(nid));
     return n;
   };
   const innerLayers = (nid: string): { type: string; params: Record<string, unknown> }[] => {
@@ -96,7 +97,7 @@ export function applyFixOps(state: FixState, ops: FixOp[], layout: FixLayout = D
       case 'set_inner_param': {
         const layers = innerLayers(id(o['node']));
         const layer = layers[Number(o['index'])];
-        if (!layer) throw new Error('the fix names a layer the block does not have');
+        if (!layer) throw new Error(tr().edit.fixNoInner);
         layer.params = { ...layer.params, [String(o['name'])]: clone(o['value']) };
         break;
       }
@@ -114,7 +115,7 @@ export function applyFixOps(state: FixState, ops: FixOp[], layout: FixLayout = D
         const s = id(o['source']);
         const t = id(o['target']);
         const e = edges.find((x) => x.source === s && x.target === t);
-        if (!e) throw new Error(`the fix names a connection that is not in the graph: ${s} → ${t}`);
+        if (!e) throw new Error(tr().edit.fixNoEdge(s, t));
         const kind = String(o['transform'] ?? 'auto');
         if (kind === 'auto') {
           delete e.transform;
@@ -129,7 +130,7 @@ export function applyFixOps(state: FixState, ops: FixOp[], layout: FixLayout = D
         const s = id(o['source']);
         const t = id(o['target']);
         const at = edges.findIndex((x) => x.source === s && x.target === t);
-        if (at < 0) throw new Error(`the fix names a connection that is not in the graph: ${s} → ${t}`);
+        if (at < 0) throw new Error(tr().edit.fixNoEdge(s, t));
         const type = String(o['type']);
         const nid = newId(o['id'], type);
         const a = node(s);
@@ -198,7 +199,7 @@ export function applyFixOps(state: FixState, ops: FixOp[], layout: FixLayout = D
         const into = edges.filter((e) => e.target === nid);
         const byFrom = new Map(into.map((e) => [e.source, e]));
         if (order.length !== into.length || order.some((s) => !byFrom.has(s))) {
-          throw new Error('the fix reorders inputs the layer does not have');
+          throw new Error(tr().edit.fixNoInputs);
         }
         let k = 0; // the same places in the list, the sources in the new order (each keeps its setting)
         edges = edges.map((e) => (e.target === nid ? byFrom.get(order[k++])! : e));
@@ -224,7 +225,7 @@ export function applyFixOps(state: FixState, ops: FixOp[], layout: FixLayout = D
         ui.push(String(o['action']));
         break;
       default:
-        throw new Error(`unknown fix edit ${o.op}`);
+        throw new Error(tr().edit.fixUnknown(o.op));
     }
   }
   return { nodes, edges, train, ui, added };
@@ -238,7 +239,9 @@ export function textParts(text: string): { text: string; term: string | null }[]
   let m: RegExpExecArray | null;
   while ((m = re.exec(text))) {
     if (m.index > last) out.push({ text: text.slice(last, m.index), term: null });
-    out.push({ text: m[1], term: m[1] });
+    // Stage 24: [[the words shown|the glossary key]] — a translated text shows its own words
+    const bar = m[1].indexOf('|');
+    out.push(bar < 0 ? { text: m[1], term: m[1] } : { text: m[1].slice(0, bar), term: m[1].slice(bar + 1) });
     last = m.index + m[0].length;
   }
   if (last < text.length) out.push({ text: text.slice(last), term: null });

@@ -213,7 +213,7 @@ the original later stages moved up by seven; the same day the flagships and your
 | 20 | B | Teach it to generate: autoencoder, VAE, diffusion — **done** | A network draws digits |
 | 21 | C | Clear errors: plain words, why, what to do, one-click fixes — **done** | Errors you understand without a degree |
 | 22 | C | A new look: design system, themes, live training on the canvas — **done** | Before / after |
-| 23 | C | Interactive editor: drag & drop, multi-select, undo / redo, mini-map | A ResNet in under a minute |
+| 23 | C | Interactive editor: drag & drop, multi-select, undo / redo, mini-map — **done** | A ResNet in under a minute |
 | 24 | C | Russian interface (EN / RU) | The app in Russian |
 | 25 | D | Try the model: draw a digit, see the prediction | Draw a digit — it guesses |
 | 26 | D | Inside the model: confusion matrix, activations, early stopping | What is inside a neural network |
@@ -606,19 +606,66 @@ An editor that is attractive at first sight — in a dark and a light theme.
   HTTP); the tests caught all 23 bugs planted on purpose in the code; checked live in the
   browser in both themes.
 
-### Stage 23 — An interactive editor · *planned*
+### Stage 23 — An interactive editor · **DONE (2026-12-01)**
 Editing that feels like a real tool.
-- **Drag & drop** layers from the palette onto the canvas; connect by **dragging from
-  port to port**, with valid targets highlighted and shape mismatches flagged while you
-  hover (reusing the Stage 5 smart adapters).
-- **Multi-select** (box / Shift), move and delete groups; **copy / paste / duplicate**;
-  **undo / redo**, built on the Stage 13 serialization.
-- A **mini-map**, fit-to-screen, **auto-layout** on demand, snap-to-grid and alignment.
-- A **context menu** (insert a layer, wrap in a Repeat block, disable, delete),
-  **keyboard shortcuts** with a cheat sheet, and search on the canvas.
-- *Done when:* every action can be undone, the shortcuts work, and editor end-to-end
-  tests cover drag, connect, copy / paste and undo.
+- **Drag & drop:** a layer is dragged from the palette onto the canvas and lands where it
+  is dropped, on the grid (a click still adds it where you are looking). A wire is
+  **dragged from a layer's output port to another layer**: while it is dragged, the layers
+  it can go to are lit and the rest dimmed, and hovering one says what happens to the
+  data there — it fits as it is, it adapts by itself (flattened, folded into a picture…)
+  or why it cannot, from the Stage 14 smart connections. A full input says so (a ReLU
+  takes one input: merge branches with Add or Concat), and a several-input layer (CLIP's
+  Similarity, a UNet) takes as many wires as it has inputs. A click on a port, then on
+  another layer, connects too.
+- **Selecting several:** Shift- or Ctrl-click adds and removes a layer, Shift-drag on the
+  canvas draws a box; the chosen layers move and delete together, the arrows nudge them
+  (Shift: by 1 px).
+- **Copy, cut, paste, duplicate** (Ctrl+C / X / V / D): the connections between the copied
+  layers come along; each paste lands a little further; ids are renamed only where taken.
+  The copy also goes to the system clipboard, so Ctrl+V pastes it in another tab — and
+  the latest copy wins.
+- **Undo / redo** (Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y, and two buttons in the top bar) for
+  every change of the work — the graph, a connection's settings, a block's inner layers,
+  the training setup: each action is a step of its own, typing in a field becomes one
+  step when it pauses, a drag is one step; 100 steps back. In a text field Ctrl+Z stays
+  the field's own. Clear asks no more: Ctrl+Z brings everything back.
+- **The view:** a mini-map (click or drag on it to look elsewhere), fit to the screen (F),
+  arrange neatly on demand (L — animated, one undo step), snap to a 22-px grid, aligning
+  and evenly spacing several layers (left, centre, top, middle, a row, a column), zoom
+  around the cursor; the snap and the mini-map are switches remembered per browser.
+- **A right-click menu:** on a layer — insert a layer after it (from a searchable list),
+  wrap in a Repeat block, switch off / on, duplicate, copy, cut, delete; on a connection —
+  insert a layer into it, delete it; on the canvas — add a layer there, paste there,
+  select everything, fit, arrange.
+- **Switching a layer off** (Ctrl+B): a layer with one input steps aside without being
+  deleted — its input goes straight on to what it fed (the backend builds the graph
+  without it); it stays on the canvas, dashed, and the project file keeps it off.
+- **Wrapping in a Repeat block** (Ctrl+G): layers that run in one line become a block in
+  their place, keeping their connections; what cannot go inside is refused with the
+  reason (an Input, a merge, a branch out of the middle, a switched-off layer…).
+- **The keyboard:** every shortcut lives in one table that the editor obeys and the cheat
+  sheet (?) lists; letters go by the physical key, so they work in any layout — a Russian
+  one too. **Find on the canvas** (Ctrl+F or /) by id, type or name; Enter jumps to the
+  next match.
 - *Video:* building a ResNet in under a minute with drag & drop and shortcuts.
+- **Shipped:** `core/history.ts` (undo / redo over snapshots of the work, keyed by its
+  serialization), `core/graph-edit.ts` (fragments to copy and paste, delete, snap, box
+  selection, fit, align, auto-layout, why a wire is refused, wrapping in Repeat, inserting
+  after a layer, switching off and the graph the backend sees, the mini-map),
+  `core/shortcuts.ts` (the shortcuts and the cheat sheet); the editor page with the dragged
+  wire, the selection, the menu, the mini-map, find and the cheat sheet
+  (`editor/interact.scss`); the layer catalogue names a several-input layer's inputs
+  (`LayerInfo.inputs`), a project's node may carry `disabled: true`; API level 23.
+  Tested: the editor's end-to-end tests (`ng test`, 35 on the real page in a simulated
+  browser: dragging from the palette, connecting by dragging — the lit targets, the hover
+  note, the refusals, a several-input layer —, click-and-click, copy and paste in another
+  layout and from another tab, undoing and redoing 15 kinds of edit, step by step from
+  the top bar, quick actions kept apart, Ctrl+Z in a field, the menu, box selection and
+  moving a group, find, the cheat sheet), unit tests of the history, the graph edits and
+  the shortcuts, 3 new backend tests (every several-input layer names its inputs; a
+  switched-off layer survives save and open while other files stay as they were; HTTP);
+  the tests caught all 39 bugs planted on purpose in the code; checked live in the
+  browser.
 
 ### Stage 24 — Russian interface (EN / RU) · *planned*
 - A translation layer for the UI with a language switch, remembered per browser.
@@ -882,7 +929,7 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
 | 20 | B | Учим генерировать: автоэнкодер, VAE, диффузия — **готово** | Нейросеть рисует цифры |
 | 21 | C | Понятные ошибки: простыми словами, почему, что делать, исправление в один клик — **готово** | Ошибки, понятные без диплома |
 | 22 | C | Новый облик: дизайн-система, темы, живое обучение на холсте — **готово** | Было / стало |
-| 23 | C | Интерактивный редактор: перетаскивание, мультивыделение, отмена, мини-карта | ResNet меньше чем за минуту |
+| 23 | C | Интерактивный редактор: перетаскивание, мультивыделение, отмена, мини-карта — **готово** | ResNet меньше чем за минуту |
 | 24 | C | Русский интерфейс (EN / RU) | Приложение на русском |
 | 25 | D | Проверка модели: нарисуй цифру — увидишь предсказание | Нарисовал цифру — сеть угадала |
 | 26 | D | Внутри модели: матрица ошибок, активации, ранняя остановка | Что внутри у нейросети |
@@ -1273,20 +1320,66 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
   семейство и цвет в обеих темах; HTTP); тесты поймали все 23 ошибки, нарочно внесённые в
   код; вживую в браузере в обеих темах.
 
-#### Этап 23 — Интерактивный редактор
+#### Этап 23 — Интерактивный редактор · ГОТОВО (01.12)
 Редактирование, как в настоящем инструменте.
-- **Перетаскивание** слоёв из палитры на холст; соединение **протягиванием от порта к
-  порту** — допустимые цели подсвечиваются, несовпадение форм видно ещё при наведении (на
-  базе умных адаптеров Этапа 5).
-- **Мультивыделение** (рамкой / Shift), перенос и удаление групп; **копировать / вставить /
-  дублировать**; **отменить / повторить** — на сериализации Этапа 13.
-- **Мини-карта**, «вписать в экран», **авто-раскладка** по кнопке, привязка к сетке и
-  выравнивание.
-- **Контекстное меню** (вставить слой, обернуть в блок Repeat, отключить, удалить),
-  **горячие клавиши** со шпаргалкой, поиск по холсту.
-- *Готово, когда:* любое действие отменяется, горячие клавиши работают, а сквозные тесты
-  редактора покрывают перетаскивание, соединение, копирование и отмену.
+- **Перетаскивание:** слой тянется из палитры на холст и встаёт туда, где его отпустили, по
+  сетке (клик, как и раньше, добавляет его туда, куда вы смотрите). Связь **протягивается
+  от выходного порта слоя к другому слою**: пока её тянут, слои, куда она может пойти,
+  подсвечены, остальные приглушены, а при наведении видно, что станет с данными —
+  подходят как есть, подстраиваются сами (развернуть в вектор, свернуть в картинку…) или
+  почему нельзя, на основе умных соединений Этапа 14. Занятый вход так и говорит (ReLU
+  берёт один вход: ветки сливают Add или Concat), а слой с несколькими входами (Similarity
+  у CLIP, UNet) принимает столько связей, сколько у него входов. Клик по порту, затем по
+  другому слою — тоже соединяет.
+- **Мультивыделение:** Shift- или Ctrl-клик добавляет и убирает слой, Shift-протяжка по
+  холсту рисует рамку; выбранные слои переносятся и удаляются вместе, стрелки сдвигают их
+  (с Shift — на 1 px).
+- **Копировать, вырезать, вставить, дублировать** (Ctrl+C / X / V / D): связи между
+  скопированными слоями едут вместе с ними; каждая вставка ложится чуть дальше; имена
+  меняются, только если заняты. Копия попадает и в системный буфер, поэтому Ctrl+V
+  вставляет её в другой вкладке — и побеждает последняя копия.
+- **Отменить / повторить** (Ctrl+Z, Ctrl+Shift+Z или Ctrl+Y и две кнопки на верхней
+  панели) — для любой правки работы: граф, настройки связи, внутренние слои блока,
+  настройки обучения. Каждое действие — свой шаг, набор в поле становится шагом, когда вы
+  остановились, перетаскивание — один шаг; 100 шагов назад. В текстовом поле Ctrl+Z
+  остаётся отменой самого поля. Clear больше не переспрашивает: Ctrl+Z всё вернёт.
+- **Вид:** мини-карта (клик или протяжка по ней — посмотреть в другое место), «вписать в
+  экран» (F), аккуратная раскладка по кнопке (L — с анимацией, один шаг отмены), привязка
+  к сетке 22 px, выравнивание и равные промежутки для нескольких слоёв (влево, по центру,
+  вверх, по середине, в ряд, в столбец), масштаб вокруг курсора; привязка и мини-карта —
+  переключатели, которые запоминаются в браузере.
+- **Контекстное меню:** на слое — вставить слой после него (из списка с поиском), обернуть
+  в блок Repeat, выключить / включить, дублировать, копировать, вырезать, удалить; на
+  связи — вставить в неё слой, удалить её; на холсте — добавить слой сюда, вставить сюда,
+  выделить всё, вписать, разложить.
+- **Выключение слоя** (Ctrl+B): слой с одним входом отходит в сторону, не удаляясь, — его
+  вход идёт прямо туда, куда шёл его выход (бэкенд строит граф без него); на холсте он
+  остаётся, пунктиром, а файл проекта помнит, что слой выключен.
+- **Обёртка в блок Repeat** (Ctrl+G): слои, идущие одной цепочкой, становятся блоком на их
+  месте, со своими связями; то, что не может быть внутри блока, отклоняется с причиной
+  (Input, слияние, ветка из середины, выключенный слой…).
+- **Клавиатура:** все горячие клавиши — в одной таблице, которой слушается редактор и
+  которую показывает шпаргалка (?); буквы определяются по физической клавише, поэтому
+  работают в любой раскладке, и в русской тоже. **Поиск по холсту** (Ctrl+F или /) — по
+  имени, типу или названию слоя; Enter — к следующему найденному.
 - *Ролик:* собираем ResNet меньше чем за минуту мышкой и горячими клавишами.
+- **Сделано:** `core/history.ts` (отмена / повтор по снимкам работы, ключ — её
+  сериализация), `core/graph-edit.ts` (фрагменты для копирования и вставки, удаление,
+  привязка, выделение рамкой, «вписать», выравнивание, авто-раскладка, почему связь
+  нельзя провести, обёртка в Repeat, вставка после слоя, выключение и граф, который видит
+  бэкенд, мини-карта), `core/shortcuts.ts` (горячие клавиши и шпаргалка); страница
+  редактора — протягиваемая связь, выделение, меню, мини-карта, поиск и шпаргалка
+  (`editor/interact.scss`); каталог слоёв называет входы многовходового слоя
+  (`LayerInfo.inputs`), у ноды проекта может быть `disabled: true`; уровень API 23.
+  Проверено: сквозные тесты редактора (`ng test`, 35 на настоящей странице в
+  имитированном браузере: перетаскивание из палитры, соединение протягиванием —
+  подсветка целей, подсказка при наведении, отказы, многовходовый слой, — клик-клик,
+  копирование и вставка в другой раскладке и из другой вкладки, отмена и повтор 15 видов
+  правок, пошагово кнопками верхней панели, быстрые действия порознь, Ctrl+Z в поле,
+  меню, рамка и перенос группы, поиск, шпаргалка), юнит-тесты истории, правок графа и
+  горячих клавиш, 3 новых теста бэкенда (каждый многовходовый слой называет свои входы;
+  выключенный слой переживает сохранение и открытие, а остальные файлы остаются как
+  были; HTTP); тесты поймали все 39 ошибок, нарочно внесённых в код; вживую в браузере.
 
 #### Этап 24 — Русский интерфейс (EN / RU)
 - Слой переводов интерфейса с переключателем языка (запоминается в браузере).

@@ -117,6 +117,9 @@ Requires **Node 18+** (developed on Node 24) and the backend running (above).
 cd frontend
 npm install
 npm start          # dev server on http://localhost:4200 (calls the backend on :8050, CORS open)
+
+npm test -- --watch=false                                  # the editor's end-to-end tests
+npx vitest run src/app/core --globals --environment node  # the unit tests of the editor's core
 ```
 
 Or a production build served as static files:
@@ -131,6 +134,11 @@ Open **http://localhost:4200** — the editor loads with an example MLP. Press
 **Build** to see inferred shapes and parameter counts, then **Train ▶** to train it
 and watch the loss curve. On Windows, `run-dev.ps1` in the repo root launches the
 backend and the built frontend together.
+
+Editing: drag layers from the palette, connect by dragging from a port to a layer, select
+several with Shift (click, or drag a box), copy / paste / duplicate, undo / redo
+(Ctrl+Z / Ctrl+Shift+Z), switch a layer off (Ctrl+B), wrap layers in a Repeat block
+(Ctrl+G), right-click for a menu — and press **?** for every shortcut.
 
 ## The graph spec
 
@@ -195,7 +203,8 @@ A model is a JSON graph of `nodes` + directed `edges` + a `train` block:
 * Live training on the canvas: the stream's first event says how many steps the run takes
   (`total_steps`, `epochs`), and every training result says how long it took on the server
   (`seconds`).
-* `GET /layers` → the palette the editor renders.
+* `GET /layers` → the palette the editor renders; a layer that takes several inputs lists
+  them (`inputs`), so the editor can show where a dragged wire may go.
 * `edge_settings` (optional) → how a connection reshapes its data; without it every
   connection adapts by itself (flatten, fold into an image, read an image as a
   sequence, …). `POST /connections/options` lists the choices for one connection.
@@ -211,7 +220,8 @@ a reload. **Save** (Ctrl+S) keeps a project in the browser, **Download** writes 
 canvas), and a self-hosted instance can keep projects on the server too. A project
 file holds the graph with node positions, the training setup (pasted rows included)
 and a format version — older files, and a bare graph spec like the one above, are
-upgraded when opened.
+upgraded when opened. A switched-off layer keeps `"disabled": true` in the file (the
+backend builds the graph without it); a file with every layer on is written as before.
 
 * `POST /projects/normalize` → any supported file version → the current format + warnings.
 * `GET /projects`, `POST /projects`, `GET | PUT | DELETE /projects/{name}` → the optional

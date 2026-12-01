@@ -72,6 +72,7 @@ from .schema import (
 from .shapes import GraphError, Shape, ShapeError, numel
 from .text import UNKNOWN, generate_text, text_vocab
 from .weights import arch_key, data_key, fit_state_dict, load_run, read_weights, save_run, weights_bytes
+from .watch import LayerWatch
 
 _PREVIEW_MAX_VALUES = 12  # feature values shown per sample row before truncating
 # Checkpoints live under the gitignored data cache (Stage 11).
@@ -263,6 +264,15 @@ def _device(want: str = "cpu") -> "torch.device":
     return torch.device("cpu")
 
 
+#: Stage 26 — early stopping: a held-out loss lower than the best by less than this is no improvement
+_MIN_DELTA = 1e-4
+
+
+def _num(v: float | None) -> float | None:
+    """Stage 26 — a value that is not a number (a run that broke down) as None: JSON has no NaN."""
+    return v if v is None or math.isfinite(v) else None
+
+
 def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[dict]:
     """Train, yielding progress as it happens (Stage 11 live streaming).
 
@@ -297,6 +307,11 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[d
             Xv, yv = X[va_idx.to(X.device)], y[va_idx.to(y.device)]
         X, y = X[tr_idx.to(X.device)], y[tr_idx.to(y.device)]  # the test rows are not even kept here
     # else: nothing held out — train (and measure) on every row, exactly as before Stage 15
+    # Stage 26 — early stopping watches the loss on the held-out rows: without them it cannot
+    patience = int(spec.early_stop or 0)
+    if patience and Xv is None:
+        warnings.append(tr("Early stopping watches the loss on the held-out rows, and this run keeps none (validation is off, or there are too few rows), so it ran every epoch."))
+        patience = 0
 
     resumed = False
     if spec.resume and os.path.exists(_checkpoint_path(model)):
@@ -353,6 +368,12 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[d
     stop = False
     best_acc = -1.0
     ckpt_key: str | None = None
+    # Stage 26: every layer's weights and gradients as it trains, and early stopping's best epoch
+    watch = LayerWatch(model, spec.epochs)
+    watch.snapshot(0)
+    best_val, best_epoch, best_state, bad = math.inf, None, None, 0
+    stopped_epoch = diverged = None
+    epochs_done = 0
     model.train()
     for epoch in range(spec.epochs):
         perm = torch.randperm(n)
@@ -360,9 +381,18 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[d
             idx = perm[i : i + bs]
             opt.zero_grad()
             loss = loss_fn(*_fit_labels(model(X[idx]), y[idx]))
-            loss.backward()
-            opt.step()
             lv = float(loss.detach())
+            # Stage 26: a loss or a gradient that is no longer a number would wreck the weights —
+            # stop before the step, keeping the weights that still work
+            if not math.isfinite(lv):
+                watch.mark_broken()
+                diverged, stop = step + 1, True
+                break
+            loss.backward()
+            if not watch.after_backward():
+                diverged, stop = step + 1, True
+                break
+            opt.step()
             loss_curve.append(lv)
             step += 1
             yield {"type": "step", "step": step, "loss": lv}
@@ -370,6 +400,7 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[d
                 stop = True
                 break
         if not stop:  # a full epoch finished — record its accuracy (and maybe checkpoint)
+            epochs_done = epoch + 1
             acc = _evaluate(X, y)[1]
             acc_curve.append(acc)
             val_loss = val_acc = None
@@ -382,12 +413,27 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[d
                 "loss": loss_curve[-1] if loss_curve else None,
                 "val_acc": val_acc, "val_loss": val_loss,
             }
+            watch.snapshot(epoch + 1)
             score = acc if val_acc is None else val_acc  # keep the weights that do best on new data
             if spec.checkpoint and score > best_acc:
                 best_acc = score
                 ckpt_key = _save()
+            if patience:  # Stage 26 — early stopping on the held-out loss
+                if val_loss < best_val - _MIN_DELTA:
+                    best_val, best_epoch, bad = val_loss, epoch + 1, 0
+                    best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
+                else:
+                    bad += 1
+                    if bad >= patience and epoch + 1 < spec.epochs:
+                        stopped_epoch, stop = epoch + 1, True
         if stop:
             break
+    watch.finish(epochs_done + 1 if (stop and stopped_epoch is None) else epochs_done)
+    if stopped_epoch is not None or diverged is not None:
+        yield {"type": "stopped", "reason": "early" if stopped_epoch is not None else "diverged",
+               "epoch": stopped_epoch, "best_epoch": best_epoch, "step": diverged}
+    if best_state is not None and best_epoch != epochs_done:  # keep the best epoch's weights
+        model.load_state_dict(best_state)
 
     model.eval()
     final_loss, accuracy = _evaluate(X, y)
@@ -406,13 +452,15 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[d
         del X, y, Xv, yv
         torch.cuda.empty_cache()
 
+    if diverged is not None:
+        warnings.append(tr("Training broke down at step {step}: the numbers grew too large to count (the loss or a gradient became infinite), so it stopped there and kept the weights of the step before. Lower the learning rate — try a tenth of it.", step=diverged))
     final_score = accuracy if final_val_accuracy is None else final_val_accuracy
     fit, fit_note = _fit_verdict(accuracy, final_val_accuracy, n_val)
     result = TrainResult(
         ok=True,
         loss_curve=loss_curve,
         acc_curve=acc_curve,
-        final_loss=final_loss,
+        final_loss=_num(final_loss),
         final_accuracy=accuracy,
         steps=step,
         device=str(device),
@@ -431,6 +479,13 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[d
         warnings=warnings,
         test_samples=n_test,
         seconds=round(time.perf_counter() - t0, 3),
+        early_stop=patience,
+        best_epoch=best_epoch if patience else None,
+        stopped_epoch=stopped_epoch,
+        diverged_step=diverged,
+        layers=watch.traces,
+        layers_total=watch.total,
+        grad_warnings=watch.warnings(),
     )
     yield {"type": "done", "result": result}
 
@@ -860,6 +915,8 @@ def _generative_iter(model: nn.Module, plan, spec: TrainSpec) -> Iterator[dict]:
     tr_idx, va_idx, te_idx = split_rows(y, g.groups, spec.val_fraction, spec.test_fraction, spec.seed)
     n_rows, n_val, n_test = int(X.shape[0]), int(va_idx.numel()), int(te_idx.numel())
     warnings = _split_warnings(spec, n_rows, n_val, n_test, y)
+    if spec.early_stop:  # Stage 26
+        warnings.append(tr("Early stopping watches a classifier's loss on the held-out rows; this network generates pictures, so it ran every epoch."))
     Xv = yv = None
     if n_val or n_test:
         if n_val:
@@ -904,6 +961,10 @@ def _generative_iter(model: nn.Module, plan, spec: TrainSpec) -> Iterator[dict]:
     stop = False
     best = math.inf
     ckpt_key: str | None = None
+    watch = LayerWatch(model, spec.epochs)  # Stage 26
+    watch.snapshot(0)
+    diverged = None
+    epochs_done = 0
     model.train()
     for epoch in range(spec.epochs):
         perm = torch.randperm(n)
@@ -911,12 +972,19 @@ def _generative_iter(model: nn.Module, plan, spec: TrainSpec) -> Iterator[dict]:
             idx = perm[i:i + bs]
             opt.zero_grad()
             loss, _rec, _kl = g.loss(X[idx], y[idx], gen, train=True)
+            lv = float(loss.detach())
+            if not math.isfinite(lv):  # Stage 26: the numbers broke — stop before the step
+                watch.mark_broken()
+                diverged, stop = step + 1, True
+                break
             loss.backward()
+            if not watch.after_backward():
+                diverged, stop = step + 1, True
+                break
             opt.step()
             sched.step()
             if ema is not None:
                 ema.update(model)
-            lv = float(loss.detach())
             loss_curve.append(lv)
             step += 1
             yield {"type": "step", "step": step, "loss": lv}
@@ -924,6 +992,7 @@ def _generative_iter(model: nn.Module, plan, spec: TrainSpec) -> Iterator[dict]:
                 stop = True
                 break
         if not stop:
+            epochs_done = epoch + 1
             tr_loss, tr_rec, tr_kl = g.evaluate(X, y)
             val_loss = val_rec = val_kl = None
             if Xv is not None:
@@ -938,12 +1007,16 @@ def _generative_iter(model: nn.Module, plan, spec: TrainSpec) -> Iterator[dict]:
             if ema is not None:
                 ema.swap(model)
             yield {"type": "samples", "epoch": epoch + 1, "images": images}
+            watch.snapshot(epoch + 1)
             score = tr_loss if val_loss is None else val_loss
             if spec.checkpoint and score < best:
                 best = score
                 ckpt_key = _save()
         if stop:
             break
+    watch.finish(epochs_done + 1 if stop else epochs_done)
+    if diverged is not None:
+        yield {"type": "stopped", "reason": "diverged", "epoch": None, "best_epoch": None, "step": diverged}
 
     if ema is not None:
         ema.swap(model)  # from here on the network is its averaged weights: measured, drawn with and kept
@@ -956,11 +1029,13 @@ def _generative_iter(model: nn.Module, plan, spec: TrainSpec) -> Iterator[dict]:
             val_loss_curve.append(final_val)
     if spec.checkpoint and ckpt_key is None:
         ckpt_key = _save()
+    if diverged is not None:
+        warnings.append(tr("Training broke down at step {step}: the numbers grew too large to count (the loss or a gradient became infinite), so it stopped there and kept the weights of the step before. Lower the learning rate — try a tenth of it.", step=diverged))
     gallery = g.gallery(int(spec.sample_steps), Xv)
     fit, fit_note = _gen_fit(final_loss, final_val, n_val)
     draw_classes = g.classes if (plan.task == "diffusion" and plan.class_input) else 0
     result = TrainResult(
-        ok=True, loss_curve=loss_curve, acc_curve=[], final_loss=final_loss, final_accuracy=0.0, steps=step,
+        ok=True, loss_curve=loss_curve, acc_curve=[], final_loss=_num(final_loss), final_accuracy=0.0, steps=step,
         device=str(device), total_params=total_params, checkpoint=ckpt_key, best_accuracy=None, resumed=resumed,
         val_acc_curve=[], val_loss_curve=val_loss_curve, final_val_accuracy=None, final_val_loss=final_val,
         train_samples=n, val_samples=n_val, fit=fit, fit_note=fit_note, warnings=warnings, test_samples=n_test,
@@ -969,6 +1044,7 @@ def _generative_iter(model: nn.Module, plan, spec: TrainSpec) -> Iterator[dict]:
         gallery=[GalleryImage(**it) for it in gallery], draw_classes=draw_classes,
         draw_free=(plan.task == "diffusion" and (not plan.class_input or g.null is not None)) or bool(plan.vae),
         seconds=round(time.perf_counter() - t0, 3),
+        diverged_step=diverged, layers=watch.traces, layers_total=watch.total, grad_warnings=watch.warnings(),
     )
     if device.type == "cuda":
         model.to("cpu")

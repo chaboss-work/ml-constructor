@@ -310,6 +310,11 @@ _ENTRIES = [
        "so it has no classes to rate.",
        "Use Draw for a generative network, Write for a language model — or train a classifier.",
        fixes=[fx.ui("open_library", "Take a classifier from the library")]),
+    _e("inside_needs_classifier", "training", "Inside the model needs a classifier",
+       "The confusion matrix, the mistakes and the activation maps compare a classifier's answers with the right "
+       "classes. This network gives back pictures or writes text, so there is nothing to compare.",
+       "Its weights and gradients are in the training result. For the rest, train a classifier.",
+       fixes=[fx.ui("open_library", "Take a classifier from the library")]),
     _e("predict_input", "data", "This input does not fit the network",
        "The network reads one example of a fixed [[shape]]: as many numbers as its Input holds, or a picture it "
        "can be brought to.",

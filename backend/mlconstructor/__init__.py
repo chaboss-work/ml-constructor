@@ -36,6 +36,7 @@ from .projects import (
 )
 from .registry import LAYER_REGISTRY, catalog, get_layer_cls
 from .predict import predict  # Stage 25: try the model
+from .inside import inspect_run, run_activations  # Stage 26: inside the model
 from .trainer import (
     MAX_TRAIN_PARAMS,
     adopt_weights,
@@ -57,7 +58,7 @@ from .weights import MAX_WEIGHTS_BYTES, RunNotFound, read_weights, run_path, wei
 __version__ = "0.1.0"
 #: The latest stage whose HTTP contract this backend serves (``GET /health`` reports
 #: it), so the editor can tell when the server runs an older backend than the page.
-API_LEVEL = 25
+API_LEVEL = 26
 
 __all__ = [
     "build_model",
@@ -94,6 +95,8 @@ __all__ = [
     "start_from_run",
     "test_run",
     "predict",
+    "inspect_run",
+    "run_activations",
     "adopt_weights",
     "read_weights",
     "weights_bytes",

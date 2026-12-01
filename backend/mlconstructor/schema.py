@@ -78,6 +78,9 @@ class TrainSpec(BaseModel):
     sample_steps: int = Field(default=50, ge=1, le=1000)
     guidance: float = Field(default=1.0, ge=0.0, le=20.0)
     recon_loss: Literal["auto", "mse", "bce"] = "auto"
+    #: Stage 26 — early stopping: stop when the loss on the held-out rows has not improved
+    #: for this many epochs in a row, and keep the weights of its best epoch (0 = off).
+    early_stop: int = Field(default=0, ge=0, le=50)
 
     @model_validator(mode="after")
     def _leave_rows_to_train(self) -> "TrainSpec":
@@ -327,6 +330,46 @@ class GalleryImage(BaseModel):
     data: str
 
 
+class Hist(BaseModel):
+    """Stage 26 — a histogram: how many values fall in each of equal bins from ``lo`` to
+    ``hi``. For gradients the values are their sizes in orders of magnitude (log10 |g|) and
+    ``zeros`` counts the gradients that are exactly 0."""
+
+    lo: float
+    hi: float
+    counts: list[int]
+    zeros: int = 0
+
+
+class LayerTrace(BaseModel):
+    """Stage 26 — one layer's weights and gradients over training: a snapshot before the
+    first step (epoch 0, no gradients yet) and after every epoch (every few epochs in a long
+    run). ``grad_rms`` is a gradient value's typical size (root mean square) averaged over
+    the steps since the snapshot before; ``broken`` marks a stretch where a gradient stopped
+    being a number."""
+
+    id: str
+    type: str
+    params: int
+    epochs: list[int] = Field(default_factory=list)
+    weights: list[Hist] = Field(default_factory=list)
+    grads: list[Hist | None] = Field(default_factory=list)
+    grad_rms: list[float | None] = Field(default_factory=list)
+    weight_rms: list[float] = Field(default_factory=list)
+    broken: list[bool] = Field(default_factory=list)
+
+
+class GradWarning(BaseModel):
+    """Stage 26 — gradients that vanish on the way back to the input, or explode: the
+    layers concerned, the epoch it was seen at, the size that tells it and what to do."""
+
+    kind: Literal["vanishing", "exploding"]
+    ids: list[str]
+    epoch: int
+    value: float | None = None
+    text: str
+
+
 class TrainResult(BaseModel):
     ok: bool
     loss_curve: list[float]
@@ -335,8 +378,9 @@ class TrainResult(BaseModel):
     #: part only, every row when validation is off). Empty if training stopped
     #: before an epoch.
     acc_curve: list[float] = Field(default_factory=list)
-    #: Loss and accuracy on the training rows at the end.
-    final_loss: float
+    #: Loss and accuracy on the training rows at the end (Stage 26: the loss is None when it
+    #: is not a number — a run that broke down).
+    final_loss: float | None
     final_accuracy: float
     steps: int
     device: str
@@ -384,6 +428,20 @@ class TrainResult(BaseModel):
     #: draw without one (it learned "no class" too); a VAE can draw from noise
     draw_classes: int = 0
     draw_free: bool = False
+    #: Stage 26 — early stopping: the patience it ran with (0 = off), the epoch whose
+    #: weights were kept (the lowest loss on the held-out rows) and the epoch it stopped
+    #: after (None: it ran every epoch)
+    early_stop: int = 0
+    best_epoch: int | None = None
+    stopped_epoch: int | None = None
+    #: the step training broke down at (the loss or a gradient stopped being a number): it
+    #: stopped there and kept the weights of the step before
+    diverged_step: int | None = None
+    #: Stage 26 — inside the model: every layer's weights and gradients over training, how
+    #: many layers hold weights (the record keeps the first 40) and what the gradients say
+    layers: list[LayerTrace] = Field(default_factory=list)
+    layers_total: int = 0
+    grad_warnings: list[GradWarning] = Field(default_factory=list)
 
 
 # --------------------------------------------------------------------------- #
@@ -521,6 +579,122 @@ class PredictResult(BaseModel):
     #: the input as the network saw it (a picture after it was made MNIST-like or resized)
     input_used: list[Any] | None = None
     note: str | None = None
+
+
+class InspectRequest(BaseModel):
+    """Stage 26 — what a trained run gets right and wrong on the held-out rows. ``pair``
+    ([right class, the network's answer]) asks for the mistakes of one cell of the
+    confusion matrix; ``limit`` caps the mistakes returned (the most confident first)."""
+
+    spec: GraphSpec
+    run_id: str
+    pair: list[int] | None = None
+    limit: int = Field(default=48, ge=1, le=200)
+
+
+class ClassStat(BaseModel):
+    """One class on the measured rows: how many there are, how many the network got right
+    (its accuracy), how often its answer of this class is right (precision), and the class
+    it is most often taken for."""
+
+    index: int
+    label: str
+    count: int
+    correct: int
+    accuracy: float | None = None
+    precision: float | None = None
+    confused_with: int | None = None
+    confused_count: int = 0
+
+
+class Mistake(BaseModel):
+    """A row the network got wrong: its place among the measured rows (Activations takes
+    it), the right class, the answer, how sure the network was of the answer and of the
+    right class, and the picture when the rows are pictures."""
+
+    index: int
+    true: int
+    answer: int
+    prob: float
+    true_prob: float
+    image: GalleryImage | None = None
+
+
+class InspectResult(BaseModel):
+    """Stage 26 — the confusion matrix (rows: the right class; columns: the network's
+    answer), every class's numbers and the most confident mistakes, measured on the
+    held-out rows (``part``: "validation"; "training" when the run keeps none — then the
+    numbers flatter the network)."""
+
+    ok: bool = True
+    run_id: str
+    part: Literal["validation", "training"]
+    samples: int
+    accuracy: float
+    labels: list[str]
+    confusion: list[list[int]]
+    classes: list[ClassStat]
+    mistakes: list[Mistake]
+    mistakes_total: int
+    pair: list[int] | None = None
+    same_split: bool | None = None
+    note: str | None = None
+    warnings: list[str] = Field(default_factory=list)
+
+
+class ActivationsRequest(BaseModel):
+    """Stage 26 — what every convolution sees in one example: a held-out row (``index``,
+    as /inspect counts them) or an input of your own (``input`` / ``image``, made as Try it
+    makes it); ``channels`` caps the maps shown per layer (the most active ones)."""
+
+    spec: GraphSpec
+    run_id: str
+    index: int | None = None
+    input: list[Any] | None = None
+    image: list[Any] | None = None
+    invert: Literal["auto", "yes", "no"] = "auto"
+    channels: int = Field(default=16, ge=1, le=64)
+
+
+class FeatureMaps(BaseModel):
+    """One convolution's output for the example: its shape (channels × height × width) and
+    the maps of its most active channels (each scaled to its own range), in channel order."""
+
+    id: str
+    type: str
+    shape: list[int]
+    channels: list[int]
+    maps: list[GalleryImage]
+    total: int
+
+
+class FilterSet(BaseModel):
+    """The first convolution's filters (out × in × k × k), each as a small picture: grey is
+    0, lighter is positive, darker negative (a filter reading colour is in colour)."""
+
+    id: str
+    shape: list[int]
+    images: list[GalleryImage]
+    total: int
+
+
+class ActivationsResult(BaseModel):
+    """Stage 26 — the example (as the network reads it), the network's answer, and what its
+    convolutions see; ``note`` explains an empty list (a network without convolutions)."""
+
+    ok: bool = True
+    run_id: str
+    index: int | None = None
+    true: int | None = None
+    label: str | None = None
+    prediction: int
+    answer: str
+    confidence: float
+    input: GalleryImage | None = None
+    layers: list[FeatureMaps] = Field(default_factory=list)
+    filters: FilterSet | None = None
+    note: str | None = None
+    samples: int = 0
 
 
 class GenerateResult(BaseModel):

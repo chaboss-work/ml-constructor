@@ -496,6 +496,7 @@ def _build_model(spec: GraphSpec, plan: GraphPlan | None = None) -> tuple[GraphM
         port_ids=list(plan.port_in),
     )
     model.tied = tied  # Stage 17: (LM head, Embedding) pairs sharing one weight — the export repeats it
+    model.node_types = {nid: plan.nodes[nid].type_name for nid in plan.order}  # Stage 26: layers named by type
     total = sum(s.num_params for s in summaries) + sum(e.num_params for e in edge_summaries)
     inputs = [
         InputSummary(id=i, name=str(plan.nodes[i].p("name", "") or ""), shape=list(plan.out_shapes[i]))

@@ -51,6 +51,7 @@ def catalog() -> list[LayerInfo]:
                 label=cls.label or name,
                 doc=(cls.__doc__ or "").strip().split("\n")[0],
                 params=cls.param_defs(),
+                inputs=list(cls.ports),  # Stage 23: a several-input layer's inputs
             )
         )
     return infos

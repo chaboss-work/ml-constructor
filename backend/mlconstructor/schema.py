@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_serializer, model_validator
 
 
 # --------------------------------------------------------------------------- #
@@ -143,6 +143,9 @@ class LayerInfo(BaseModel):
     label: str
     doc: str = ""
     params: list[ParamDef] = Field(default_factory=list)
+    #: Stage 23 — the names of a several-input layer's inputs, in connection order (empty: it
+    #: takes one input; a merge takes any number). The editor highlights where a wire can go.
+    inputs: list[str] = Field(default_factory=list)
 
 
 # --------------------------------------------------------------------------- #
@@ -652,6 +655,18 @@ class ProjectNode(NodeSpec):
     """A graph node plus where it sits on the canvas (``None`` = lay it out)."""
 
     position: NodePosition | None = None
+    #: Stage 23 — switched off in the editor (bypassed): the editor leaves it out of what it
+    #: builds and passes its input straight on. Kept in the file so it stays off.
+    disabled: bool = False
+
+    @model_serializer(mode="wrap")
+    def _mark_only_when_off(self, handler):  # type: ignore[no-untyped-def]
+        """Write the mark only on a switched-off layer: a file saved with every layer on
+        reads back exactly as it was written (older files have no mark at all)."""
+        data = handler(self)
+        if not self.disabled:
+            data.pop("disabled", None)
+        return data
 
 
 class ProjectGraph(BaseModel):

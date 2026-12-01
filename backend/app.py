@@ -24,6 +24,7 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import math
 import os
 import urllib.parse
 
@@ -36,6 +37,8 @@ from fastapi.staticfiles import StaticFiles
 import mlconstructor as mlc
 from mlconstructor.projects import MAX_PROJECT_BYTES
 from mlconstructor.schema import (
+    ActivationsRequest,
+    ActivationsResult,
     ArchitectureInfo,
     BuildResult,
     ConnectionOptions,
@@ -50,6 +53,8 @@ from mlconstructor.schema import (
     GenerateRequest,
     GenerateResult,
     GraphSpec,
+    InspectRequest,
+    InspectResult,
     LayerInfo,
     PredictRequest,
     PredictResult,
@@ -208,12 +213,23 @@ def _prepare_training(spec: GraphSpec):
     return model, in_shape, mlc.start_from_run(model, spec.train)
 
 
+def _json_safe(v):
+    """Stage 26 — a number that is not finite (a run that broke down) as null: JSON has no NaN."""
+    if isinstance(v, float):
+        return v if math.isfinite(v) else None
+    if isinstance(v, dict):
+        return {k: _json_safe(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_json_safe(x) for x in v]
+    return v
+
+
 @app.post("/train", response_model=TrainResult)
 def train(spec: GraphSpec) -> TrainResult:
     try:
         model, in_shape, train_spec = _prepare_training(spec)
         result = mlc.train_model(model, in_shape, train_spec)
-        return mlc.save_trained(model, in_shape, train_spec, result)
+        return JSONResponse(content=_json_safe(mlc.save_trained(model, in_shape, train_spec, result).model_dump()))
     except _USER_ERRORS as exc:
         return _unprocessable(exc, spec)
 
@@ -234,7 +250,7 @@ def train_stream(spec: GraphSpec) -> StreamingResponse:
                 if event["type"] == "done":  # keep the trained weights first (Stage 16): the result names them
                     result = mlc.save_trained(model, in_shape, train_spec, event["result"])
                     event = {"type": "done", "result": result.model_dump()}
-                yield json.dumps(event) + "\n"
+                yield json.dumps(_json_safe(event)) + "\n"
         except _USER_ERRORS as exc:  # a training-time error -> stream it, don't 500
             yield json.dumps({"type": "error", "detail": str(exc), "error": _error_info(exc, spec)}) + "\n"
 
@@ -325,6 +341,32 @@ def predict(req: PredictRequest) -> PredictResult:
     picture made the way the training pictures were), by a run's weights."""
     try:
         return mlc.predict(req.spec, req.run_id, input=req.input, image=req.image, invert=req.invert)
+    except mlc.RunNotFound as exc:
+        return _not_found(exc)
+    except _USER_ERRORS as exc:
+        return _unprocessable(exc, req.spec)
+
+
+# --- Inside the model (Stage 26) ---------------------------------------------------
+@app.post("/inspect", response_model=InspectResult)
+def inspect_route(req: InspectRequest) -> InspectResult:
+    """Stage 26 — what a trained run gets right and wrong on the held-out rows: the
+    confusion matrix, every class's numbers, the most confident mistakes (with pictures)."""
+    try:
+        return mlc.inspect_run(req.spec, req.run_id, pair=req.pair, limit=req.limit)
+    except mlc.RunNotFound as exc:
+        return _not_found(exc)
+    except _USER_ERRORS as exc:
+        return _unprocessable(exc, req.spec)
+
+
+@app.post("/activations", response_model=ActivationsResult)
+def activations_route(req: ActivationsRequest) -> ActivationsResult:
+    """Stage 26 — what every convolution sees in one example (a held-out row, or a picture
+    or row of your own), and the first convolution's filters."""
+    try:
+        return mlc.run_activations(req.spec, req.run_id, index=req.index, input=req.input, image=req.image,
+                                   invert=req.invert, channels=req.channels)
     except mlc.RunNotFound as exc:
         return _not_found(exc)
     except _USER_ERRORS as exc:

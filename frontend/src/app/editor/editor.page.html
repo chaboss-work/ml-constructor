@@ -1044,6 +1044,27 @@
               }
             </span>
           </div>
+          <div class="field">
+            <div class="f-label">{{ T().train.earlyStop }}</div>
+            <div class="seg" role="radiogroup" [attr.aria-label]="T().train.earlyStop">
+              @for (n of EARLY_CHOICES; track n) {
+                <button type="button" role="radio" [attr.aria-checked]="n === earlyStop()" [class.on]="n === earlyStop()"
+                  [title]="n ? T().train.earlyChoice(n) : T().train.earlyOff" (click)="setEarlyStop(n)">{{ n || T().train.earlyOff }}</button>
+              }
+              @if (!EARLY_CHOICES.includes(earlyStop())) {
+                <button type="button" class="on" [title]="T().train.earlyChoice(earlyStop())">{{ earlyStop() }}</button>
+              }
+            </div>
+            <span class="f-help">
+              @if (!earlyStop()) {
+                {{ T().train.earlyNone }}
+              } @else if (valFraction() > 0) {
+                {{ T().train.earlyOn(earlyStop()) }}
+              } @else {
+                {{ T().train.earlyNeedsVal }}
+              }
+            </span>
+          </div>
           @if (stage8() && cudaAvailable()) {
             <div class="field">
               <div class="f-label">{{ T().train.device }}</div>
@@ -1241,6 +1262,21 @@
             @if (t.fit_note) {
               <div class="fit" [class.fit-good]="t.fit === 'generalises'">
                 <svg class="ico fit-i"><use [attr.href]="t.fit === 'generalises' ? '#i-ok' : '#i-warn'"></use></svg>{{ t.fit_note }}
+              </div>
+            }
+            @if (t.stopped_epoch) {
+              <div class="fit fit-good early-note">
+                <svg class="ico fit-i"><use href="#i-ok"></use></svg>{{ T().fit.stoppedEarly(t.stopped_epoch, t.best_epoch ?? 0, t.early_stop ?? 0) }}
+              </div>
+            } @else if (t.early_stop && t.best_epoch) {
+              <div class="fit fit-good early-note">
+                <svg class="ico fit-i"><use href="#i-ok"></use></svg>{{ T().fit.keptBest(t.best_epoch) }}
+              </div>
+            }
+            @if (t.grad_warnings?.length) {
+              <div class="train-warn grad-note">
+                {{ T().fit.gradIssue(t.grad_warnings![0].kind) }}
+                <button type="button" class="btn sm" (click)="openWeights()">{{ T().fit.seeLayers }}</button>
               </div>
             }
             @for (w of t.warnings ?? []; track $index) {
@@ -1448,6 +1484,206 @@
               } @else {
                 <span class="f-help">{{ T().fit.accCurve }}</span>
               }
+            }
+            @if (insideTabs().length) {
+              <!-- ============ Stage 26: inside the model ============ -->
+              <div class="inside-box">
+                <button type="button" class="grp-h inside-h" [attr.aria-expanded]="insideOpen()" (click)="toggleInside()">
+                  <svg class="ico"><use href="#i-search"></use></svg>{{ T().inside.title }}
+                  <svg class="ico inside-chev" [class.open]="insideOpen()"><use href="#i-chev"></use></svg>
+                </button>
+                @if (insideOpen()) {
+                  <div class="seg inside-tabs" role="tablist">
+                    @for (tab of insideTabs(); track tab) {
+                      <button type="button" role="tab" [attr.aria-selected]="tab === shownTab()" [class.on]="tab === shownTab()"
+                        (click)="setInsideTab(tab)">{{ tabLabel(tab) }}</button>
+                    }
+                  </div>
+                  @switch (shownTab()) {
+                    @case ('errors') {
+                      @if (inspectBusy() && !inspectRes()) {
+                        <div class="inside-wait">{{ T().inside.loading }}</div>
+                      }
+                      @if (inspectError(); as err) {
+                        <div class="try-err">{{ err }}</div>
+                      }
+                      @if (inspectRes(); as ins) {
+                        <div class="inside-sum">{{ T().inside.measured(ins.samples, probPct(ins.accuracy)) }}</div>
+                        @if (ins.note) {
+                          <div class="train-warn">{{ ins.note }}</div>
+                        }
+                        @for (w of ins.warnings ?? []; track $index) {
+                          <div class="train-warn">{{ w }}</div>
+                        }
+                        @if (ins.labels.length <= MATRIX_MAX) {
+                          <div class="cm" [style.--n]="ins.labels.length">
+                            <span class="cm-corner"></span>
+                            @for (l of ins.labels; track $index) {
+                              <span class="cm-col" [title]="l">{{ abbr(l) }}</span>
+                            }
+                            @for (row of ins.confusion; track $index; let r = $index) {
+                              <span class="cm-row">{{ ins.labels[r] }}</span>
+                              @for (v of row; track $index; let c = $index) {
+                                <button type="button" class="cm-cell" [class.diag]="r === c" [class.hit]="v > 0"
+                                  [class.picked]="isPicked(r, c)" [style.--a]="shares()[r][c]" [disabled]="r === c || !v"
+                                  [title]="T().inside.cellTitle(v, ins.labels[r], ins.labels[c])" (click)="pickCell(r, c)">{{ v || '' }}</button>
+                              }
+                            }
+                          </div>
+                          <span class="f-help">{{ T().inside.matrixHelp }}</span>
+                        } @else {
+                          <span class="f-help">{{ T().inside.matrixBig(ins.labels.length) }}</span>
+                        }
+                        <div class="grp-h inside-sub">{{ T().inside.perClass }}</div>
+                        <div class="cls-list">
+                          @for (c of ins.classes; track c.index) {
+                            <div class="cls-row" [title]="T().inside.classTitle(c.label, c.count)">
+                              <span class="cls-l">{{ c.label }}</span>
+                              <span class="cls-bar"><span [style.width.%]="(c.accuracy ?? 0) * 100"></span></span>
+                              <span class="cls-v">{{ c.accuracy == null ? T().inside.noRows : probPct(c.accuracy) }}</span>
+                              <span class="cls-w">{{ c.confused_with == null ? (c.count ? T().inside.allRight : '')
+                                : T().inside.takenFor(ins.labels[c.confused_with], c.confused_count) }}</span>
+                            </div>
+                          }
+                        </div>
+                        <div class="grp-h inside-sub">
+                          @if (ins.pair; as p) {
+                            {{ T().inside.pairMistakes(ins.labels[p[0]], ins.labels[p[1]], ins.mistakes_total) }}
+                            <button type="button" class="btn sm" (click)="loadInspect(null)">{{ T().inside.allMistakes }}</button>
+                          } @else {
+                            {{ T().inside.mistakes(ins.mistakes.length, ins.mistakes_total) }}
+                          }
+                        </div>
+                        @if (!ins.mistakes.length) {
+                          <span class="f-help">{{ T().inside.noMistakes }}</span>
+                        }
+                        <div class="mis-grid">
+                          @for (m of ins.mistakes; track m.index) {
+                            <button type="button" class="mis" [title]="T().inside.mistakeTitle" (click)="openMistake(m.index)">
+                              @if (m.image) {
+                                <img [src]="imgUrl(m.image)" alt="" />
+                              }
+                              <span>{{ T().inside.mistakeCaption(ins.labels[m.true], ins.labels[m.answer], probPct(m.prob)) }}</span>
+                            </button>
+                          }
+                        </div>
+                      }
+                    }
+                    @case ('activations') {
+                      <div class="act-nav">
+                        <button type="button" class="btn sm" [title]="T().inside.prev" [disabled]="actBusy() || !actTotal()"
+                          (click)="stepExample(-1)">‹</button>
+                        <span class="act-pos">{{ actRes() && actRes()!.index == null ? T().inside.myDrawing
+                          : T().inside.example(actIndex() + 1, actTotal()) }}</span>
+                        <button type="button" class="btn sm" [title]="T().inside.next" [disabled]="actBusy() || !actTotal()"
+                          (click)="stepExample(1)">›</button>
+                        @if (tryHasInput()) {
+                          <button type="button" class="btn sm" [title]="T().inside.myDrawingTitle" (click)="actFromTry()">
+                            <svg class="ico"><use href="#i-brush"></use></svg>{{ T().inside.myDrawing }}
+                          </button>
+                        }
+                      </div>
+                      @if (actBusy() && !actRes()) {
+                        <div class="inside-wait">{{ T().inside.loading }}</div>
+                      }
+                      @if (actError(); as err) {
+                        <div class="try-err">{{ err }}</div>
+                      }
+                      @if (actRes(); as a) {
+                        <div class="act-head">
+                          @if (a.input) {
+                            <img class="act-in" [src]="imgUrl(a.input)" alt="" />
+                          }
+                          <div class="act-says">
+                            @if (a.label != null) {
+                              <div>{{ T().inside.right(a.label) }}</div>
+                            }
+                            <div class="act-ans" [class.bad]="a.true != null && a.true !== a.prediction">
+                              {{ T().inside.answer(a.answer, probPct(a.confidence)) }}
+                            </div>
+                          </div>
+                        </div>
+                        @if (a.note) {
+                          <span class="f-help">{{ a.note }}</span>
+                        }
+                        @for (lay of a.layers; track lay.id) {
+                          <div class="act-layer">
+                            <div class="act-lh">{{ T().inside.layerHead(lay.id, shapeText(lay.shape), lay.maps.length, lay.total) }}</div>
+                            <div class="act-maps">
+                              @for (m of lay.maps; track $index) {
+                                <img [src]="imgUrl(m)" [alt]="m.label" [title]="m.label" />
+                              }
+                            </div>
+                          </div>
+                        }
+                        @if (a.layers.length) {
+                          <span class="f-help">{{ T().inside.mapsHelp }}</span>
+                        }
+                        @if (a.filters; as f) {
+                          <div class="act-lh">{{ T().inside.filters(f.id, f.total, f.shape[2] + '×' + f.shape[3]) }}</div>
+                          <div class="act-maps filters">
+                            @for (im of f.images; track $index) {
+                              <img [src]="imgUrl(im)" [alt]="im.label" [title]="im.label" />
+                            }
+                          </div>
+                          <span class="f-help">{{ T().inside.filtersHelp }}</span>
+                        }
+                      }
+                    }
+                    @case ('weights') {
+                      @for (w of t.grad_warnings ?? []; track $index) {
+                        <div class="train-warn grad-w" [class.explode]="w.kind === 'exploding'">{{ w.text }}</div>
+                      }
+                      @if (insideLayers()[0]; as first) {
+                        <div class="field">
+                          <div class="f-label">{{ T().inside.epoch }} · {{ T().inside.epochAt(first.epochs[weightsIdx()]) }}</div>
+                          <input class="range" type="range" min="0" [max]="first.epochs.length - 1" step="1" [value]="weightsIdx()"
+                            [style.--pct]="first.epochs.length > 1 ? (weightsIdx() / (first.epochs.length - 1)) * 100 + '%' : '100%'"
+                            [attr.aria-label]="T().inside.epoch" (input)="weightsAt.set(+$any($event).target.value)" />
+                        </div>
+                      }
+                      <div class="wl-list">
+                        @for (lay of insideLayers(); track lay.id) {
+                          <div class="wl" [class.vanish]="warnOf(lay.id) === 'vanishing'" [class.explode]="warnOf(lay.id) === 'exploding'">
+                            <div class="wl-h"><b>{{ lay.id }}</b><span>{{ lay.type }} · {{ T().inside.params(human(lay.params)) }}</span></div>
+                            <div class="wl-row">
+                              <div class="wl-hist" [title]="T().inside.weights">
+                                <div class="bars">
+                                  @for (b of bars(lay.weights[weightsIdx()]); track $index) {
+                                    <span [style.height.%]="b * 100"></span>
+                                  }
+                                </div>
+                                <div class="wl-ax">{{ sciText(lay.weights[weightsIdx()]?.lo) }} … {{ sciText(lay.weights[weightsIdx()]?.hi) }}
+                                  · {{ T().inside.weights }}</div>
+                              </div>
+                              <div class="wl-hist grads" [title]="T().inside.grads">
+                                @if (lay.grads[weightsIdx()]; as g) {
+                                  <div class="bars">
+                                    @for (b of bars(g); track $index) {
+                                      <span [style.height.%]="b * 100"></span>
+                                    }
+                                  </div>
+                                  <div class="wl-ax">1e-12 … 1e2 · {{ T().inside.grads }}</div>
+                                } @else {
+                                  <div class="wl-none">{{ T().inside.noGrads }}</div>
+                                }
+                              </div>
+                            </div>
+                            <div class="wl-rms" [title]="T().inside.rmsTitle">
+                              <svg viewBox="0 0 140 28" preserveAspectRatio="none"><polyline [attr.points]="rmsLine(lay)"></polyline></svg>
+                              <span>{{ lay.grad_rms[weightsIdx()] == null ? T().inside.noGrads : T().inside.rms(sciText(lay.grad_rms[weightsIdx()])) }}</span>
+                            </div>
+                          </div>
+                        }
+                      </div>
+                      @if ((t.layers_total ?? 0) > insideLayers().length) {
+                        <span class="f-help">{{ T().inside.cut(insideLayers().length, t.layers_total ?? 0) }}</span>
+                      }
+                      <span class="f-help">{{ T().inside.weightsHelp }}</span>
+                    }
+                  }
+                }
+              </div>
             }
           }
           @if (testError()) {

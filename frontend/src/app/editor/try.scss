@@ -9,6 +9,7 @@
 
 .try-draw {
   display: flex;
+  flex-wrap: wrap; // a narrow panel: the buttons go under the canvas (the Russian "Upload" is long)
   gap: 12px;
   align-items: flex-start;
   margin: 8px 0 10px;

@@ -89,7 +89,27 @@ import {
   PredictResult,
   TrainResult,
   WeightsInfo,
+  ActivationsResult,
+  Hist,
+  InspectResult,
+  LayerTrace,
 } from '../core/graph.models';
+import {
+  EARLY_CHOICES,
+  MATRIX_MAX,
+  abbr,
+  barHeights,
+  cellShades,
+  layerWarning,
+  logPoints,
+  sci,
+  shapeText,
+  snapshotIndex,
+  wrapIndex,
+} from '../core/inside';
+
+/** Stage 26 — the tabs of Inside the model. */
+type InsideTab = 'errors' | 'activations' | 'weights';
 import {
   AUTO,
   DEFAULT_VIEW,
@@ -321,6 +341,7 @@ export function fitNote(o: ConnectionOptions): { text: string; kind: 'ok' | 'ada
     './training.scss',
     './problems.scss',
     './try.scss',
+    './inside.scss',
   ],
 })
 export class EditorPage {
@@ -610,6 +631,36 @@ export class EditorPage {
   /** Stage 16 — share of rows kept for the final test (never trained on, not judged per epoch). */
   testFraction = signal(DEFAULT_TEST_FRACTION);
   testChoices = computed(() => this.choiceLabels(TEST_CHOICES, DEFAULT_TEST_FRACTION, this.T().checks.testOff));
+  // ---- Stage 26: inside the model ----
+  readonly MATRIX_MAX = MATRIX_MAX;
+  readonly EARLY_CHOICES = EARLY_CHOICES;
+  /** Early stopping's patience (0 = off): kept with the training settings the project carries. */
+  earlyStop = computed(() => Math.max(0, Math.round(Number(this.trainExtra()['early_stop']) || 0)));
+  insideOpen = signal(false);
+  insideTab = signal<InsideTab>('errors');
+  inspectRes = signal<InspectResult | null>(null);
+  inspectBusy = signal(false);
+  inspectError = signal<string | null>(null);
+  actRes = signal<ActivationsResult | null>(null);
+  actBusy = signal(false);
+  actError = signal<string | null>(null);
+  actIndex = signal(0);
+  weightsAt = signal<number | null>(null);
+  insideLayers = computed<LayerTrace[]>(() => this.trainResult()?.layers ?? []);
+  /** Mistakes and activations for a classifier's run; every trained network's layers. */
+  insideTabs = computed<InsideTab[]>(() => [
+    ...(this.canTry() ? (['errors', 'activations'] as InsideTab[]) : []),
+    ...(this.insideLayers().length ? (['weights'] as InsideTab[]) : []),
+  ]);
+  shownTab = computed<InsideTab | null>(() => {
+    const tabs = this.insideTabs();
+    return tabs.includes(this.insideTab()) ? this.insideTab() : (tabs[0] ?? null);
+  });
+  shares = computed(() => cellShades(this.inspectRes()?.confusion ?? []));
+  weightsIdx = computed(() => snapshotIndex(this.insideLayers()[0]?.epochs.length ?? 0, this.weightsAt()));
+  actTotal = computed(() => this.actRes()?.samples || this.inspectRes()?.samples || 0);
+  /** Stage 26: a drawing or row was tried — Activations can look at it too. */
+  tryHasInput = signal(false);
   // ---- Stage 25: try the model ----
   runs = signal<TriedRun[]>([]);
   private runCount = 0;
@@ -867,7 +918,7 @@ export class EditorPage {
     const t = this.trainResult();
     if (!t) return null;
     if (this.isGenerative(t.task)) {
-      const err = t.final_val_loss ?? t.final_loss;
+      const err = t.final_val_loss ?? t.final_loss ?? NaN; // Stage 26: a run that broke down has no loss
       return { text: `err ${err.toFixed(3)}`, title: this.T().msg.badgeError(err), good: t.fit === 'generalises', live: false };
     }
     const acc = t.final_val_accuracy ?? t.final_accuracy;
@@ -2140,7 +2191,9 @@ export class EditorPage {
     this.tryCompare.set(null);
     this.tryError.set(null);
     this.tryInput = null;
+    this.tryHasInput.set(false);
     this.tryCanvasReady = null; // a new run: a clean canvas
+    this.resetInside();
   }
 
   runLabel(r: TriedRun): string {
@@ -2235,6 +2288,7 @@ export class EditorPage {
     this.tryCompare.set(null);
     this.tryError.set(null);
     this.tryInput = null;
+    this.tryHasInput.set(false);
   }
 
   /** A photo from the computer: drawn smaller on the canvas, then sent like a drawing. */
@@ -2286,6 +2340,7 @@ export class EditorPage {
     const run = this.tryRun();
     if (!run) return;
     this.tryInput = payload;
+    this.tryHasInput.set(true);
     this.tryBusy.set(true);
     this.tryError.set(null);
     this.api.predict({ spec: run.spec, run_id: run.run_id, ...payload, invert: 'auto' }).subscribe({
@@ -2306,6 +2361,146 @@ export class EditorPage {
         error: () => this.tryCompare.set(null),
       });
     }
+  }
+
+  // ------------------------------------------------------------------ Stage 26: inside the model
+  setEarlyStop(n: number): void {
+    this.trainExtra.update((t) => {
+      const next = { ...t };
+      if (n > 0) next['early_stop'] = n;
+      else delete next['early_stop'];
+      return next;
+    });
+  }
+
+  tabLabel(tab: InsideTab): string {
+    const d = this.T().inside;
+    return tab === 'errors' ? d.tabErrors : tab === 'activations' ? d.tabActivations : d.tabWeights;
+  }
+
+  toggleInside(): void {
+    this.insideOpen.update((o) => !o);
+    if (this.insideOpen()) this.loadTab();
+  }
+
+  setInsideTab(tab: InsideTab): void {
+    this.insideTab.set(tab);
+    this.loadTab();
+  }
+
+  /** From the result's gradient note: the Weights tab, open. */
+  openWeights(): void {
+    this.insideOpen.set(true);
+    this.insideTab.set('weights');
+  }
+
+  /** What the shown tab needs from the server, fetched once per run. */
+  private loadTab(): void {
+    const tab = this.shownTab();
+    if (tab === 'errors' && !this.inspectRes() && !this.inspectBusy()) this.loadInspect(null);
+    if (tab === 'activations' && !this.actRes() && !this.actBusy()) this.loadActivations({ index: this.actIndex() });
+  }
+
+  /** A new run: what was seen inside the last one is gone (and an open panel looks at the new one). */
+  private resetInside(): void {
+    this.inspectRes.set(null);
+    this.inspectError.set(null);
+    this.actRes.set(null);
+    this.actError.set(null);
+    this.actIndex.set(0);
+    this.weightsAt.set(null);
+    if (this.insideOpen()) queueMicrotask(() => this.loadTab());
+  }
+
+  private apiError(e: { error?: { error?: { title?: string }; detail?: string } }): string {
+    return e?.error?.error?.title ? `${e.error.error.title}: ${e.error.detail ?? ''}` : this.errMsg(e);
+  }
+
+  loadInspect(pair: [number, number] | null): void {
+    const run = this.tryRun();
+    if (!run) return;
+    this.inspectBusy.set(true);
+    this.inspectError.set(null);
+    this.api.inspect({ spec: run.spec, run_id: run.run_id, pair }).subscribe({
+      next: (r) => {
+        this.inspectBusy.set(false);
+        if (r.run_id === this.tryRun()?.run_id) this.inspectRes.set(r);
+      },
+      error: (e) => {
+        this.inspectBusy.set(false);
+        this.inspectError.set(this.apiError(e));
+      },
+    });
+  }
+
+  /** A cell off the diagonal: the mistakes of that right class taken for that answer. */
+  pickCell(right: number, answer: number): void {
+    if (right === answer || !this.inspectRes()?.confusion[right]?.[answer]) return;
+    this.loadInspect([right, answer]);
+  }
+
+  isPicked(right: number, answer: number): boolean {
+    const p = this.inspectRes()?.pair;
+    return !!p && p[0] === right && p[1] === answer;
+  }
+
+  /** A mistake: what the convolutions see in it. */
+  openMistake(index: number): void {
+    this.insideTab.set('activations');
+    this.actIndex.set(index);
+    this.loadActivations({ index });
+  }
+
+  stepExample(delta: number): void {
+    const i = wrapIndex(this.actIndex(), delta, this.actTotal());
+    this.actIndex.set(i);
+    this.loadActivations({ index: i });
+  }
+
+  /** The drawing (or row) last tried in Try it. */
+  actFromTry(): void {
+    if (this.tryInput) this.loadActivations({ ...this.tryInput });
+  }
+
+  loadActivations(payload: { index?: number; input?: number[]; image?: unknown[] }): void {
+    const run = this.tryRun();
+    if (!run) return;
+    this.actBusy.set(true);
+    this.actError.set(null);
+    this.api.activations({ spec: run.spec, run_id: run.run_id, ...payload, invert: 'auto', channels: 16 }).subscribe({
+      next: (r) => {
+        this.actBusy.set(false);
+        if (r.run_id === this.tryRun()?.run_id) this.actRes.set(r);
+      },
+      error: (e) => {
+        this.actBusy.set(false);
+        this.actError.set(this.apiError(e));
+      },
+    });
+  }
+
+  abbr(label: string): string {
+    return abbr(label);
+  }
+
+  bars(h: Hist | null | undefined): number[] {
+    return barHeights(h);
+  }
+
+  sciText(v: number | null | undefined): string {
+    return sci(v, this.lang() === 'ru' ? ',' : '.');
+  }
+
+  shapeText(shape: number[]): string {
+    return shapeText(shape);
+  }
+
+  rmsLine(t: LayerTrace): string {
+    return logPoints(t.grad_rms, 140, 28);
+  }
+
+  warnOf(id: string): 'vanishing' | 'exploding' | null {
+    return layerWarning(id, this.trainResult()?.grad_warnings);
   }
 
   /** The small picture of what the network saw. */

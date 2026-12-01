@@ -42,6 +42,9 @@ const LAYERS: LayerInfo[] = [
   L('Similarity', 'vision', [], ['image', 'text']),
 ];
 
+/** Stage 26 — a tiny picture, as the backend sends them (2 × 2, grey). */
+const PIC = { label: '', w: 2, h: 2, c: 1, data: 'AP+AQA==' };
+
 /** The backend, as far as the editor asks it things during these tests. */
 class FakeApi {
   diagnosed: GraphSpec[] = [];
@@ -63,6 +66,45 @@ class FakeApi {
       confidence: probs[order[0]],
       input_used: null,
       note: null,
+    });
+  }
+  /** Stage 26 — what /inspect and /activations were asked */
+  inspected: { spec: GraphSpec; run_id: string; pair?: number[] | null }[] = [];
+  activated: { spec: GraphSpec; run_id: string; index?: number | null; image?: unknown[]; input?: unknown[] }[] = [];
+  /** the class names /inspect gives (CIFAR-10's, say); numbers by default */
+  inspectLabels: string[] | null = null;
+  inspect(req: { spec: GraphSpec; run_id: string; pair?: number[] | null }) {
+    this.inspected.push(req);
+    const confusion = [
+      [8, 2, 0],
+      [1, 6, 3],
+      [0, 0, 5],
+    ];
+    const pair = req.pair ?? null;
+    const all = [
+      { index: 4, true: 1, answer: 2, prob: 0.8, true_prob: 0.1, image: PIC },
+      { index: 9, true: 0, answer: 1, prob: 0.6, true_prob: 0.3, image: PIC },
+      { index: 2, true: 1, answer: 2, prob: 0.55, true_prob: 0.2, image: PIC },
+      { index: 7, true: 1, answer: 0, prob: 0.5, true_prob: 0.4, image: PIC },
+    ];
+    const mistakes = pair ? all.filter((m) => m.true === pair[0] && m.answer === pair[1]) : all;
+    const cls = (index: number, count: number, correct: number, precision: number, worst: number | null, n: number) => ({
+      index, label: String(index), count, correct, accuracy: correct / count, precision, confused_with: worst, confused_count: n,
+    });
+    return of({
+      ok: true, run_id: req.run_id, part: 'validation' as const, samples: 25, accuracy: 0.76, labels: this.inspectLabels ?? ['0', '1', '2'], confusion,
+      classes: [cls(0, 10, 8, 8 / 9, 1, 2), cls(1, 10, 6, 0.75, 2, 3), cls(2, 5, 5, 5 / 8, null, 0)],
+      mistakes, mistakes_total: pair ? confusion[pair[0]][pair[1]] : 6, pair, same_split: true, note: null, warnings: [],
+    });
+  }
+  activations(req: { spec: GraphSpec; run_id: string; index?: number | null; image?: unknown[]; input?: unknown[] }) {
+    this.activated.push(req);
+    const row = req.index != null;
+    return of({
+      ok: true, run_id: req.run_id, index: row ? req.index : null, true: row ? 1 : null, label: row ? '1' : null,
+      prediction: 2, answer: '2', confidence: 0.8, input: PIC,
+      layers: [{ id: 'conv1', type: 'Conv2d', shape: [4, 2, 2], channels: [0, 1, 2, 3], maps: [PIC, PIC, PIC, PIC], total: 4 }],
+      filters: { id: 'conv1', shape: [4, 1, 3, 3], images: [PIC, PIC, PIC, PIC], total: 4 }, note: null, samples: 25,
     });
   }
   health() {
@@ -749,6 +791,204 @@ describe('try the model (Stage 25)', () => {
     expect(text('label[for="try-row"]')).toBe('Строка из 3 чисел');
     await guessRow('1 2 3');
     expect(text('.try-guess')).toBe('Ответ: 1 · 60.0 %');
+    (host.querySelector('.lang-seg button[lang="en"]') as HTMLButtonElement).click();
+    await settle();
+  });
+});
+
+
+describe('inside the model (Stage 26)', () => {
+  type Remember = { rememberRun(r: unknown, spec: GraphSpec): void };
+  const text = (sel: string, scope: ParentNode = host) => (scope.querySelector(sel)?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const texts = (sel: string) => [...host.querySelectorAll(sel)].map((e) => (e.textContent ?? '').replace(/\s+/g, ' ').trim());
+  const hist = (counts: number[], lo = -0.5, hi = 0.5) => ({ lo, hi, counts, zeros: 0 });
+  /** two layers watched over 2 epochs; fc0's gradients fade */
+  const LAYERS = [
+    { id: 'fc0', type: 'Linear', params: 544, epochs: [0, 1, 2], weights: [hist([1, 2, 3, 4]), hist([1, 2, 3, 4]), hist([2, 4, 4, 2])],
+      grads: [null, hist([0, 5, 1, 0], -12, 2), hist([0, 6, 0, 0], -12, 2)], grad_rms: [null, 7e-9, 7.2e-9], weight_rms: [0.1, 0.1, 0.1],
+      broken: [false, false, false] },
+    { id: 'head', type: 'Linear', params: 132, epochs: [0, 1, 2], weights: [hist([4, 3, 2, 1]), hist([4, 3, 2, 1]), hist([3, 3, 3, 3])],
+      grads: [null, hist([0, 0, 2, 9], -12, 2), hist([0, 0, 3, 8], -12, 2)], grad_rms: [null, 0.0031, 0.0028], weight_rms: [0.2, 0.2, 0.2],
+      broken: [false, false, false] },
+  ];
+  const FADE = [{ kind: 'vanishing', ids: ['fc0'], epoch: 2, value: 2.6e-6, text: 'The gradients fade on the way back to the input.' }];
+  function trained(runId: string, spec: GraphSpec, extra: Record<string, unknown> = {}): void {
+    const result = { run_id: runId, task: 'classification', final_accuracy: 0.9, final_val_accuracy: 0.8, final_loss: 0.3, steps: 10, ...extra };
+    (ed as unknown as Remember).rememberRun(result, spec);
+    ed.trainResult.set(result as never);
+  }
+  function withInput(shape: number[], dataset = 'mnist'): GraphSpec {
+    const spec = structuredClone((ed as unknown as { toSpec(): GraphSpec }).toSpec());
+    spec.nodes.find((n) => n.type === 'Input')!.params = { shape };
+    spec.train = { ...spec.train, dataset };
+    return spec;
+  }
+  async function open(): Promise<void> {
+    (host.querySelector('.inside-h') as HTMLButtonElement).click();
+    await settle();
+  }
+  async function tab(name: string): Promise<void> {
+    button(name, host.querySelector('.inside-tabs')!).click();
+    await settle();
+  }
+  const cell = (r: number, c: number) => host.querySelectorAll<HTMLButtonElement>('.cm-cell')[r * 3 + c];
+  /** each class's row: its parts' words, one space apart */
+  const clsRows = () =>
+    [...host.querySelectorAll('.cls-row')].map((r) => [...r.children].map((c) => c.textContent!.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' '));
+
+  it('shows the confusion matrix, every class and the surest mistakes — one cell’s on a click', async () => {
+    trained('r1', withInput([3, 32, 32], 'cifar10'));
+    await settle();
+    expect(text('.inside-h')).toBe('Inside the model');
+    expect(api.inspected).toHaveLength(0); // nothing is asked until the panel opens
+    await open();
+    expect(texts('.inside-tabs button')).toEqual(['Mistakes', 'Activations', 'Weights'].slice(0, 2));
+    expect(api.inspected).toHaveLength(1);
+    expect(api.inspected[0].run_id).toBe('r1');
+    expect(api.inspected[0].pair).toBeNull();
+    expect(api.inspected[0].spec.nodes.find((n) => n.type === 'Input')!.params).toEqual({ shape: [3, 32, 32] }); // the graph it was trained as
+    expect(text('.inside-sum')).toBe('25 held-out rows · 76.0 % right');
+    expect(host.querySelectorAll('.cm-cell')).toHaveLength(9);
+    expect(texts('.cm-col')).toEqual(['0', '1', '2']);
+    expect(cell(1, 2).textContent!.trim()).toBe('3');
+    expect(cell(1, 2).style.getPropertyValue('--a')).toBe('1'); // the most frequent confusion: the brightest
+    expect(cell(1, 0).style.getPropertyValue('--a')).toBe(String(0.1 / 0.3)); // a third as frequent: a third as bright
+    expect(cell(1, 1).style.getPropertyValue('--a')).toBe('0.6'); // the diagonal: how often the class is right
+    expect(cell(1, 1).disabled && cell(1, 1).classList.contains('diag')).toBe(true);
+    expect(cell(0, 2).disabled).toBe(true); // nothing to show in an empty cell
+    expect(clsRows()).toEqual(['0 80.0 % taken for 1 2×', '1 60.0 % taken for 2 3×', '2 100.0 % all right']);
+    expect(texts('.inside-sub')[1]).toBe('The surest mistakes: 4 of 6');
+    expect(texts('.mis span')).toEqual(['1 → 2 · 80.0 %', '0 → 1 · 60.0 %', '1 → 2 · 55.0 %', '1 → 0 · 50.0 %']);
+    cell(1, 2).click();
+    await settle();
+    expect(api.inspected[1].pair).toEqual([1, 2]);
+    expect(cell(1, 2).classList.contains('picked')).toBe(true);
+    expect(texts('.mis span')).toEqual(['1 → 2 · 80.0 %', '1 → 2 · 55.0 %']);
+    expect(texts('.inside-sub')[1]).toBe('1 taken for 2: 3 All mistakes');
+    button('All mistakes', host.querySelector('.inside-box')!).click();
+    await settle();
+    expect(api.inspected[2].pair).toBeNull();
+    expect(host.querySelectorAll('.mis')).toHaveLength(4);
+    trained('r2', withInput([3, 32, 32], 'cifar10')); // a new run with the panel open: it looks at the new run
+    await settle();
+    expect(api.inspected.map((q) => q.run_id)).toEqual(['r1', 'r1', 'r1', 'r2']);
+  });
+
+  it('shortens long class names in the matrix’s narrow columns, the full name in the tip', async () => {
+    api.inspectLabels = ['airplane', 'automobile', 'cat'];
+    trained('r1', withInput([3, 32, 32], 'cifar10'));
+    await settle();
+    await open();
+    expect(texts('.cm-col')).toEqual(['airp', 'auto', 'cat']);
+    expect([...host.querySelectorAll('.cm-col')].map((e) => e.getAttribute('title'))).toEqual(['airplane', 'automobile', 'cat']);
+    expect(texts('.cm-row')).toEqual(['airplane', 'automobile', 'cat']); // the rows have room for the whole name
+  });
+
+  it('a mistake shows what the convolutions see; the examples step round and round', async () => {
+    trained('r1', withInput([3, 32, 32], 'cifar10'));
+    await settle();
+    await open();
+    (host.querySelector('.mis') as HTMLButtonElement).click();
+    await settle();
+    expect(api.activated).toHaveLength(1);
+    expect(api.activated[0].index).toBe(4);
+    expect(api.activated[0].spec.nodes.find((n) => n.type === 'Input')!.params).toEqual({ shape: [3, 32, 32] }); // the graph it was trained as
+    expect(host.querySelector('.inside-tabs button.on')!.textContent!.trim()).toBe('Activations');
+    expect(text('.act-pos')).toBe('Example 5 of 25');
+    expect(text('.act-says')).toBe('Right: 1 Answer: 2 · 80.0 %');
+    expect(host.querySelector('.act-ans')!.classList.contains('bad')).toBe(true);
+    expect(text('.act-layer .act-lh')).toBe('conv1 · 4×2×2 · 4 of 4 channels');
+    expect(host.querySelectorAll('.act-layer .act-maps img')).toHaveLength(4);
+    expect(texts('.act-lh')[1]).toBe('The first layer’s filters (conv1): 4 × 3×3');
+    expect(host.querySelectorAll('.act-maps.filters img')).toHaveLength(4);
+    button('›', host.querySelector('.act-nav')!).click();
+    await settle();
+    expect(api.activated[1].index).toBe(5);
+    ed.actIndex.set(24);
+    button('›', host.querySelector('.act-nav')!).click();
+    await settle();
+    expect(api.activated[2].index).toBe(0); // past the last example: the first
+    button('‹', host.querySelector('.act-nav')!).click();
+    await settle();
+    expect(api.activated[3].index).toBe(24);
+  });
+
+  it('shows every layer’s weights and gradients over the epochs, and which layers fade', async () => {
+    trained('r1', withInput([16], 'blobs'), { layers: LAYERS, layers_total: 2, grad_warnings: FADE });
+    await settle();
+    expect(text('.grad-note')).toBe('The gradients fade on the way to the input: the first layers barely learn. See the layers');
+    button('See the layers', host.querySelector('.grad-note')!).click();
+    await settle();
+    expect(host.querySelector('.inside-tabs button.on')!.textContent!.trim()).toBe('Weights');
+    expect(api.inspected).toHaveLength(0); // the layers came with the result: nothing to ask
+    expect(text('.grad-w')).toBe('The gradients fade on the way back to the input.');
+    expect(texts('.wl .wl-h b')).toEqual(['fc0', 'head']);
+    expect(host.querySelector('.wl')!.classList.contains('vanish')).toBe(true);
+    expect(host.querySelectorAll('.wl')[1].classList.contains('vanish')).toBe(false);
+    expect(text('.inside-box .field .f-label')).toBe('Epoch · after epoch 2');
+    const heights = [...host.querySelectorAll<HTMLElement>('.wl:first-child .wl-hist:not(.grads) .bars span')].map((s) => s.style.height);
+    expect(heights).toEqual(['50%', '100%', '100%', '50%']);
+    expect(texts('.wl-rms span')).toEqual(['typical gradient 7.2e-9', 'typical gradient 2.8e-3']);
+    const slider = host.querySelector('.inside-box input.range') as HTMLInputElement;
+    slider.value = '0';
+    slider.dispatchEvent(new Event('input'));
+    await settle();
+    expect(text('.inside-box .field .f-label')).toBe('Epoch · before training');
+    expect(texts('.wl-none')).toEqual(['no gradients yet', 'no gradients yet']);
+    expect(host.querySelector('.wl-rms polyline')!.getAttribute('points')!.split(' ')).toHaveLength(2); // epochs 1 and 2
+  });
+
+  it('offers only Weights for a network that draws', async () => {
+    trained('r1', withInput([1, 28, 28]), { task: 'reconstruction', layers: LAYERS, layers_total: 2 });
+    await settle();
+    await open();
+    expect(texts('.inside-tabs button')).toEqual(['Weights']);
+    expect(api.inspected).toHaveLength(0);
+    expect(host.querySelectorAll('.wl')).toHaveLength(2);
+  });
+
+  it('early stopping is a training setting, sent with the graph and told in the result', async () => {
+    const field = () => [...host.querySelectorAll('.field')].find((f) => f.querySelector('.f-label')?.textContent?.trim() === 'Early stopping')!;
+    expect(field()).toBeTruthy();
+    expect([...field().querySelectorAll('.seg button')].map((b) => b.textContent!.trim())).toEqual(['Off', '2', '3', '5']);
+    button('3', field()).click();
+    await settle();
+    const spec = () => (ed as unknown as { toSpec(): GraphSpec }).toSpec();
+    expect(spec().train.early_stop).toBe(3);
+    expect(text('.f-help', field())).toBe(
+      'Stops once the loss on new data has not improved for 3 epochs in a row, and keeps the best epoch’s weights.',
+    );
+    ed.valFraction.set(0);
+    await settle();
+    expect(text('.f-help', field())).toBe('Needs the check on new data: early stopping watches the loss there. Switch the check on.');
+    button('Off', field()).click();
+    await settle();
+    expect('early_stop' in spec().train).toBe(false);
+    trained('r1', withInput([16], 'blobs'), { early_stop: 2, best_epoch: 5, stopped_epoch: 7 });
+    await settle();
+    expect(text('.early-note')).toBe(
+      'Stopped early, after epoch 7: the loss on new data had not improved for 2 epochs. The weights of epoch 5 were kept.',
+    );
+    trained('r2', withInput([16], 'blobs'), { early_stop: 2, best_epoch: 9 });
+    await settle();
+    expect(text('.early-note')).toBe('Early stopping: the loss on new data was lowest after epoch 9; those weights were kept.');
+  });
+
+  it('speaks Russian too', async () => {
+    trained('r1', withInput([1, 28, 28]), { layers: LAYERS, layers_total: 2, grad_warnings: FADE, early_stop: 2, best_epoch: 2, stopped_epoch: 4 });
+    (host.querySelector('.lang-seg button[lang="ru"]') as HTMLButtonElement).click();
+    await settle();
+    expect(text('.inside-h')).toBe('Внутри модели');
+    expect(text('.early-note')).toBe(
+      'Остановлено раньше, после эпохи 4: потеря на новых данных не улучшалась 2 эпохи. Оставлены веса эпохи 2.',
+    );
+    await open();
+    expect(texts('.inside-tabs button')).toEqual(['Ошибки', 'Активации', 'Веса']);
+    expect(text('.inside-sum')).toBe('25 отложенных строк · верно 76.0 %');
+    expect(clsRows()[1]).toBe('1 60.0 % путает с 2: 3');
+    await tab('Веса');
+    expect(text('.inside-box .field .f-label')).toBe('Эпоха · после эпохи 2');
+    expect(texts('.wl-rms span')[1]).toBe('типичный градиент 2,8e-3');
     (host.querySelector('.lang-seg button[lang="en"]') as HTMLButtonElement).click();
     await settle();
   });

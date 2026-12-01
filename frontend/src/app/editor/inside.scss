@@ -1,0 +1,379 @@
+// Stage 26 — inside the model: the confusion matrix, each class, the mistakes, the activation maps,
+// every layer's weights and gradients. Tokens only.
+
+.inside-box {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+.inside-h {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.inside-chev {
+  width: 14px;
+  height: 14px;
+  margin-left: auto;
+  transition: transform var(--dur-2) var(--ease-out);
+}
+
+.inside-chev.open {
+  transform: rotate(90deg); // as the inspector's sections: › closed, ⌄ open
+}
+
+.inside-tabs {
+  margin: 8px 0 10px;
+}
+
+.inside-wait,
+.inside-sum {
+  margin: 6px 0;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.inside-sub {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 12px;
+}
+
+// ------------------------------------------------------------------ the confusion matrix
+.cm {
+  display: grid;
+  grid-template-columns: minmax(18px, auto) repeat(var(--n), minmax(0, 1fr));
+  gap: 2px;
+  margin: 8px 0 4px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+}
+
+.cm-col,
+.cm-row {
+  overflow: hidden;
+  color: var(--text-3);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cm-row {
+  padding-right: 4px;
+  text-align: right;
+}
+
+.cm-cell {
+  min-width: 0;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+  background: color-mix(in srgb, var(--danger) calc(var(--a) * 75%), var(--surface-2));
+  color: var(--text-2);
+  font: inherit;
+  cursor: pointer;
+}
+
+.cm-cell.diag {
+  background: color-mix(in srgb, var(--success) calc(var(--a) * 75%), var(--surface-2));
+  color: var(--text);
+  cursor: default;
+}
+
+.cm-cell:disabled:not(.diag) {
+  cursor: default;
+}
+
+.cm-cell.picked {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+// ------------------------------------------------------------------ each class
+.cls-list {
+  display: grid;
+  gap: 3px;
+  margin-top: 6px;
+}
+
+.cls-row {
+  display: grid;
+  grid-template-columns: minmax(18px, auto) 1fr 54px minmax(0, 1.2fr);
+  gap: 6px;
+  align-items: center;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+}
+
+.cls-l,
+.cls-v {
+  font-family: var(--font-mono);
+}
+
+.cls-v {
+  text-align: right;
+}
+
+.cls-w {
+  overflow: hidden;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cls-bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+}
+
+.cls-bar span {
+  display: block;
+  height: 100%;
+  background: var(--success);
+}
+
+// ------------------------------------------------------------------ the mistakes
+.mis-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.mis {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  cursor: pointer;
+}
+
+.mis:hover {
+  border-color: var(--accent);
+}
+
+.mis img {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--r-xs);
+  background: var(--img-bg);
+  image-rendering: pixelated;
+}
+
+// ------------------------------------------------------------------ activations
+.act-nav {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 4px 0 8px;
+}
+
+.act-pos {
+  min-width: 110px;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  text-align: center;
+}
+
+.act-head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: var(--fs-sm);
+}
+
+.act-in {
+  width: 72px;
+  height: 72px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--img-bg);
+  image-rendering: pixelated;
+}
+
+.act-ans {
+  color: var(--success);
+  font-weight: var(--fw-bold);
+}
+
+.act-ans.bad {
+  color: var(--danger);
+}
+
+.act-layer {
+  margin-top: 8px;
+}
+
+.act-lh {
+  margin: 8px 0 4px;
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+}
+
+.act-maps {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+  gap: 3px;
+}
+
+.act-maps img {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--r-xs);
+  background: var(--img-bg);
+  image-rendering: pixelated;
+}
+
+.act-maps.filters {
+  grid-template-columns: repeat(auto-fill, minmax(28px, 1fr));
+}
+
+// ------------------------------------------------------------------ weights and gradients
+.grad-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.grad-w.explode {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.wl-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.wl {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+
+.wl.vanish {
+  border-color: var(--warning);
+  background: var(--warning-soft);
+}
+
+.wl.explode {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.wl-h {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  font-size: var(--fs-xs);
+}
+
+.wl-h b {
+  font-family: var(--font-mono);
+}
+
+.wl-h span {
+  color: var(--text-3);
+}
+
+.wl {
+  min-width: 0; // a card never grows wider than the panel: its long captions are cut with an ellipsis
+}
+
+.wl-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.wl-hist .bars {
+  display: flex;
+  gap: 1px;
+  align-items: flex-end;
+  height: 32px;
+}
+
+.wl-hist .bars span {
+  flex: 1;
+  min-height: 1px;
+  border-radius: 1px 1px 0 0;
+  background: var(--accent);
+}
+
+.wl-hist.grads .bars span {
+  background: var(--text-3);
+}
+
+.wl-ax,
+.wl-none {
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wl-none {
+  display: flex;
+  align-items: center;
+  height: 32px;
+}
+
+.wl-rms {
+  display: grid;
+  grid-template-columns: minmax(48px, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  margin-top: 4px;
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+}
+
+.wl-rms span {
+  white-space: nowrap;
+}
+
+.wl-rms svg {
+  width: 100%;
+  min-width: 0;
+  height: 24px;
+  border-radius: var(--r-xs);
+  background: var(--surface-3);
+}
+
+.wl-rms polyline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}

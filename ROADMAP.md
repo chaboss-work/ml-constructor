@@ -216,7 +216,7 @@ the original later stages moved up by seven; the same day the flagships and your
 | 23 | C | Interactive editor: drag & drop, multi-select, undo / redo, mini-map — **done** | A ResNet in under a minute |
 | 24 | C | Russian interface (EN / RU) — **done** | The app in Russian |
 | 25 | D | Try the model: draw a digit, see the prediction — **done** | Draw a digit — it guesses |
-| 26 | D | Inside the model: confusion matrix, activations, early stopping | What is inside a neural network |
+| 26 | D | Inside the model: confusion matrix, activations, early stopping — **done** | What is inside a neural network |
 | 27 | E | Datasets as tables: browse, statistics, edit, import | Fix your data like a spreadsheet |
 | 28 | E | Column → input mapper with warnings; regression | Plug any table into a network |
 | 29 | E | Bigger texts: a BPE vocabulary, pdf / docx, tokens in colour | Feed it a book |
@@ -740,19 +740,54 @@ Use the network you have just trained.
   % sure — and the backend, given the same request offline, gave the same ten
   probabilities to the last digit.
 
-### Stage 26 — Inside the model · *planned*
+### Stage 26 — Inside the model · **DONE (2026-12-01)**
 See what the network has learned — and where it struggles.
-- **Early stopping** on the held-out loss, and per-class numbers on the held-out rows (the
-  train / validation split and its curves arrived in Stage 15).
-- A **confusion matrix** and per-class accuracy; a **gallery of mistakes** (what gets
-  mistaken for what).
-- **Activation maps** of the convolution layers for a chosen example, and the
-  first-layer filters.
-- **Weight and gradient histograms** per layer over time, with warnings for vanishing or
-  exploding gradients.
-- *Done when:* all views work for the library architectures on MNIST and CIFAR-10 and
-  are covered by tests.
-- *Video:* what is going on inside a neural network.
+- **Early stopping** (`train.early_stop`: the patience, 0 = off; Training → Checks):
+  training stops once the loss on the held-out rows has not improved for that many epochs
+  in a row, and the weights of its best epoch are the ones kept, measured and saved. It
+  needs the validation part (said so when there is none); a network that generates says it
+  runs every epoch. The result says where it stopped and which epoch it kept.
+- **A run that breaks down stops cleanly:** when the loss or a gradient stops being a number
+  (a learning rate far too big), training stops before that step, keeps the last working
+  weights and says so (`diverged_step`); the stream and `/train` never send NaN.
+- **Every layer's weights and gradients over training** come with the result (`layers`):
+  before the first step and after every epoch (every few in a long run), a histogram of
+  each layer's weights, a histogram of its gradients' sizes in orders of magnitude, and
+  the gradients' typical size. **Warnings in plain words** (`grad_warnings`, both
+  languages): gradients that fade on the way back to the input (a deep stack of Sigmoids:
+  the first layer's are millions of times smaller than the head's) or explode.
+- **`POST /inspect`:** a run's weights on the held-out rows — the **confusion matrix**
+  (rows: the right class, columns: the answer), each class's accuracy, precision and what
+  it is most often taken for, and the **surest mistakes** with their pictures; one cell's
+  mistakes on request (`pair`).
+- **`POST /activations`:** what every convolution sees in one example — a held-out row, or a
+  drawing made as Try it makes it: the maps of its most active channels and the first
+  convolution's **filters** (a ViT's patch filters too).
+- **The editor's Inside the model panel** under the result: Mistakes (the matrix — click a
+  cell for its mistakes — each class, the gallery; a mistake opens its activations),
+  Activations (step through the examples, or look at your Try it drawing), Weights (a
+  slider over the epochs, each layer's histograms and its gradients' line, the layers a
+  warning names marked). Even rare mistakes show: they are coloured against the most
+  frequent one.
+- *Video:* a chapter of compilation 1 (stages 23–27).
+- **Shipped:** `mlconstructor/watch.py` (`LayerWatch`), `mlconstructor/inside.py`
+  (`inspect_run`, `run_activations`), early stopping and the clean stop in the trainer,
+  `POST /inspect` and `POST /activations`, a new error code `inside_needs_classifier`; the
+  editor's `core/inside.ts` and the panel (`editor/inside.scss`); API level 26. Tested:
+  every layer followed with histograms that hold every weight and gradient, a long run
+  keeps a snapshot every few epochs; vanishing and exploding gradients told (a run with a
+  learning rate of 10 000 stops with working weights and a stream of plain JSON); early
+  stopping stops, keeps and measures the best epoch; the confusion matrix agrees with the
+  run's validation accuracy, a cell's mistakes, a mistake leads Activations to the same
+  row; the most active maps match a hook's, a drawing answered as /predict does; **done
+  when:** every view works for the library's CNN, ResNet and mini ViT on MNIST and on
+  CIFAR-10 — 199 unit and 51 end-to-end tests, 142 backend tests; the tests caught all 38
+  bugs planted on purpose in the code. Checked live in the browser: the library CNN on
+  MNIST stopped early after epoch 7 and kept epoch 4 (0.956 on new data); the matrix, a
+  cell's mistakes, a mistake's activations, a drawn 7, every layer's weights over the
+  epochs, in Russian; on the server, CIFAR-10's class names and colour filters, the deep
+  stack of Sigmoids told, a learning rate of 10 000 stopped at step 3 with a stream of
+  plain JSON.
 
 ### Stage 27 — Datasets as tables · *planned*
 A real view of the data instead of a few preview rows.
@@ -982,7 +1017,7 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
 | 23 | C | Интерактивный редактор: перетаскивание, мультивыделение, отмена, мини-карта — **готово** | ResNet меньше чем за минуту |
 | 24 | C | Русский интерфейс (EN / RU) — **готово** | Приложение на русском |
 | 25 | D | Проверка модели: нарисуй цифру — увидишь предсказание — **готово** | Нарисовал цифру — сеть угадала |
-| 26 | D | Внутри модели: матрица ошибок, активации, ранняя остановка | Что внутри у нейросети |
+| 26 | D | Внутри модели: матрица ошибок, активации, ранняя остановка — **готово** | Что внутри у нейросети |
 | 27 | E | Датасеты как таблицы: просмотр, статистика, правка, импорт | Правим данные, как в таблице |
 | 28 | E | Редактор «колонки → входы» с предупреждениями; регрессия | Подключаем любую таблицу к сети |
 | 29 | E | Большие тексты: словарь BPE, pdf / docx, токены цветом | Скормили книгу |
@@ -1501,17 +1536,54 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
   уверенностью 88,9 % — а бэкенд на тот же запрос офлайн дал те же десять вероятностей до
   последнего знака.
 
-#### Этап 26 — Внутри модели
+#### Этап 26 — Внутри модели · ГОТОВО (01.12)
 Увидеть, что выучила сеть и где она ошибается.
-- **Ранняя остановка** по потерям на отложенной части и точность по классам на ней (само
-  разделение и его кривые появились в Этапе 15).
-- **Матрица ошибок** и точность по классам; **галерея ошибок** (что с чем путается).
-- **Карты активаций** свёрточных слоёв для выбранного примера и фильтры первого слоя.
-- **Гистограммы весов и градиентов** по слоям во времени — с предупреждениями о затухающих
-  или взрывающихся градиентах.
-- *Готово, когда:* все виды работают для архитектур библиотеки на MNIST и CIFAR-10 и
-  покрыты тестами.
-- *Ролик:* что происходит внутри нейросети.
+- **Ранняя остановка** (`train.early_stop`: терпение, 0 — выкл.; «Обучение» → «Проверки»):
+  обучение останавливается, когда потеря на отложенных строках не улучшается столько эпох
+  подряд, и остаются веса лучшей эпохи — их и меряют, и сохраняют. Ей нужна проверочная
+  часть (если её нет, об этом сказано); сеть, которая рисует, проходит все эпохи и тоже об
+  этом говорит. Результат говорит, где обучение остановилось и какую эпоху оставило.
+- **Сломавшийся запуск останавливается аккуратно:** когда потеря или градиент перестают быть
+  числом (слишком большая скорость обучения), обучение останавливается до этого шага,
+  оставляет последние рабочие веса и говорит об этом (`diverged_step`); поток и `/train`
+  никогда не шлют NaN.
+- **Веса и градиенты каждого слоя по ходу обучения** приходят с результатом (`layers`): до
+  первого шага и после каждой эпохи (в длинном запуске — через несколько) — гистограмма
+  весов слоя, гистограмма размеров его градиентов по порядкам величины и типичный размер
+  градиента. **Предупреждения простыми словами** (`grad_warnings`, на обоих языках):
+  градиенты затухают на обратном пути ко входу (глубокая стопка Sigmoid: у первого слоя
+  они в миллионы раз меньше, чем у последнего) или взрываются.
+- **`POST /inspect`:** веса запуска на отложенных строках — **матрица ошибок** (строки —
+  правильный класс, столбцы — ответ), точность и точность ответа по каждому классу и с чем
+  его чаще всего путают, **самые уверенные ошибки** с картинками; ошибки одной клетки — по
+  запросу (`pair`).
+- **`POST /activations`:** что видит каждая свёртка в одном примере — в отложенной строке
+  или в рисунке, приведённом так же, как в «Попробовать»: карты самых активных каналов и
+  **фильтры** первой свёртки (у ViT — фильтры патчей).
+- **Панель «Внутри модели»** под результатом: «Ошибки» (матрица — нажмите клетку, чтобы
+  увидеть её ошибки, — классы, галерея; ошибка открывает свои активации), «Активации»
+  (перелистывание примеров или ваш рисунок из «Попробовать»), «Веса» (ползунок по эпохам,
+  гистограммы каждого слоя и линия его градиентов, слои из предупреждений отмечены). Даже
+  редкие ошибки видны: их цвет — по сравнению с самой частой путаницей.
+- *Ролик:* глава сборника 1 (этапы 23–27).
+- **Сделано:** `mlconstructor/watch.py` (`LayerWatch`), `mlconstructor/inside.py`
+  (`inspect_run`, `run_activations`), ранняя остановка и аккуратная остановка в тренере,
+  `POST /inspect` и `POST /activations`, новый код ошибки `inside_needs_classifier`; в
+  редакторе `core/inside.ts` и панель (`editor/inside.scss`); уровень API 26. Проверено:
+  каждый слой прослежен, гистограммы вмещают каждый вес и градиент, длинный запуск снимает
+  их через несколько эпох; затухание и взрыв градиентов объяснены (запуск со скоростью 10
+  000 останавливается с рабочими весами, а поток остаётся чистым JSON); ранняя остановка
+  останавливает, оставляет и меряет лучшую эпоху; матрица ошибок сходится с точностью
+  запуска на проверке, ошибки клетки, ошибка ведёт «Активации» к той же строке; самые
+  активные карты совпадают с посчитанными через перехват, рисунок получает тот же ответ,
+  что в /predict; **готово, когда:** все виды работают для CNN, ResNet и мини-ViT из
+  библиотеки на MNIST и на CIFAR-10 — всего 199 юнит-тестов и 51 сквозных, 142 тестов
+  бэкенда; тесты поймали все 38 ошибок, нарочно внесённых в код. Проверено вживую в
+  браузере: CNN из библиотеки на MNIST остановилась раньше, после эпохи 7, и оставила
+  эпоху 4 (0,956 на новых данных); матрица, ошибки клетки, активации ошибки, нарисованная
+  «7», веса всех слоёв по эпохам — по-русски; на сервере — имена классов CIFAR-10 и
+  цветные фильтры, затухание у глубокой сигмоидной сети, скорость обучения 10 000
+  остановлена на шаге 3, а поток остался чистым JSON.
 
 #### Этап 27 — Датасеты как таблицы
 Настоящий просмотр данных вместо пары строк превью.

@@ -209,6 +209,13 @@ A model is a JSON graph of `nodes` + directed `edges` + a `train` block:
 * Try the model: `POST /predict` (`{spec, run_id, input}` — a row in the Input's shape —
   or `{spec, run_id, image}` — a picture as rows of brightness, made MNIST-like for an MNIST
   network) gives every class's probability, the top 3, the guess and its confidence.
+* Inside the model: `POST /inspect` (`{spec, run_id, pair?}`) gives a run's confusion matrix
+  on the held-out rows, each class's numbers and its surest mistakes (with pictures);
+  `POST /activations` (`{spec, run_id, index}` — a held-out row — or `image` / `input`) what
+  every convolution sees in it and the first layer's filters. Every training result carries
+  each layer's weights and gradients over the epochs (`layers`) and warnings about vanishing
+  or exploding gradients (`grad_warnings`); `train.early_stop` stops training once the
+  held-out loss stops improving and keeps the best epoch.
 * Every answer comes in the language the request asks for: `Accept-Language: ru` gives
   Russian (layer descriptions, errors and fixes, the library, datasets, training notes),
   anything else English; codes (`code`, `type`, `id`) stay the same in both. The Russian

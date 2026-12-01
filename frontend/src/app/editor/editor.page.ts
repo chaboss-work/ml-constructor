@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, HostListener, computed, effect, inject, signal } from '@angular/core';
+import { Component, DestroyRef, HostListener, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 
 import { ApiService } from '../core/api.service';
 import {
@@ -94,6 +94,34 @@ import {
   toProjectFile,
 } from '../core/project';
 import { applyFixOps, textParts } from '../core/fixes';
+import {
+  AlignMode,
+  Fragment,
+  GRID,
+  Rect,
+  activeGraph,
+  alignNodes,
+  autoLayout,
+  blockInputs,
+  boundsOf,
+  connectRefusal,
+  copyFragment,
+  deleteNodes,
+  disableRefusal,
+  fitView,
+  fromMiniMap,
+  insertAfter,
+  miniMap,
+  moveNodes,
+  nodesInRect,
+  parseFragment,
+  pasteFragment,
+  rectOf,
+  snap,
+  wrapInRepeat,
+} from '../core/graph-edit';
+import { History } from '../core/history';
+import { cheatSheet, matchShortcut, worksWhileTyping } from '../core/shortcuts';
 
 const NODE_W = 174;
 /** Stage 22 — a node's height, the same in the compact and the detailed view: the wires end at its
@@ -101,6 +129,12 @@ const NODE_W = 174;
 const NODE_H = 64;
 /** Above this many connections the data-flow animation stays off (it redraws every wire, every frame). */
 const MAX_FLOW_EDGES = 150;
+/** Stage 23 — an edit becomes an undo step once it has settled this long (typing, sliders). */
+const HISTORY_DELAY_MS = 400;
+/** Stage 23 — what a layer dragged out of the palette carries. */
+const LAYER_MIME = 'application/x-mlc-layer';
+/** Stage 23 — the mini-map's size on screen. */
+const MINI = { w: 180, h: 120 };
 const AUTOSAVE_DELAY_MS = 700;
 const ANALYSIS_DELAY_MS = 450;
 /** The backend API this page needs: Stage 21 (every problem explained, with one-click fixes). */
@@ -166,6 +200,60 @@ interface Notice {
   details: string[];
 }
 
+/** Stage 23 — what undo / redo step through: the graph and the training settings. */
+interface HistoryState {
+  nodes: EditorNode[];
+  edges: EditorEdge[];
+  train: {
+    dataset: string;
+    epochs: number;
+    lr: number;
+    batch_size: number;
+    samples: number;
+    val_fraction: number;
+    test_fraction: number;
+    checkpoint: boolean;
+    resume: boolean;
+    device: string;
+  };
+  extra: Record<string, unknown>;
+}
+
+/** A remembered yes / no of the view (snap to grid, the mini-map). */
+function readFlag(key: string, fallback: boolean): boolean {
+  try {
+    const v = localStorage.getItem(key);
+    return v === null ? fallback : v === '1';
+  } catch {
+    return fallback;
+  }
+}
+
+function writeFlag(key: string, on: boolean): void {
+  try {
+    localStorage.setItem(key, on ? '1' : '0');
+  } catch {
+    /* storage blocked: the choice lasts until the page closes */
+  }
+}
+
+/** A node switched back on: the mark leaves it entirely. */
+function switchedOn(n: EditorNode): EditorNode {
+  const { disabled: _off, ...rest } = n;
+  return rest;
+}
+
+/** What the wire being dragged would do to the data, in a few words. */
+export function fitNote(o: ConnectionOptions): { text: string; kind: 'ok' | 'adapt' | 'bad' } {
+  const shape = (v: number[] | null | undefined) => (v?.length ? v.join('×') : '');
+  if (o.auto_transform === 'none') return { kind: 'ok', text: `Fits as it is${o.in_shape ? ': ' + shape(o.in_shape) : ''}` };
+  if (o.auto_transform) {
+    const label = o.options.find((x) => x.transform === o.auto_transform)?.label ?? o.auto_transform;
+    return { kind: 'adapt', text: `Adapts by itself: ${label}${o.auto_out_shape ? ' → ' + shape(o.auto_out_shape) : ''}` };
+  }
+  return { kind: 'bad', text: o.problem || 'Nothing fits here as it is — connect it, and Problems shows the fix.' };
+}
+
 @Component({
   selector: 'app-editor',
   standalone: true,
@@ -177,6 +265,7 @@ interface Notice {
     './editor.page.scss',
     './canvas.scss',
     './nodes.scss',
+    './interact.scss',
     './inspector.scss',
     './projects.scss',
     './connections.scss',
@@ -246,6 +335,78 @@ export class EditorPage {
     }, WAVE_TICK_MS);
     onCleanup(() => clearInterval(timer));
   });
+
+  // ====================================================== Stage 23 — an interactive editor
+  private destroyRef = inject(DestroyRef);
+  /** the chosen nodes; the inspector shows the one clicked last (selectedId) */
+  selection = signal<ReadonlySet<string>>(new Set());
+  /** undo / redo: the graph and the training settings, recorded once each edit settles */
+  private history = new History<HistoryState>((st) => JSON.stringify(st));
+  /** an edit not yet recorded as a step (it still counts for "can undo") */
+  private pendingEdit = signal(false);
+  private historyVersion = signal(0);
+  canUndo = computed(() => {
+    this.historyVersion();
+    return this.pendingEdit() || this.history.canUndo;
+  });
+  canRedo = computed(() => {
+    this.historyVersion();
+    return !this.pendingEdit() && this.history.canRedo;
+  });
+  private historyTimer: ReturnType<typeof setTimeout> | null = null;
+  private tweening = false;
+  /** copied nodes — in this tab; the system clipboard carries them to other tabs */
+  private clipboard: Fragment | null = null;
+  hasClipboard = signal(false);
+  private pasteCount = 0;
+  private clipboardJustSet = false;
+  /** the copy as the system clipboard holds it (to tell it from a newer copy made elsewhere) */
+  private clipboardText = '';
+  /** whether the browser's paste event followed a Ctrl+V (a page without one pastes this tab's copy) */
+  private pasteHandled = false;
+  snapOn = signal(readFlag('mlc.snap', true));
+  miniMapOn = signal(readFlag('mlc.minimap', true));
+  /** the canvas's size on screen (the mini-map, fitting, a new layer's place) */
+  viewport = signal({ w: 900, h: 600 });
+  /** a wire dragged out of an output port, and where its loose end is (canvas coordinates) */
+  wireFrom = signal<string | null>(null);
+  wireEnd = signal<{ x: number; y: number }>({ x: 0, y: 0 });
+  private wireMoved = false;
+  /** what the wire would do at the node under it: refused, fits, adapts, or nothing fits */
+  wireHover = signal<{ target: string; text: string; kind: 'ok' | 'adapt' | 'bad' | 'wait'; x: number; y: number } | null>(
+    null,
+  );
+  private wireCheckSeq = 0;
+  /** the selection box being drawn (canvas coordinates) */
+  box = signal<Rect | null>(null);
+  private boxStart: { x: number; y: number; add: boolean } | null = null;
+  private dragStart: {
+    x: number;
+    y: number;
+    primary: string;
+    at: Map<string, { x: number; y: number }>;
+    moved: boolean;
+  } | null = null;
+  private miniFrozen: ReturnType<typeof miniMap> | null = null;
+  private miniEl: Element | null = null;
+  /** the right-click menu (screen position inside the canvas, the canvas point it opened at) */
+  menu = signal<{
+    x: number;
+    y: number;
+    kind: 'node' | 'edge' | 'canvas';
+    id: string | null;
+    at: { x: number; y: number };
+    picker: boolean;
+  } | null>(null);
+  pickerQuery = signal('');
+  /** find a layer on the canvas */
+  searchOpen = signal(false);
+  searchQuery = signal('');
+  searchIndex = signal(0);
+  cheatOpen = signal(false);
+  readonly CHEAT = cheatSheet();
+  readonly GRID = GRID;
+  readonly MINI = MINI;
 
   // ---- palette ----
   layers = signal<LayerInfo[]>([]);
@@ -400,8 +561,7 @@ export class EditorPage {
   weightsBusy = signal(false);
 
   // ---- interaction internals ----
-  private mode: 'idle' | 'drag' | 'pan' = 'idle';
-  private dragId: string | null = null;
+  private mode: 'idle' | 'drag' | 'pan' | 'box' | 'mini' = 'idle';
   private lastX = 0;
   private lastY = 0;
   private seq = 0;
@@ -455,6 +615,13 @@ export class EditorPage {
       this.scheduleAnalysis(); // ...rebuild shortly after a change: live shapes and transforms
     });
     this.autosaveArmed = restored !== 'pending';
+
+    // Stage 23: each edit becomes an undo step once it settles
+    effect(() => {
+      this.historyState();
+      untracked(() => this.scheduleRecord());
+    });
+    afterNextRender(() => this.watchViewport());
 
     // Stage 22: "as the system" follows the system's light / dark switch while the page is open
     paintTheme(this.themeEnv, this.theme(), false);
@@ -850,6 +1017,8 @@ export class EditorPage {
       shape: string;
       /** Stage 22: the source's family colour */
       color: string;
+      /** Stage 23: an end is switched off */
+      off: boolean;
       auto: boolean;
       selected: boolean;
       problem: boolean;
@@ -882,6 +1051,7 @@ export class EditorPage {
         label,
         shape: arriving ? arriving.join('×') : '',
         color: `var(--fam-${fams.get(e.source)?.key ?? 'other'})`,
+        off: !!s.disabled || !!t.disabled,
         auto: live ? live.auto : !pinned,
         selected: id === selected,
         problem: issues.get(id) === 'error',
@@ -923,7 +1093,7 @@ export class EditorPage {
   // layers, parameters and connection settings — what the live build depends on (not positions)
   private graphKey = computed(() =>
     JSON.stringify({
-      n: this.nodes().map((n) => [n.id, n.type, n.params]),
+      n: this.nodes().map((n) => [n.id, n.type, n.params, !!n.disabled]),
       e: this.edges().map((e) => [e.source, e.target, e.transform ?? AUTO, e.params ?? {}]),
       i: this.nodes().length,
       // Stage 21: the live check also asks whether the chosen data and settings would refuse the network
@@ -1039,16 +1209,37 @@ export class EditorPage {
   }
 
   // ---------------------------------------------------------------- palette
+  /** A click in the palette: the layer appears where you are looking. */
   addNode(layer: LayerInfo): void {
-    const id = this.freshId(layer.type);
+    const v = this.visibleRect();
+    const k = this.nodes().length % 4;
+    this.addNodeAt(layer, v.x + v.w / 2 - NODE_W / 2 + k * GRID, v.y + v.h / 3 + k * GRID);
+  }
+
+  /** A new layer at a canvas point (snapped to the grid when snapping is on); it is selected. */
+  addNodeAt(layer: LayerInfo, x: number, y: number): string {
+    return this.step(() => {
+      const id = this.freshId(layer.type);
+      const at = this.snapOn() ? { x: snap(x), y: snap(y) } : { x: Math.round(x), y: Math.round(y) };
+      this.nodes.update((ns) => [...ns, { id, type: layer.type, ...at, params: this.defaultsOf(layer) }]);
+      this.selectOnly([id]);
+      this.invalidateBuild();
+      return id;
+    });
+  }
+
+  /** A layer's settings as it starts (a block starts empty). */
+  defaultsOf(layer: LayerInfo): Record<string, unknown> {
     const params: Record<string, unknown> = {};
     for (const p of layer.params) params[p.name] = structuredClone(p.default);
-    if (layer.type === 'Repeat' && !Array.isArray(params['layers'])) params['layers'] = []; // block starts empty
-    const i = this.nodes().length;
-    const node: EditorNode = { id, type: layer.type, x: 70 + (i % 4) * 26, y: 60 + i * 22, params };
-    this.nodes.update((ns) => [...ns, node]);
-    this.selectedId.set(id);
-    this.invalidateBuild();
+    if (layer.type === 'Repeat' && !Array.isArray(params['layers'])) params['layers'] = [];
+    return params;
+  }
+
+  /** Stage 23: a layer dragged out of the palette carries its type. */
+  onLayerDragStart(layer: LayerInfo, ev: DragEvent): void {
+    ev.dataTransfer?.setData(LAYER_MIME, layer.type);
+    if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'copy';
   }
 
   /** A new node id that no node in the graph uses yet (opened projects bring their own ids). */
@@ -1064,18 +1255,606 @@ export class EditorPage {
 
   // -------------------------------------------------------------- selection
   select(id: string): void {
-    this.selectedId.set(id);
+    this.selectOnly([id]);
+  }
+
+  /** Choose exactly these nodes (the last one is what the inspector shows). */
+  selectOnly(ids: string[]): void {
+    this.selection.set(new Set(ids));
+    this.selectedId.set(ids.length ? ids[ids.length - 1] : null);
     this.selectedEdge.set(null);
   }
 
+  isSel(id: string): boolean {
+    return this.selection().has(id);
+  }
+
+  selectAll(): void {
+    this.selectOnly(this.nodes().map((n) => n.id));
+  }
+
+  /** The chosen nodes, in the graph's order. */
+  selectedNodes = computed(() => this.nodes().filter((n) => this.selection().has(n.id)));
+
+  /** Forget chosen nodes and connections that are gone (an undo, a fix…). */
+  private pruneSelection(): void {
+    const ids = new Set(this.nodes().map((n) => n.id));
+    const kept = [...this.selection()].filter((id) => ids.has(id));
+    if (kept.length !== this.selection().size) this.selection.set(new Set(kept));
+    if (this.selectedId() && !ids.has(this.selectedId()!)) this.selectedId.set(kept[kept.length - 1] ?? null);
+    const se = this.selectedEdge();
+    if (se && !this.edges().some((e) => `${e.source}->${e.target}` === se)) {
+      this.selectedEdge.set(null);
+      this.connOptions.set(null);
+    }
+  }
+
+  /** Delete what is chosen: the nodes (with their connections), else the chosen connection. */
   deleteSelected(): void {
-    const id = this.selectedId();
-    if (!id) return;
-    this.nodes.update((ns) => ns.filter((n) => n.id !== id));
-    this.edges.update((es) => es.filter((e) => e.source !== id && e.target !== id));
-    this.selectedId.set(null);
-    this.selectedEdge.set(null);
+    const ids = [...this.selection()];
+    if (!ids.length) {
+      if (this.selectedEdge()) this.deleteSelectedEdge();
+      return;
+    }
+    this.step(() => {
+      const r = deleteNodes(this.nodes(), this.edges(), ids);
+      this.nodes.set(r.nodes);
+      this.edges.set(r.edges);
+      this.selectOnly([]);
+      this.invalidateBuild();
+    });
+  }
+
+  // ------------------------------------------------------- undo / redo (Stage 23)
+  private historyState = computed<HistoryState>(() => ({
+    nodes: this.nodes(),
+    edges: this.edges(),
+    train: {
+      dataset: this.dataset(),
+      epochs: this.epochs(),
+      lr: this.lr(),
+      batch_size: this.batchSize(),
+      samples: this.samples(),
+      val_fraction: this.valFraction(),
+      test_fraction: this.testFraction(),
+      checkpoint: this.saveCheckpoint(),
+      resume: this.resumeCheckpoint(),
+      device: this.device(),
+    },
+    extra: this.trainExtra(),
+  }));
+
+  private scheduleRecord(): void {
+    if (this.mode === 'drag' || this.tweening) {
+      this.pendingEdit.set(true); // a drag or an animation is recorded when it ends
+      return;
+    }
+    const changed = !this.history.isCurrent(this.historyState());
+    this.pendingEdit.set(changed);
+    if (!changed) return;
+    if (this.historyTimer) clearTimeout(this.historyTimer);
+    this.historyTimer = setTimeout(() => this.recordNow(), HISTORY_DELAY_MS);
+  }
+
+  /** Make the latest edit an undo step now (before an undo, at a drag's end). */
+  private recordNow(): void {
+    if (this.historyTimer) {
+      clearTimeout(this.historyTimer);
+      this.historyTimer = null;
+    }
+    this.history.record(this.historyState());
+    this.syncHistory();
+  }
+
+  /** A discrete edit (delete, paste, connect…) is one undo step of its own: what was typed just
+   * before becomes a step first, then the edit. Typing and sliders keep merging while they go on. */
+  private step<T>(edit: () => T): T {
+    this.recordNow();
+    const result = edit();
+    this.recordNow();
+    return result;
+  }
+
+  private syncHistory(): void {
+    this.pendingEdit.set(false);
+    this.historyVersion.update((v) => v + 1);
+  }
+
+  undo(): void {
+    this.recordNow();
+    const st = this.history.undo();
+    if (st) this.restoreState(st);
+    this.syncHistory();
+  }
+
+  redo(): void {
+    this.recordNow();
+    const st = this.history.redo();
+    if (st) this.restoreState(st);
+    this.syncHistory();
+  }
+
+  private restoreState(st: HistoryState): void {
+    this.nodes.set(st.nodes);
+    this.edges.set(st.edges);
+    const t = st.train;
+    this.dataset.set(t.dataset);
+    this.epochs.set(t.epochs);
+    this.lr.set(t.lr);
+    this.batchSize.set(t.batch_size);
+    this.samples.set(t.samples);
+    this.valFraction.set(t.val_fraction);
+    this.testFraction.set(t.test_fraction);
+    this.saveCheckpoint.set(t.checkpoint);
+    this.resumeCheckpoint.set(t.resume);
+    this.device.set(t.device as 'cpu' | 'cuda' | 'auto');
+    this.trainExtra.set(st.extra);
+    this.pruneSelection();
     this.invalidateBuild();
+  }
+
+  // ------------------------------------------------------ copy / paste (Stage 23)
+  copy(): void {
+    const f = copyFragment(this.nodes(), this.edges(), this.selection());
+    if (!f) return;
+    this.clipboard = f;
+    this.clipboardText = JSON.stringify(f);
+    this.hasClipboard.set(true);
+    this.pasteCount = 0;
+    this.clipboardJustSet = true; // the browser's copy event that follows writes it to the system clipboard
+    setTimeout(() => (this.clipboardJustSet = false));
+  }
+
+  cut(): void {
+    this.copy();
+    if (this.clipboard) this.deleteSelected();
+  }
+
+  /** Paste: at a point (the menu's), else a little further each time. */
+  paste(at?: { x: number; y: number }): void {
+    if (this.clipboard) this.pasteFragmentAt(this.clipboard, at);
+  }
+
+  private pasteFragmentAt(f: Fragment, at?: { x: number; y: number }): void {
+    let dx: number;
+    let dy: number;
+    if (at) {
+      const b = boundsOf(f.nodes, NODE_W, NODE_H)!;
+      dx = at.x - b.x;
+      dy = at.y - b.y;
+    } else {
+      this.pasteCount += 1;
+      dx = dy = 2 * GRID * this.pasteCount;
+    }
+    this.step(() => {
+      const p = pasteFragment(f, this.nodes().map((n) => n.id), dx, dy);
+      this.nodes.update((ns) => [...ns, ...p.nodes]);
+      this.edges.update((es) => [...es, ...p.edges]);
+      this.selectOnly(p.ids);
+    });
+    this.invalidateBuild();
+  }
+
+  duplicate(): void {
+    const f = copyFragment(this.nodes(), this.edges(), this.selection());
+    if (!f) return;
+    this.step(() => {
+      const p = pasteFragment(f, this.nodes().map((n) => n.id), 2 * GRID, 2 * GRID);
+      this.nodes.update((ns) => [...ns, ...p.nodes]);
+      this.edges.update((es) => [...es, ...p.edges]);
+      this.selectOnly(p.ids);
+    });
+    this.invalidateBuild();
+  }
+
+  @HostListener('document:copy', ['$event'])
+  @HostListener('document:cut', ['$event'])
+  onClipboardEvent(ev: ClipboardEvent): void {
+    if (!this.clipboardJustSet || !this.clipboard || this.isTyping(ev.target)) return;
+    ev.clipboardData?.setData('text/plain', this.clipboardText);
+    ev.preventDefault();
+  }
+
+  /** The browser's paste (after Ctrl+V): the system clipboard holds the latest copy, made here or in
+   * another tab, so its nodes win; with no nodes there, what was copied here is pasted. */
+  @HostListener('document:paste', ['$event'])
+  onPasteEvent(ev: ClipboardEvent): void {
+    if (this.isTyping(ev.target) || this.anySheetOpen()) return;
+    this.pasteHandled = true;
+    const text = ev.clipboardData?.getData('text/plain') ?? '';
+    const f = text === this.clipboardText ? this.clipboard : parseFragment(text);
+    if (f && f !== this.clipboard) {
+      this.clipboard = f;
+      this.clipboardText = text;
+      this.hasClipboard.set(true);
+      this.pasteCount = 0;
+    }
+    if (!this.clipboard) return;
+    ev.preventDefault();
+    this.paste();
+  }
+
+  // ------------------------------------------- layers: off / block / insert / align
+  /** How many inputs a layer takes: its port count, any number for a merge, one otherwise. */
+  maxInputs(n: EditorNode): number {
+    const info = this.layerByType().get(n.type);
+    if (info?.category === 'merge') return Infinity;
+    if (n.type === 'Repeat') {
+      const inner = (n.params['layers'] as { type: string }[]) ?? [];
+      return blockInputs(inner, (t) => this.layerByType().get(t)?.inputs ?? []);
+    }
+    return Math.max(1, info?.inputs?.length ?? 0);
+  }
+
+  /** Every chosen layer is switched off (the menu then offers to switch them on). */
+  selectionAllOff = computed(() => {
+    const sel = this.selectedNodes();
+    return sel.length > 0 && sel.every((n) => !!n.disabled);
+  });
+
+  /** Why the chosen layer cannot be switched off (null when it can, or for several). */
+  disableReason = computed(() => {
+    const sel = this.selectedNodes();
+    return sel.length === 1 && !sel[0].disabled ? disableRefusal(sel[0], this.edges()) : null;
+  });
+
+  /** Switch the chosen layers off — or back on when they all are off. */
+  toggleDisable(): void {
+    const ids = this.selection();
+    const sel = this.selectedNodes();
+    if (!sel.length) return;
+    this.recordNow();
+    if (sel.every((n) => n.disabled)) {
+      this.nodes.update((ns) => ns.map((n) => (ids.has(n.id) ? switchedOn(n) : n)));
+    } else {
+      const edges = this.edges();
+      const allowed = new Set(sel.filter((n) => !n.disabled && !disableRefusal(n, edges)).map((n) => n.id));
+      const refused = sel.map((n) => (n.disabled ? null : disableRefusal(n, edges))).find((r) => !!r);
+      if (allowed.size) this.nodes.update((ns) => ns.map((n) => (allowed.has(n.id) ? { ...n, disabled: true } : n)));
+      if (refused) this.showNotice('warn', refused);
+    }
+    this.recordNow();
+    this.invalidateBuild();
+  }
+
+  /** A node's family key by its id (the mini-map's colours). */
+  famKeyOf(id: string): string {
+    return this.famById().get(id)?.key ?? 'other';
+  }
+
+  /** The kinds of the chosen layers, for the multi-selection panel. */
+  selectedTypesText = computed(() => [...new Set(this.selectedNodes().map((n) => n.type))].join(', '));
+
+  /** Whether the chosen layers can become a Repeat block (the reason when not). */
+  wrapCheck = computed(() =>
+    wrapInRepeat(this.nodes(), this.edges(), this.selection(), (t) => this.layerByType().get(t)?.category),
+  );
+
+  wrapReasonText = computed(() => {
+    const r = this.wrapCheck();
+    return 'reason' in r ? r.reason : null;
+  });
+
+  wrapSelection(): void {
+    const r = this.wrapCheck();
+    if ('reason' in r) {
+      this.showNotice('warn', r.reason);
+      return;
+    }
+    this.step(() => {
+      this.nodes.set(r.nodes);
+      this.edges.set(r.edges);
+      this.selectOnly([r.block]);
+    });
+    this.innerSel.set(null);
+    this.invalidateBuild();
+  }
+
+  /** A new layer on a connection (in the old connection's place). */
+  insertOnEdge(key: string, layer: LayerInfo): void {
+    const [source, target] = key.split('->');
+    const res = applyFixOps(
+      { nodes: this.nodes(), edges: this.edges() },
+      [{ op: 'insert_node', source, target, type: layer.type, params: this.defaultsOf(layer) }],
+      { nodeW: NODE_W, nodeH: NODE_H },
+    );
+    this.step(() => {
+      this.nodes.set(res.nodes);
+      this.edges.set(res.edges);
+      this.selectOnly(res.added);
+    });
+    this.invalidateBuild();
+  }
+
+  /** A new layer right after a node: it takes over the node's outputs. */
+  insertAfterNode(id: string, layer: LayerInfo): void {
+    const r = insertAfter(this.nodes(), this.edges(), id, { type: layer.type, params: this.defaultsOf(layer) });
+    this.step(() => {
+      this.nodes.set(r.nodes);
+      this.edges.set(r.edges);
+      this.selectOnly([r.id]);
+    });
+    this.invalidateBuild();
+  }
+
+  alignSelection(mode: AlignMode): void {
+    this.step(() => this.nodes.set(alignNodes(this.nodes(), this.selection(), mode, NODE_W, NODE_H)));
+  }
+
+  private nudge(dx: number, dy: number, fine: boolean): void {
+    const step = fine ? 1 : GRID;
+    this.nodes.set(moveNodes(this.nodes(), this.selection(), dx * step, dy * step));
+  }
+
+  // ------------------------------------------------------- the right-click menu
+  openMenu(kind: 'node' | 'edge' | 'canvas', id: string | null, ev: MouseEvent): void {
+    ev.preventDefault();
+    ev.stopPropagation();
+    const r = (document.querySelector('.canvas-wrap') as HTMLElement | null)?.getBoundingClientRect();
+    const at = this.toCanvas(ev.clientX, ev.clientY);
+    if (kind === 'node' && id && !this.selection().has(id)) this.select(id);
+    if (kind === 'edge' && id) {
+      this.selectOnly([]);
+      this.selectedEdge.set(id);
+      this.connOptions.set(null);
+      this.loadConnectionOptions();
+    }
+    this.pickerQuery.set('');
+    const v = this.viewport(); // keep the menu inside the canvas near its right and bottom edges
+    const x = Math.max(4, Math.min(ev.clientX - (r?.left ?? 0), v.w - 244));
+    const y = Math.max(4, Math.min(ev.clientY - (r?.top ?? 0), v.h - 330));
+    this.menu.set({ x, y, kind, id, at, picker: false });
+  }
+
+  closeMenu(): void {
+    if (this.menu()) this.menu.set(null);
+  }
+
+  openPicker(): void {
+    this.menu.update((m) => (m ? { ...m, picker: true } : m));
+    this.pickerQuery.set('');
+    setTimeout(() => (document.querySelector('.ctx-picker input') as HTMLInputElement | null)?.focus());
+  }
+
+  /** The layers the menu's picker offers (an Input only on the empty canvas). */
+  pickerLayers = computed(() => {
+    const q = this.pickerQuery().trim().toLowerCase();
+    const onCanvas = this.menu()?.kind === 'canvas';
+    return this.layers()
+      .filter((l) => onCanvas || l.type !== 'Input')
+      .filter((l) => !q || l.label.toLowerCase().includes(q) || l.type.toLowerCase().includes(q) || l.category.includes(q))
+      .slice(0, 12);
+  });
+
+  pickLayer(layer: LayerInfo): void {
+    const m = this.menu();
+    if (!m) return;
+    this.menu.set(null);
+    if (m.kind === 'canvas') this.addNodeAt(layer, m.at.x - NODE_W / 2, m.at.y - NODE_H / 2);
+    else if (m.kind === 'edge' && m.id) this.insertOnEdge(m.id, layer);
+    else if (m.kind === 'node' && m.id) this.insertAfterNode(m.id, layer);
+  }
+
+  pickerKey(ev: KeyboardEvent): void {
+    if (ev.key === 'Enter' && this.pickerLayers().length) {
+      ev.preventDefault();
+      this.pickLayer(this.pickerLayers()[0]);
+    }
+  }
+
+  // ------------------------------------------------- view: fit, arrange, mini-map
+  /** The visible part of the canvas, in canvas coordinates. */
+  visibleRect = computed<Rect>(() => {
+    const p = this.pan();
+    const z = this.zoom();
+    const v = this.viewport();
+    return { x: -p.x / z, y: -p.y / z, w: v.w / z, h: v.h / z };
+  });
+
+  miniModel = computed(() => miniMap(this.nodes(), NODE_W, NODE_H, this.visibleRect(), MINI));
+
+  fitToScreen(): void {
+    const b = boundsOf(this.nodes(), NODE_W, NODE_H);
+    if (!b) return;
+    const t = fitView(b, this.viewport());
+    const p0 = this.pan();
+    const z0 = this.zoom();
+    this.animate(220, (k) => {
+      this.zoom.set(z0 + (t.zoom - z0) * k);
+      this.pan.set({ x: Math.round(p0.x + (t.pan.x - p0.x) * k), y: Math.round(p0.y + (t.pan.y - p0.y) * k) });
+    });
+  }
+
+  /** Arrange the graph neatly (rows by depth) — the nodes glide to their places. */
+  autoArrange(): void {
+    if (!this.nodes().length) return;
+    const from = new Map(this.nodes().map((n) => [n.id, { x: n.x, y: n.y }]));
+    const to = new Map(autoLayout(this.nodes(), this.edges(), NODE_W, NODE_H).map((n) => [n.id, { x: n.x, y: n.y }]));
+    this.recordNow(); // what came before is a step of its own
+    this.tweening = true;
+    this.animate(
+      320,
+      (k) =>
+        this.nodes.update((ns) =>
+          ns.map((n) => {
+            const a = from.get(n.id);
+            const b = to.get(n.id);
+            return a && b ? { ...n, x: Math.round(a.x + (b.x - a.x) * k), y: Math.round(a.y + (b.y - a.y) * k) } : n;
+          }),
+        ),
+      () => {
+        this.tweening = false;
+        this.recordNow();
+      },
+    );
+  }
+
+  /** A short eased animation (instant when animations are off). */
+  private animate(ms: number, step: (k: number) => void, done?: () => void): void {
+    if (!this.motion() || this.reduceMotion || typeof requestAnimationFrame !== 'function') {
+      step(1);
+      done?.();
+      return;
+    }
+    const t0 = performance.now();
+    const tick = () => {
+      const k = Math.min(1, (performance.now() - t0) / ms);
+      step(1 - Math.pow(1 - k, 3));
+      if (k < 1) requestAnimationFrame(tick);
+      else done?.();
+    };
+    requestAnimationFrame(tick);
+  }
+
+  toggleSnap(): void {
+    this.snapOn.set(!this.snapOn());
+    writeFlag('mlc.snap', this.snapOn());
+  }
+
+  toggleMiniMap(): void {
+    this.miniMapOn.set(!this.miniMapOn());
+    writeFlag('mlc.minimap', this.miniMapOn());
+  }
+
+  /** The mini-map: press or drag on it to look there. */
+  miniDown(ev: PointerEvent): void {
+    if (ev.button !== 0) return;
+    ev.stopPropagation();
+    ev.preventDefault();
+    this.mode = 'mini';
+    this.miniEl = ev.currentTarget as Element;
+    this.miniFrozen = this.miniModel(); // the picture holds still while you drag on it
+    this.miniMove(ev);
+  }
+
+  private miniMove(ev: PointerEvent): void {
+    const r = this.miniEl?.getBoundingClientRect();
+    const m = this.miniFrozen;
+    if (!r || !m) return;
+    const p = fromMiniMap(m, ev.clientX - r.left, ev.clientY - r.top);
+    const v = this.viewport();
+    const z = this.zoom();
+    this.pan.set({ x: Math.round(v.w / 2 - p.x * z), y: Math.round(v.h / 2 - p.y * z) });
+  }
+
+  private watchViewport(): void {
+    const el = document.querySelector('.canvas-wrap') as HTMLElement | null;
+    if (!el) return;
+    const measure = () => this.viewport.set({ w: el.clientWidth || 900, h: el.clientHeight || 600 });
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    this.destroyRef.onDestroy(() => ro.disconnect());
+  }
+
+  /** A screen point -> the canvas point under it. */
+  private toCanvas(clientX: number, clientY: number): { x: number; y: number } {
+    const r = (document.querySelector('.canvas-wrap') as HTMLElement | null)?.getBoundingClientRect();
+    const p = this.pan();
+    const z = this.zoom();
+    return { x: (clientX - (r?.left ?? 0) - p.x) / z, y: (clientY - (r?.top ?? 0) - p.y) / z };
+  }
+
+  /** Zoom, keeping the canvas point under (sx, sy) in place. */
+  private zoomAt(factor: number, sx: number, sy: number): void {
+    const z = this.zoom();
+    const nz = Math.min(2.5, Math.max(0.3, z * factor));
+    if (nz === z) return;
+    const p = this.pan();
+    const cx = (sx - p.x) / z;
+    const cy = (sy - p.y) / z;
+    this.zoom.set(nz);
+    this.pan.set({ x: Math.round(sx - cx * nz), y: Math.round(sy - cy * nz) });
+  }
+
+  zoomBy(factor: number): void {
+    const v = this.viewport();
+    this.zoomAt(factor, v.w / 2, v.h / 2);
+  }
+
+  // ------------------------------------------------------ find on the canvas
+  searchMatches = computed(() => {
+    const q = this.searchQuery().trim().toLowerCase();
+    if (!q) return [] as string[];
+    const byType = this.layerByType();
+    return this.nodes()
+      .filter(
+        (n) =>
+          n.id.toLowerCase().includes(q) ||
+          n.type.toLowerCase().includes(q) ||
+          (byType.get(n.type)?.label ?? '').toLowerCase().includes(q),
+      )
+      .map((n) => n.id);
+  });
+
+  matchSet = computed(() => new Set(this.searchMatches()));
+
+  openSearch(): void {
+    this.searchOpen.set(true);
+    setTimeout(() => (document.querySelector('.canvas-search input') as HTMLInputElement | null)?.select());
+  }
+
+  closeSearch(): void {
+    this.searchOpen.set(false);
+    this.searchQuery.set('');
+  }
+
+  setSearch(q: string): void {
+    this.searchQuery.set(q);
+    this.searchIndex.set(0);
+    this.showMatch();
+  }
+
+  nextMatch(dir: number): void {
+    const m = this.searchMatches();
+    if (!m.length) return;
+    this.searchIndex.set((this.searchIndex() + dir + m.length) % m.length);
+    this.showMatch();
+  }
+
+  private showMatch(): void {
+    const id = this.searchMatches()[this.searchIndex()];
+    const n = id ? this.nodes().find((x) => x.id === id) : null;
+    if (!n) return;
+    this.select(n.id);
+    this.centerOn(n.x + NODE_W / 2, n.y + NODE_H / 2);
+  }
+
+  searchKey(ev: KeyboardEvent): void {
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      this.nextMatch(ev.shiftKey ? -1 : 1);
+    }
+  }
+
+  // ------------------------------------------------------------- the keyboard
+  private isTyping(t: EventTarget | null): boolean {
+    const el = t as HTMLElement | null;
+    return (
+      !!el &&
+      (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) ||
+        el.isContentEditable ||
+        !!el.closest?.('ion-input, ion-searchbar, ion-textarea, ion-select'))
+    );
+  }
+
+  private anySheetOpen(): boolean {
+    return this.projectsOpen() || this.dataModalOpen() || this.exportModalOpen() || this.cheatOpen();
+  }
+
+  /** Esc: close what is open, cancel what is going on, else clear the selection. */
+  private onEscape(): void {
+    if (this.menu()) this.menu.set(null);
+    else if (this.cheatOpen()) this.cheatOpen.set(false);
+    else if (this.searchOpen()) this.closeSearch();
+    else if (this.projectsOpen()) this.closeProjects();
+    else if (this.dataModalOpen()) this.closeData();
+    else if (this.exportModalOpen()) this.closeExport();
+    else if (this.wireFrom() || this.connectFrom()) {
+      this.endWire();
+      this.cancelConnect();
+    } else if (this.selection().size || this.selectedEdge()) this.selectOnly([]);
   }
 
   // ------------------------------------------------- connections (Stage 14)
@@ -1091,10 +1870,12 @@ export class EditorPage {
   deleteSelectedEdge(): void {
     const key = this.selectedEdge();
     if (!key) return;
-    this.edges.update((es) => es.filter((e) => `${e.source}->${e.target}` !== key));
-    this.selectedEdge.set(null);
-    this.connOptions.set(null);
-    this.invalidateBuild();
+    this.step(() => {
+      this.edges.update((es) => es.filter((e) => `${e.source}->${e.target}` !== key));
+      this.selectedEdge.set(null);
+      this.connOptions.set(null);
+      this.invalidateBuild();
+    });
   }
 
   /** Ask the backend what this connection can do: the shape arriving, auto's pick, every option. */
@@ -1129,17 +1910,19 @@ export class EditorPage {
 
   /** Pick the connection's transform: "auto", or one option (with its first preset). */
   setEdgeTransform(kind: string): void {
-    if (!kind || kind === AUTO) {
-      this.updateSelectedEdge(({ source, target }) => ({ source, target }));
-      return;
-    }
-    const opt = this.connOptions()?.options.find((o) => o.transform === kind);
-    const params = structuredClone(opt?.presets[0] ?? {});
-    this.updateSelectedEdge((e) => ({ source: e.source, target: e.target, transform: kind, params }));
+    this.step(() => {
+      if (!kind || kind === AUTO) {
+        this.updateSelectedEdge(({ source, target }) => ({ source, target }));
+        return;
+      }
+      const opt = this.connOptions()?.options.find((o) => o.transform === kind);
+      const params = structuredClone(opt?.presets[0] ?? {});
+      this.updateSelectedEdge((e) => ({ source: e.source, target: e.target, transform: kind, params }));
+    });
   }
 
   applyEdgePreset(preset: Record<string, unknown>): void {
-    this.updateSelectedEdge((e) => ({ ...e, params: structuredClone(preset) }));
+    this.step(() => this.updateSelectedEdge((e) => ({ ...e, params: structuredClone(preset) })));
   }
 
   setEdgeParam(p: ParamDef, raw: unknown): void {
@@ -1300,6 +2083,7 @@ export class EditorPage {
   /** One click: apply a fix's edits to the graph (and do what only the editor can do). */
   applyFix(f: FixInfo, ev?: Event): void {
     ev?.stopPropagation();
+    this.recordNow(); // Stage 23: a fix is one undo step
     let res;
     try {
       res = applyFixOps({ nodes: this.nodes(), edges: this.edges() }, f.ops, { nodeW: NODE_W, nodeH: NODE_H });
@@ -1312,12 +2096,7 @@ export class EditorPage {
     if (graphEdit) {
       this.nodes.set(res.nodes);
       this.edges.set(res.edges);
-      if (this.selectedId() && !res.nodes.some((n) => n.id === this.selectedId())) this.selectedId.set(null);
-      const se = this.selectedEdge();
-      if (se && !res.edges.some((e) => `${e.source}->${e.target}` === se)) {
-        this.selectedEdge.set(null);
-        this.connOptions.set(null);
-      }
+      this.pruneSelection();
       this.invalidateBuild();
       this.trainResult.set(null);
     }
@@ -1329,6 +2108,7 @@ export class EditorPage {
     this.showFixNote(`✓ ${f.label}`);
     for (const a of res.ui) this.runUiAction(a);
     this.scheduleAnalysis();
+    this.recordNow();
   }
 
   private showFixNote(text: string): void {
@@ -1396,95 +2176,250 @@ export class EditorPage {
     }
   }
 
+  /** Clear the canvas (Ctrl+Z brings it back). */
   clearGraph(): void {
-    if (this.nodes().length && !confirm('Clear the canvas? Every node and connection is removed (there is no undo yet).')) {
-      return;
-    }
+    if (!this.nodes().length) return;
+    this.recordNow();
     this.nodes.set([]);
     this.edges.set([]);
-    this.selectedId.set(null);
+    this.recordNow();
+    this.selectOnly([]);
     this.connectFrom.set(null);
     this.invalidateBuild();
     this.trainResult.set(null);
     this.runError.set(null);
+    this.showNotice('info', 'The canvas is clear — Ctrl+Z brings everything back.');
   }
 
   // ---------------------------------------------------------------- connect
-  startConnect(id: string, ev: Event): void {
-    ev.stopPropagation();
-    this.connectFrom.set(id);
+  /** Connect two layers — or say why not. */
+  connectNodes(source: string, target: string): boolean {
+    const refusal = connectRefusal(this.nodes(), this.edges(), source, target, (n) => this.maxInputs(n));
+    if (refusal) {
+      if (source !== target) this.showNotice('warn', refusal);
+      return false;
+    }
+    this.step(() => this.edges.update((es) => [...es, { source, target }]));
+    this.invalidateBuild();
+    return true;
   }
 
+  /** The other way to connect: click an output port, then an input port. */
   finishConnect(targetId: string, ev: Event): void {
     ev.stopPropagation();
     const src = this.connectFrom();
     this.connectFrom.set(null);
-    if (!src || src === targetId) return;
-    if (this.edges().some((e) => e.source === src && e.target === targetId)) return;
-    // A non-merge node accepts exactly one input; merge nodes (Add/Concat) take many.
-    const target = this.nodes().find((n) => n.id === targetId);
-    const info = target ? this.layers().find((l) => l.type === target.type) : null;
-    const isMerge = info?.category === 'merge';
-    const hasInput = this.edges().some((e) => e.target === targetId);
-    if (hasInput && !isMerge) {
-      this.runError.set(
-        `«${target?.type}» takes a single input. To combine branches, use a merge node (Add or Concat).`,
-      );
-      return;
-    }
-    this.edges.update((es) => [...es, { source: src, target: targetId }]);
-    this.invalidateBuild();
+    if (src) this.connectNodes(src, targetId);
   }
 
   cancelConnect(): void {
     this.connectFrom.set(null);
   }
 
-  // -------------------------------------------------------------- dragging
-  nodePointerDown(id: string, ev: PointerEvent): void {
+  // ------------------------------------------- dragging a wire out of a port (Stage 23)
+  wireDown(id: string, ev: PointerEvent): void {
+    if (ev.button !== 0) return;
     ev.stopPropagation();
-    this.select(id);
-    this.mode = 'drag';
-    this.dragId = id;
-    this.lastX = ev.clientX;
-    this.lastY = ev.clientY;
+    ev.preventDefault();
+    this.closeMenu();
+    this.wireFrom.set(id);
+    this.wireEnd.set(this.toCanvas(ev.clientX, ev.clientY));
+    this.wireMoved = false;
+    this.wireHover.set(null);
   }
 
+  /** While a wire is dragged: every other node -> why it cannot take it (null: it can). */
+  wireTargets = computed(() => {
+    const from = this.wireFrom();
+    if (!from) return null;
+    const ns = this.nodes();
+    const es = this.edges();
+    return new Map(ns.filter((n) => n.id !== from).map((n) => [n.id, connectRefusal(ns, es, from, n.id, (x) => this.maxInputs(x))]));
+  });
+
+  /** The wire being dragged, from its port to the pointer. */
+  wirePath = computed(() => {
+    const from = this.nodes().find((n) => n.id === this.wireFrom());
+    if (!from) return '';
+    const x1 = from.x + NODE_W / 2;
+    const y1 = from.y + NODE_H;
+    const e = this.wireEnd();
+    const k = Math.max(36, Math.abs(e.y - y1) / 2);
+    return `M ${x1} ${y1} C ${x1} ${y1 + k}, ${e.x} ${e.y - k}, ${e.x} ${e.y}`;
+  });
+
+  /** The wire reaches a node: can it take it — and what would happen to the data? */
+  wireEnter(target: string, ev: PointerEvent): void {
+    const from = this.wireFrom();
+    if (!from || target === from) return;
+    const refusal = this.wireTargets()?.get(target) ?? null;
+    const at = this.toCanvas(ev.clientX, ev.clientY);
+    this.wireHover.set({ target, text: refusal ?? 'Checking the shapes…', kind: refusal ? 'bad' : 'wait', x: at.x, y: at.y });
+    if (refusal) return;
+    const seq = ++this.wireCheckSeq;
+    this.api.connectionOptions(this.toSpec([...this.edges(), { source: from, target }]), from, target).subscribe({
+      next: (o) => {
+        if (seq === this.wireCheckSeq) this.wireHover.update((h) => (h && h.target === target ? { ...h, ...fitNote(o) } : h));
+      },
+      error: () => {
+        if (seq === this.wireCheckSeq) {
+          this.wireHover.update((h) => (h && h.target === target ? { ...h, text: 'Drop it to connect', kind: 'wait' } : h));
+        }
+      },
+    });
+  }
+
+  wireLeave(target: string): void {
+    if (this.wireHover()?.target === target) this.wireHover.set(null);
+  }
+
+  /** The wire is dropped on a node (or its input port): connect. */
+  wireUp(target: string, ev: PointerEvent): void {
+    const from = this.wireFrom();
+    if (!from) return;
+    ev.stopPropagation();
+    this.endWire();
+    if (target !== from) this.connectNodes(from, target);
+  }
+
+  private endWire(): void {
+    this.wireFrom.set(null);
+    this.wireHover.set(null);
+    this.wireCheckSeq++;
+  }
+
+  // -------------------------------------------------------------- dragging
+  /** Press on a node: choose it (Shift / Ctrl: add or remove it), then drag the chosen ones. */
+  nodePointerDown(id: string, ev: PointerEvent): void {
+    if (ev.button !== 0) return; // the right button opens the menu
+    ev.stopPropagation();
+    this.closeMenu();
+    if (this.wireFrom()) return;
+    if (ev.shiftKey || ev.ctrlKey || ev.metaKey) {
+      const sel = new Set(this.selection());
+      if (sel.has(id)) {
+        sel.delete(id);
+        this.selection.set(sel);
+        this.selectedId.set(sel.size ? [...sel][sel.size - 1] : null);
+        return;
+      }
+      sel.add(id);
+      this.selection.set(sel);
+      this.selectedId.set(id);
+      this.selectedEdge.set(null);
+    } else if (!this.selection().has(id)) {
+      this.select(id);
+    } else {
+      this.selectedId.set(id);
+      this.selectedEdge.set(null);
+    }
+    const p = this.toCanvas(ev.clientX, ev.clientY);
+    const ids = this.selection();
+    this.recordNow(); // an edit just before the drag is a step of its own
+    this.dragStart = {
+      x: p.x,
+      y: p.y,
+      primary: id,
+      at: new Map(this.nodes().filter((n) => ids.has(n.id)).map((n) => [n.id, { x: n.x, y: n.y }])),
+      moved: false,
+    };
+    this.mode = 'drag';
+  }
+
+  /** Press on the empty canvas: pan — or, with Shift, draw a selection box (Ctrl+Shift: add to it). */
   canvasDown(ev: PointerEvent): void {
+    if (ev.button !== 0) return;
+    this.closeMenu();
+    if (ev.shiftKey) {
+      const p = this.toCanvas(ev.clientX, ev.clientY);
+      this.mode = 'box';
+      this.boxStart = { ...p, add: ev.ctrlKey || ev.metaKey };
+      this.box.set(rectOf(p.x, p.y, p.x, p.y));
+      return;
+    }
     this.mode = 'pan';
     this.lastX = ev.clientX;
     this.lastY = ev.clientY;
-    this.selectedId.set(null);
-    this.selectedEdge.set(null);
+    this.selectOnly([]);
     this.cancelConnect();
   }
 
   @HostListener('document:pointermove', ['$event'])
   onPointerMove(ev: PointerEvent): void {
+    if (this.wireFrom()) {
+      const p = this.toCanvas(ev.clientX, ev.clientY);
+      const e0 = this.wireEnd();
+      if (Math.abs(p.x - e0.x) + Math.abs(p.y - e0.y) > 2) this.wireMoved = true;
+      this.wireEnd.set(p);
+      return;
+    }
     if (this.mode === 'idle') return;
+    if (this.mode === 'drag') return this.dragTo(ev);
+    if (this.mode === 'mini') return this.miniMove(ev);
+    if (this.mode === 'box' && this.boxStart) {
+      const p = this.toCanvas(ev.clientX, ev.clientY);
+      this.box.set(rectOf(this.boxStart.x, this.boxStart.y, p.x, p.y));
+      return;
+    }
     const dx = ev.clientX - this.lastX;
     const dy = ev.clientY - this.lastY;
     this.lastX = ev.clientX;
     this.lastY = ev.clientY;
-    if (this.mode === 'drag' && this.dragId) {
-      const z = this.zoom();
-      const id = this.dragId;
-      this.nodes.update((ns) => ns.map((n) => (n.id === id ? { ...n, x: n.x + dx / z, y: n.y + dy / z } : n)));
-    } else if (this.mode === 'pan') {
-      this.pan.update((p) => ({ x: p.x + dx, y: p.y + dy }));
+    if (this.mode === 'pan') this.pan.update((p) => ({ x: p.x + dx, y: p.y + dy }));
+  }
+
+  /** Move the chosen nodes with the pointer; the one under it snaps to the grid, the rest follow. */
+  private dragTo(ev: PointerEvent): void {
+    const d = this.dragStart;
+    if (!d) return;
+    const p = this.toCanvas(ev.clientX, ev.clientY);
+    if (!d.moved && Math.abs(p.x - d.x) + Math.abs(p.y - d.y) < 3 / this.zoom()) return; // a click, not a drag
+    d.moved = true;
+    const base = d.at.get(d.primary)!;
+    let nx = base.x + p.x - d.x;
+    let ny = base.y + p.y - d.y;
+    if (this.snapOn()) {
+      nx = snap(nx);
+      ny = snap(ny);
     }
+    const dx = nx - base.x;
+    const dy = ny - base.y;
+    this.nodes.update((ns) =>
+      ns.map((n) => {
+        const s0 = d.at.get(n.id);
+        return s0 ? { ...n, x: s0.x + dx, y: s0.y + dy } : n;
+      }),
+    );
   }
 
   @HostListener('document:pointerup')
   onPointerUp(): void {
+    const from = this.wireFrom();
+    if (from) {
+      this.endWire();
+      if (!this.wireMoved) this.connectFrom.set(from); // a click on the port: now click an input port
+      return;
+    }
+    if (this.mode === 'box') {
+      const r = this.box();
+      const keep = this.boxStart?.add ? [...this.selection()] : [];
+      this.box.set(null);
+      this.boxStart = null;
+      if (r) this.selectOnly([...new Set([...keep, ...nodesInRect(this.nodes(), r, NODE_W, NODE_H)])]);
+    }
+    const dragged = this.mode === 'drag' && !!this.dragStart?.moved;
     this.mode = 'idle';
-    this.dragId = null;
+    this.dragStart = null;
+    this.miniFrozen = null;
+    if (dragged) this.recordNow();
   }
 
+  /** The wheel zooms around the pointer. */
   onWheel(ev: WheelEvent): void {
     ev.preventDefault();
-    const factor = ev.deltaY < 0 ? 1.1 : 1 / 1.1;
-    this.zoom.update((z) => Math.min(2.5, Math.max(0.3, z * factor)));
+    this.closeMenu();
+    const r = (ev.currentTarget as HTMLElement | null)?.getBoundingClientRect();
+    this.zoomAt(ev.deltaY < 0 ? 1.1 : 1 / 1.1, ev.clientX - (r?.left ?? 0), ev.clientY - (r?.top ?? 0));
   }
 
   // ---------------------------------------------------------------- params
@@ -1530,12 +2465,14 @@ export class EditorPage {
     const params: Record<string, unknown> = {};
     if (info) for (const p of info.params) params[p.name] = structuredClone(p.default);
     const blkId = this.selectedId();
-    this.nodes.update((ns) =>
-      ns.map((n) => {
-        if (n.id !== blkId) return n;
-        const layers = [...((n.params['layers'] as unknown[]) ?? []), { type, params }];
-        return { ...n, params: { ...n.params, layers } };
-      }),
+    this.step(() =>
+      this.nodes.update((ns) =>
+        ns.map((n) => {
+          if (n.id !== blkId) return n;
+          const layers = [...((n.params['layers'] as unknown[]) ?? []), { type, params }];
+          return { ...n, params: { ...n.params, layers } };
+        }),
+      ),
     );
     this.innerSel.set(this.blockLayers().length - 1);
     this.invalidateBuild();
@@ -1543,12 +2480,14 @@ export class EditorPage {
 
   removeInner(idx: number): void {
     const blkId = this.selectedId();
-    this.nodes.update((ns) =>
-      ns.map((n) => {
-        if (n.id !== blkId) return n;
-        const layers = ((n.params['layers'] as unknown[]) ?? []).filter((_, i) => i !== idx);
-        return { ...n, params: { ...n.params, layers } };
-      }),
+    this.step(() =>
+      this.nodes.update((ns) =>
+        ns.map((n) => {
+          if (n.id !== blkId) return n;
+          const layers = ((n.params['layers'] as unknown[]) ?? []).filter((_, i) => i !== idx);
+          return { ...n, params: { ...n.params, layers } };
+        }),
+      ),
     );
     this.innerSel.set(null);
     this.invalidateBuild();
@@ -1576,7 +2515,7 @@ export class EditorPage {
   }
 
   // ------------------------------------------------------------------- run
-  private toSpec(): GraphSpec {
+  private toSpec(edgesOverride?: EditorEdge[]): GraphSpec {
     const train: GraphSpec['train'] = {
       ...(this.trainExtra() as Partial<TrainCfg>), // optimizer, seed, … as the project carries them
       dataset: this.dataset(),
@@ -1597,12 +2536,14 @@ export class EditorPage {
     if (this.resumeCheckpoint()) train.resume = true;
     // The GPU only where this backend has one: a project saved on a CUDA machine still trains elsewhere.
     if (this.device() !== 'cpu' && this.cudaAvailable()) train.device = this.device();
+    // Stage 23: switched-off layers leave the graph the backend sees (their input passes straight on)
+    const active = activeGraph(this.nodes(), edgesOverride ?? this.edges());
     const spec: GraphSpec = {
-      nodes: this.nodes().map((n) => ({ id: n.id, type: n.type, params: n.params })),
-      edges: this.edges().map((e) => [e.source, e.target]),
+      nodes: active.nodes.map((n) => ({ id: n.id, type: n.type, params: n.params })),
+      edges: active.edges.map((e) => [e.source, e.target]),
       train,
     };
-    const settings = edgeSettings(this.edges());
+    const settings = edgeSettings(active.edges);
     if (settings.length) spec.edge_settings = settings; // only when a connection is not on auto
     return spec;
   }
@@ -2449,9 +3390,15 @@ export class EditorPage {
 
   // Drop a project file anywhere on the canvas to open it.
   onDragOver(ev: DragEvent): void {
-    if (!ev.dataTransfer?.types?.includes('Files')) return;
+    const types = Array.from(ev.dataTransfer?.types ?? []);
+    if (types.includes(LAYER_MIME)) {
+      ev.preventDefault(); // Stage 23: a layer from the palette
+      ev.dataTransfer!.dropEffect = 'copy';
+      return;
+    }
+    if (!types.includes('Files')) return;
     ev.preventDefault();
-    ev.dataTransfer.dropEffect = 'copy';
+    ev.dataTransfer!.dropEffect = 'copy';
     this.dropHover.set(true);
   }
 
@@ -2463,6 +3410,15 @@ export class EditorPage {
   onDrop(ev: DragEvent): void {
     ev.preventDefault();
     this.dropHover.set(false);
+    const type = ev.dataTransfer?.getData(LAYER_MIME);
+    if (type) {
+      const layer = this.layerByType().get(type);
+      if (layer) {
+        const p = this.toCanvas(ev.clientX, ev.clientY);
+        this.addNodeAt(layer, p.x - NODE_W / 2, p.y - NODE_H / 2); // the layer lands under the pointer
+      }
+      return;
+    }
     const file = ev.dataTransfer?.files?.[0];
     if (file) this.openProjectFile(file);
   }
@@ -2519,30 +3475,104 @@ export class EditorPage {
     });
   }
 
+  /** Stage 23: every shortcut comes from one table (core/shortcuts.ts) — the cheat sheet lists it. */
   @HostListener('document:keydown', ['$event'])
   onKeyDown(ev: KeyboardEvent): void {
-    // Ctrl+S / Cmd+S — by physical key, so it works on any keyboard layout
-    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey && ev.code === 'KeyS') {
+    const sc = matchShortcut(ev);
+    if (!sc) return;
+    if (this.isTyping(ev.target) && !worksWhileTyping(sc.action)) return;
+    if (sc.action === 'save') {
       ev.preventDefault();
       this.saveProject();
       return;
     }
-    // Delete / Backspace removes the selected connection or node — unless you are typing
-    if (ev.key === 'Delete' || ev.key === 'Backspace') {
-      const el = ev.target as HTMLElement | null;
-      const typing =
-        !!el &&
-        (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) ||
-          el.isContentEditable ||
-          !!el.closest?.('ion-input, ion-searchbar, ion-textarea, ion-select'));
-      if (typing || this.projectsOpen() || this.dataModalOpen() || this.exportModalOpen()) return;
-      if (this.selectedEdge()) {
+    if (sc.action === 'escape') {
+      this.onEscape();
+      return;
+    }
+    if (this.anySheetOpen()) return;
+    const chosen = this.selection().size > 0;
+    switch (sc.action) {
+      case 'undo':
         ev.preventDefault();
-        this.deleteSelectedEdge();
-      } else if (this.selectedId()) {
+        this.undo();
+        break;
+      case 'redo':
         ev.preventDefault();
-        this.deleteSelected();
-      }
+        this.redo();
+        break;
+      case 'copy': // no preventDefault: the browser's copy event that follows fills the system clipboard
+        if (chosen) this.copy();
+        break;
+      case 'cut':
+        if (chosen) this.cut();
+        break;
+      case 'paste':
+        // no preventDefault: the browser's paste event that follows brings the system clipboard (the
+        // latest copy, from another tab too); a page that sends none pastes what was copied here
+        this.pasteHandled = false;
+        setTimeout(() => {
+          if (!this.pasteHandled) this.paste();
+        });
+        break;
+      case 'duplicate':
+        ev.preventDefault();
+        this.duplicate();
+        break;
+      case 'selectAll':
+        ev.preventDefault();
+        this.selectAll();
+        break;
+      case 'delete':
+        if (chosen || this.selectedEdge()) {
+          ev.preventDefault();
+          this.deleteSelected();
+        }
+        break;
+      case 'wrap':
+        ev.preventDefault();
+        if (chosen) this.wrapSelection();
+        break;
+      case 'disable':
+        ev.preventDefault();
+        this.toggleDisable();
+        break;
+      case 'fit':
+        ev.preventDefault();
+        this.fitToScreen();
+        break;
+      case 'layout':
+        ev.preventDefault();
+        this.autoArrange();
+        break;
+      case 'search':
+        ev.preventDefault();
+        this.openSearch();
+        break;
+      case 'cheatsheet':
+        ev.preventDefault();
+        this.cheatOpen.set(true);
+        break;
+      case 'zoomIn':
+        ev.preventDefault();
+        this.zoomBy(1.15);
+        break;
+      case 'zoomOut':
+        ev.preventDefault();
+        this.zoomBy(1 / 1.15);
+        break;
+      case 'nudgeLeft':
+      case 'nudgeRight':
+      case 'nudgeUp':
+      case 'nudgeDown':
+        if (!chosen) break;
+        ev.preventDefault();
+        this.nudge(
+          sc.action === 'nudgeLeft' ? -1 : sc.action === 'nudgeRight' ? 1 : 0,
+          sc.action === 'nudgeUp' ? -1 : sc.action === 'nudgeDown' ? 1 : 0,
+          ev.shiftKey,
+        );
+        break;
     }
   }
 
@@ -2603,6 +3633,11 @@ export class EditorPage {
     this.liveAcc.set([]);
     this.liveValAcc.set([]);
     this.seq = s.nodes.length;
+    // Stage 23: a project opened (or a template) starts a history of its own
+    this.selection.set(new Set());
+    this.menu.set(null);
+    this.history.reset(this.historyState());
+    this.syncHistory();
   }
 
   private startFresh(s: EditorSnapshot): void {

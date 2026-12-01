@@ -53,6 +53,21 @@
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" /></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></symbol>
+  <symbol id="i-magnet" viewBox="0 0 24 24"><path d="M6 3v8a6 6 0 0 0 12 0V3M6 7h4M14 7h4" /></symbol>
+  <symbol id="i-map" viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15" /></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></symbol>
+  <symbol id="i-arrange" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="5" rx="1" /><rect x="3" y="16" width="6" height="5" rx="1" /><rect x="15" y="16" width="6" height="5" rx="1" /><path d="M12 8v4M6 16v-4h12v4" /></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2" /><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" /></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0" /></symbol>
+  <symbol id="i-scissors" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12" /></symbol>
+  <symbol id="i-align-left" viewBox="0 0 24 24"><path d="M4 3v18M8 7h12M8 12h8M8 17h10" /></symbol>
+  <symbol id="i-align-center" viewBox="0 0 24 24"><path d="M12 3v18M6 7h12M8 12h8M5 17h14" /></symbol>
+  <symbol id="i-align-top" viewBox="0 0 24 24"><path d="M3 4h18M7 8v12M12 8v8M17 8v10" /></symbol>
+  <symbol id="i-align-middle" viewBox="0 0 24 24"><path d="M3 12h18M7 6v12M12 8v8M17 5v14" /></symbol>
+  <symbol id="i-space-v" viewBox="0 0 24 24"><path d="M4 3h16M4 21h16" /><rect x="7" y="9" width="10" height="6" rx="1" /></symbol>
+  <symbol id="i-space-h" viewBox="0 0 24 24"><path d="M3 4v16M21 4v16" /><rect x="9" y="7" width="6" height="10" rx="1" /></symbol>
 </svg>
 
 <!-- ====================================================== the top bar -->
@@ -93,8 +108,18 @@
     <button type="button" class="btn ghost sm" title="Save (Ctrl+S)" (click)="saveProject()">
       <svg class="ico"><use href="#i-save"></use></svg><span class="lbl">Save</span>
     </button>
-    <button type="button" class="btn ghost sm" [disabled]="busy()" (click)="clearGraph()" title="Clear the canvas">
+    <button type="button" class="btn ghost sm" [disabled]="busy() || !nodes().length" (click)="clearGraph()"
+      title="Clear the canvas (Ctrl+Z brings it back)">
       <svg class="ico"><use href="#i-clear"></use></svg><span class="lbl">Clear</span>
+    </button>
+    <span class="tb-div"></span>
+    <button type="button" class="btn ghost sm icon" [disabled]="!canUndo()" (click)="undo()" title="Undo (Ctrl+Z)"
+      aria-label="Undo">
+      <svg class="ico"><use href="#i-undo"></use></svg>
+    </button>
+    <button type="button" class="btn ghost sm icon" [disabled]="!canRedo()" (click)="redo()" title="Redo (Ctrl+Shift+Z)"
+      aria-label="Redo">
+      <svg class="ico"><use href="#i-redo"></use></svg>
     </button>
   </nav>
   <div class="tb-spacer"></div>
@@ -182,7 +207,8 @@
       <div class="pg" [style.--fam]="famVar(g.family.key)">
         <div class="pg-h"><span class="pg-dot"></span>{{ g.family.label }}<span class="pg-n">{{ g.layers.length }}</span></div>
         @for (l of g.layers; track l.type) {
-          <button type="button" class="layer-item" (click)="addNode(l)" [title]="l.doc || l.label">
+          <button type="button" class="layer-item" draggable="true" (click)="addNode(l)" (dragstart)="onLayerDragStart(l, $event)"
+            [title]="(l.doc || l.label) + ' — click to add it, or drag it onto the canvas'">
             <span class="li-ico"><svg class="ico"><use [attr.href]="'#i-' + layerIcon(l)"></use></svg></span>
             <span class="li-name">{{ l.label }}</span>
             <svg class="ico li-add"><use href="#i-plus"></use></svg>
@@ -207,22 +233,28 @@
     (dragover)="onDragOver($event)"
     (dragleave)="onDragLeave($event)"
     (drop)="onDrop($event)"
+    (contextmenu)="openMenu('canvas', null, $event)"
   >
     <div class="canvas" [style.transform]="canvasTransform()">
       <svg class="edges" width="4000" height="4000">
         @for (e of edgeViews(); track e.id) {
           <g class="eg" [class.sel]="e.selected" [class.problem]="e.problem" [class.warn]="e.warn" [class.focus]="e.focus"
-            [class.lit]="isLit(e)" [style.--c]="e.color">
+            [class.lit]="isLit(e)" [class.off]="e.off" [style.--c]="e.color">
             <path class="edge" [attr.d]="e.d"></path>
             @if (flowOn(e)) {
               <path class="flow" [attr.d]="e.d"></path>
             }
             <!-- a wide invisible stroke: easy to click -->
             <path class="edge-hit" [attr.d]="e.d" (pointerdown)="selectEdge(e.id, $event)"
-              (pointerenter)="hoverEdge.set(e.id)" (pointerleave)="hoverEdge.set(null)">
+              (pointerenter)="hoverEdge.set(e.id)" (pointerleave)="hoverEdge.set(null)"
+              (contextmenu)="openMenu('edge', e.id, $event)">
               <title>{{ e.title }}</title>
             </path>
           </g>
+        }
+        @if (wireFrom()) {
+          <!-- Stage 23: the wire being dragged out of a port -->
+          <path class="wire" [attr.d]="wirePath()"></path>
         }
       </svg>
 
@@ -243,6 +275,7 @@
             (pointerdown)="selectEdge(e.id, $event)"
             (pointerenter)="hoverEdge.set(e.id)"
             (pointerleave)="hoverEdge.set(null)"
+            (contextmenu)="openMenu('edge', e.id, $event)"
           >
             @if (e.label) {
               <span class="eb-tf">{{ e.label }}</span>
@@ -260,7 +293,11 @@
         @let isOut = n.id === outputId();
         <div
           class="node"
-          [class.sel]="n.id === selectedId()"
+          [class.sel]="isSel(n.id)"
+          [class.off]="n.disabled"
+          [class.match]="matchSet().has(n.id)"
+          [class.can]="wireTargets()?.get(n.id) === null"
+          [class.cannot]="!!wireTargets()?.get(n.id)"
           [class.problem]="issue === 'error'"
           [class.warn]="issue === 'warning'"
           [class.focus]="focusNode() === n.id"
@@ -272,13 +309,16 @@
           [style.width.px]="NODE_W"
           [style.height.px]="NODE_H"
           (pointerdown)="nodePointerDown(n.id, $event)"
-          (pointerenter)="hoverNode.set(n.id)"
-          (pointerleave)="hoverNode.set(null)"
+          (pointerup)="wireUp(n.id, $event)"
+          (pointerenter)="hoverNode.set(n.id); wireEnter(n.id, $event)"
+          (pointerleave)="hoverNode.set(null); wireLeave(n.id)"
+          (contextmenu)="openMenu('node', n.id, $event)"
         >
           @if (waveOn()) {
             <span class="glow fwd"></span><span class="glow bwd"></span>
           }
-          <div class="port in" [class.live]="connectFrom() && connectFrom() !== n.id" (click)="finishConnect(n.id, $event)"></div>
+          <div class="port in" [class.live]="connectFrom() && connectFrom() !== n.id" (click)="finishConnect(n.id, $event)"
+            (pointerup)="wireUp(n.id, $event)"></div>
           <div class="n-head">
             <span class="n-ico">
               @if (isOut && training()) {
@@ -302,14 +342,23 @@
             @if (shapeById().get(n.id); as sh) {
               <span class="b-shape" [title]="'Shape of the data it sends on: [' + sh.join('×') + ']'">{{ sh.join('×') }}</span>
             }
-            @if (isOut && outputBadge(); as ob) {
+            @if (n.disabled) {
+              <span class="b-off" title="Switched off: its input passes straight through (Ctrl+B)">off</span>
+            } @else if (isOut && outputBadge(); as ob) {
               <span class="b-result" [class.good]="ob.good" [class.live]="ob.live" [title]="ob.title">{{ ob.text }}</span>
             } @else if (nodeView() === 'detailed' && paramsByNode().get(n.id); as np) {
               <span class="b-params" [title]="(np | number) + ' parameters'">{{ human(np) }}</span>
             }
           </div>
-          <div class="port out" [class.from]="connectFrom() === n.id" (click)="startConnect(n.id, $event)"></div>
+          <div class="port out" [class.from]="connectFrom() === n.id" (pointerdown)="wireDown(n.id, $event)"
+            title="Drag to another layer to connect"></div>
         </div>
+      }
+      @if (box(); as b) {
+        <div class="sel-box" [style.left.px]="b.x" [style.top.px]="b.y" [style.width.px]="b.w" [style.height.px]="b.h"></div>
+      }
+      @if (wireHover(); as h) {
+        <div class="wire-tip" [attr.data-kind]="h.kind" [style.left.px]="h.x" [style.top.px]="h.y">{{ h.text }}</div>
       }
     </div>
 
@@ -329,8 +378,125 @@
         [title]="motion() ? 'Animations on — click to turn them off' : 'Animations off — click to turn them on'">
         <svg class="ico"><use href="#i-motion"></use></svg>
       </button>
+      <button type="button" class="btn sm icon" [class.on]="snapOn()" (click)="toggleSnap()"
+        [title]="snapOn() ? 'Snap to the grid: on — click to place freely' : 'Snap to the grid: off'">
+        <svg class="ico"><use href="#i-magnet"></use></svg>
+      </button>
+      <button type="button" class="btn sm icon" [class.on]="miniMapOn()" (click)="toggleMiniMap()" title="The mini-map">
+        <svg class="ico"><use href="#i-map"></use></svg>
+      </button>
+      <button type="button" class="btn sm icon" [disabled]="!nodes().length" (click)="fitToScreen()"
+        title="Fit the graph to the screen (F)">
+        <svg class="ico"><use href="#i-fit"></use></svg>
+      </button>
+      <button type="button" class="btn sm icon" [disabled]="!nodes().length" (click)="autoArrange()"
+        title="Arrange the graph neatly (L)">
+        <svg class="ico"><use href="#i-arrange"></use></svg>
+      </button>
+      <button type="button" class="btn sm icon" (click)="cheatOpen.set(true)" title="Keyboard shortcuts (?)">
+        <svg class="ico"><use href="#i-keyboard"></use></svg>
+      </button>
       <span class="zoom">{{ zoom() * 100 | number: '1.0-0' }}%</span>
     </div>
+
+    @if (miniMapOn() && nodes().length) {
+      @let mm = miniModel();
+      <div class="minimap" (pointerdown)="miniDown($event)" (wheel)="$event.stopPropagation()"
+        title="The whole graph — press or drag to look there">
+        <svg [attr.viewBox]="'0 0 ' + MINI.w + ' ' + MINI.h" [attr.width]="MINI.w" [attr.height]="MINI.h" aria-hidden="true">
+          @for (r of mm.rects; track r.id) {
+            <rect class="mm-node" [class.sel]="isSel(r.id)" [attr.x]="r.x" [attr.y]="r.y" [attr.width]="r.w"
+              [attr.height]="r.h" rx="1.5" [style.--fam]="famVar(famKeyOf(r.id))"></rect>
+          }
+          <rect class="mm-view" [attr.x]="mm.view.x" [attr.y]="mm.view.y" [attr.width]="mm.view.w" [attr.height]="mm.view.h"
+            rx="2"></rect>
+        </svg>
+      </div>
+    }
+
+    @if (searchOpen()) {
+      <div class="canvas-search" (pointerdown)="$event.stopPropagation()">
+        <svg class="ico"><use href="#i-search"></use></svg>
+        <input class="input" placeholder="Find a layer: its name or kind…" aria-label="Find a layer"
+          [value]="searchQuery()" (input)="setSearch($any($event).target.value)" (keydown)="searchKey($event)" />
+        <span class="cs-count">{{ searchMatches().length ? searchIndex() + 1 : 0 }} / {{ searchMatches().length }}</span>
+        <button type="button" class="btn ghost sm icon" [disabled]="!searchMatches().length" (click)="nextMatch(-1)"
+          title="Previous (Shift+Enter)"><svg class="ico cs-prev"><use href="#i-chev"></use></svg></button>
+        <button type="button" class="btn ghost sm icon" [disabled]="!searchMatches().length" (click)="nextMatch(1)"
+          title="Next (Enter)"><svg class="ico cs-next"><use href="#i-chev"></use></svg></button>
+        <button type="button" class="btn ghost sm icon" (click)="closeSearch()" title="Close (Esc)">
+          <svg class="ico"><use href="#i-x"></use></svg>
+        </button>
+      </div>
+    }
+
+    @if (menu(); as m) {
+      <div class="ctx" role="menu" [style.left.px]="m.x" [style.top.px]="m.y" (pointerdown)="$event.stopPropagation()"
+        (contextmenu)="$event.preventDefault(); $event.stopPropagation()" (wheel)="$event.stopPropagation()">
+        @if (m.picker) {
+          <div class="ctx-picker">
+            <input class="input" placeholder="Find a layer…" aria-label="Find a layer" [value]="pickerQuery()"
+              (input)="pickerQuery.set($any($event).target.value)" (keydown)="pickerKey($event)" />
+            @for (l of pickerLayers(); track l.type) {
+              <button type="button" class="ctx-item" role="menuitem" (click)="pickLayer(l)" [style.--fam]="famVar(famKey(l))">
+                <span class="ctx-ico fam"><svg class="ico"><use [attr.href]="'#i-' + layerIcon(l)"></use></svg></span>{{ l.label }}
+              </button>
+            } @empty {
+              <div class="ctx-empty">Nothing found</div>
+            }
+          </div>
+        } @else if (m.kind === 'node') {
+          <button type="button" class="ctx-item" role="menuitem" (click)="openPicker()">
+            <span class="ctx-ico"><svg class="ico"><use href="#i-plus"></use></svg></span>Insert a layer after…
+          </button>
+          <button type="button" class="ctx-item" role="menuitem" [disabled]="!!wrapReasonText()"
+            [title]="wrapReasonText() || 'One block, stamped as many times as you like'" (click)="closeMenu(); wrapSelection()">
+            <span class="ctx-ico"><svg class="ico"><use href="#i-block"></use></svg></span>Wrap in a Repeat block<kbd>Ctrl+G</kbd>
+          </button>
+          <button type="button" class="ctx-item" role="menuitem" [disabled]="!!disableReason()" [title]="disableReason() || ''"
+            (click)="closeMenu(); toggleDisable()">
+            <span class="ctx-ico"><svg class="ico"><use href="#i-power"></use></svg></span>{{ selectionAllOff() ? 'Switch on' : 'Switch off' }}<kbd>Ctrl+B</kbd>
+          </button>
+          <div class="ctx-sep"></div>
+          <button type="button" class="ctx-item" role="menuitem" (click)="closeMenu(); duplicate()">
+            <span class="ctx-ico"><svg class="ico"><use href="#i-copy"></use></svg></span>Duplicate<kbd>Ctrl+D</kbd>
+          </button>
+          <button type="button" class="ctx-item" role="menuitem" (click)="closeMenu(); copy()">
+            <span class="ctx-ico"><svg class="ico"><use href="#i-copy"></use></svg></span>Copy<kbd>Ctrl+C</kbd>
+          </button>
+          <button type="button" class="ctx-item" role="menuitem" (click)="closeMenu(); cut()">
+            <span class="ctx-ico"><svg class="ico"><use href="#i-scissors"></use></svg></span>Cut<kbd>Ctrl+X</kbd>
+          </button>
+          <button type="button" class="ctx-item danger" role="menuitem" (click)="closeMenu(); deleteSelected()">
+            <span class="ctx-ico"><svg class="ico"><use href="#i-clear"></use></svg></span>Delete<kbd>Del</kbd>
+          </button>
+        } @else if (m.kind === 'edge') {
+          <button type="button" class="ctx-item" role="menuitem" (click)="openPicker()">
+            <span class="ctx-ico"><svg class="ico"><use href="#i-plus"></use></svg></span>Insert a layer here…
+          </button>
+          <button type="button" class="ctx-item danger" role="menuitem" (click)="closeMenu(); deleteSelectedEdge()">
+            <span class="ctx-ico"><svg class="ico"><use href="#i-clear"></use></svg></span>Delete the connection<kbd>Del</kbd>
+          </button>
+        } @else {
+          <button type="button" class="ctx-item" role="menuitem" (click)="openPicker()">
+            <span class="ctx-ico"><svg class="ico"><use href="#i-plus"></use></svg></span>Add a layer here…
+          </button>
+          <button type="button" class="ctx-item" role="menuitem" [disabled]="!hasClipboard()" (click)="closeMenu(); paste(m.at)">
+            <span class="ctx-ico"><svg class="ico"><use href="#i-copy"></use></svg></span>Paste here<kbd>Ctrl+V</kbd>
+          </button>
+          <button type="button" class="ctx-item" role="menuitem" [disabled]="!nodes().length" (click)="closeMenu(); selectAll()">
+            <span class="ctx-ico"><svg class="ico"><use href="#i-library"></use></svg></span>Select everything<kbd>Ctrl+A</kbd>
+          </button>
+          <div class="ctx-sep"></div>
+          <button type="button" class="ctx-item" role="menuitem" [disabled]="!nodes().length" (click)="closeMenu(); fitToScreen()">
+            <span class="ctx-ico"><svg class="ico"><use href="#i-fit"></use></svg></span>Fit to the screen<kbd>F</kbd>
+          </button>
+          <button type="button" class="ctx-item" role="menuitem" [disabled]="!nodes().length" (click)="closeMenu(); autoArrange()">
+            <span class="ctx-ico"><svg class="ico"><use href="#i-arrange"></use></svg></span>Arrange neatly<kbd>L</kbd>
+          </button>
+        }
+      </div>
+    }
 
     @if (training()) {
       <div class="pass-legend" (pointerdown)="$event.stopPropagation()">
@@ -462,7 +628,7 @@
     <section class="sec">
       <button type="button" class="sec-h" (click)="toggleSec('node')" [attr.aria-expanded]="isSecOpen('node')">
         <svg class="ico chev" [class.open]="isSecOpen('node')"><use href="#i-chev"></use></svg>
-        {{ selectedEdgeObj() ? 'Connection' : selectedNode() ? 'Layer' : 'Inspector' }}
+        {{ selectedEdgeObj() ? 'Connection' : selection().size > 1 ? selection().size + ' layers' : selectedNode() ? 'Layer' : 'Inspector' }}
       </button>
       @if (isSecOpen('node')) {
         <div class="sec-b">
@@ -558,6 +724,49 @@
                 <svg class="ico"><use href="#i-clear"></use></svg>Delete connection
               </button>
               <span class="f-help">Tip: select a connection or a node and press Delete.</span>
+            </div>
+          } @else if (selection().size > 1) {
+            <!-- ============ several layers (Stage 23) ============ -->
+            <div class="multi">
+              <div class="insp-head" [style.--fam]="'var(--accent)'">
+                <span class="ih-ico"><svg class="ico"><use href="#i-library"></use></svg></span>
+                <div class="ih-t">
+                  <div class="ih-title">{{ selection().size }} layers</div>
+                  <div class="ih-sub">{{ selectedTypesText() }}</div>
+                </div>
+              </div>
+              <div class="grp-h">Line up</div>
+              <div class="align-row">
+                <button type="button" class="btn sm icon" (click)="alignSelection('left')" title="Left edges in a line">
+                  <svg class="ico"><use href="#i-align-left"></use></svg></button>
+                <button type="button" class="btn sm icon" (click)="alignSelection('center')" title="In one column">
+                  <svg class="ico"><use href="#i-align-center"></use></svg></button>
+                <button type="button" class="btn sm icon" (click)="alignSelection('top')" title="Top edges in a line">
+                  <svg class="ico"><use href="#i-align-top"></use></svg></button>
+                <button type="button" class="btn sm icon" (click)="alignSelection('middle')" title="In one row">
+                  <svg class="ico"><use href="#i-align-middle"></use></svg></button>
+                <button type="button" class="btn sm icon" (click)="alignSelection('column')" title="Evenly spaced, one under another">
+                  <svg class="ico"><use href="#i-space-v"></use></svg></button>
+                <button type="button" class="btn sm icon" (click)="alignSelection('row')" title="Evenly spaced, side by side">
+                  <svg class="ico"><use href="#i-space-h"></use></svg></button>
+              </div>
+              <div class="grp-h">Together</div>
+              <div class="btn-row">
+                <button type="button" class="btn sm" [disabled]="!!wrapReasonText()"
+                  [title]="wrapReasonText() || 'One block, stamped as many times as you like (Ctrl+G)'" (click)="wrapSelection()">
+                  <svg class="ico"><use href="#i-block"></use></svg>Wrap in a block
+                </button>
+                <button type="button" class="btn sm" (click)="toggleDisable()" title="Ctrl+B">
+                  <svg class="ico"><use href="#i-power"></use></svg>{{ selectionAllOff() ? 'Switch on' : 'Switch off' }}
+                </button>
+                <button type="button" class="btn sm" (click)="duplicate()" title="Ctrl+D">
+                  <svg class="ico"><use href="#i-copy"></use></svg>Duplicate
+                </button>
+              </div>
+              <button type="button" class="btn danger sm block del-btn" (click)="deleteSelected()">
+                <svg class="ico"><use href="#i-clear"></use></svg>Delete {{ selection().size }} layers
+              </button>
+              <span class="f-help">Shift+click adds or removes a layer; Shift+drag on the canvas draws a box around several.</span>
             </div>
           } @else if (selectedNode(); as n) {
             <!-- ============ a layer ============ -->
@@ -668,13 +877,27 @@
                 }
               </div>
             }
+            @if (n.disabled) {
+              <div class="callout off-note">Switched off: the network is built without it — its input passes straight through.</div>
+            }
+            <div class="btn-row node-actions">
+              <button type="button" class="btn sm" [disabled]="!!disableReason()"
+                [title]="disableReason() || 'Its input passes straight through while it is off (Ctrl+B)'" (click)="toggleDisable()">
+                <svg class="ico"><use href="#i-power"></use></svg>{{ n.disabled ? 'Switch on' : 'Switch off' }}
+              </button>
+              <button type="button" class="btn sm" (click)="duplicate()" title="Duplicate (Ctrl+D)">
+                <svg class="ico"><use href="#i-copy"></use></svg>Duplicate
+              </button>
+            </div>
             <button type="button" class="btn danger sm block del-btn" (click)="deleteSelected()">
               <svg class="ico"><use href="#i-clear"></use></svg>Delete node
             </button>
           } @else {
             <div class="empty-insp">
-              <p>Click a node to edit its settings, or a connection (a line) to set how it reshapes the data.</p>
-              <p>To connect: click a node's bottom port (output), then another node's top port (input).</p>
+              <p>Drag a layer from the palette onto the canvas (or click it). Drag from a layer's bottom port to another
+                layer to connect them.</p>
+              <p>Click a layer to edit it, a line to set how it reshapes the data. Right-click for more; press
+                <kbd>?</kbd> for the shortcuts.</p>
             </div>
           }
         </div>
@@ -1434,6 +1657,39 @@
           <span class="f-help">Standalone <code>model.py</code> — depends only on torch.</span>
           <pre class="code">{{ exportCode() }}</pre>
         }
+      </div>
+    </div>
+  </div>
+}
+
+<!-- ============ keyboard shortcuts (Stage 23) ============ -->
+@if (cheatOpen()) {
+  <div class="overlay" (click)="cheatOpen.set(false)">
+    <div class="sheet sheet-wide" (click)="$event.stopPropagation()">
+      <div class="sheet-h">
+        <span><svg class="ico"><use href="#i-keyboard"></use></svg>Keyboard and mouse</span>
+        <button type="button" class="btn ghost sm icon" title="Close (Esc)" (click)="cheatOpen.set(false)">
+          <svg class="ico"><use href="#i-x"></use></svg>
+        </button>
+      </div>
+      <div class="sheet-body cheat">
+        @for (g of CHEAT; track g.group) {
+          <section>
+            <div class="pj-h">{{ g.group }}</div>
+            @for (k of g.items; track k.keys) {
+              <div class="cheat-row"><span>{{ k.label }}</span><kbd>{{ k.keys }}</kbd></div>
+            }
+          </section>
+        }
+        <section>
+          <div class="pj-h">Mouse</div>
+          <div class="cheat-row"><span>Add a layer where you drop it</span><kbd>drag from the palette</kbd></div>
+          <div class="cheat-row"><span>Connect two layers</span><kbd>drag from a bottom port</kbd></div>
+          <div class="cheat-row"><span>Add to / remove from the selection</span><kbd>Shift+click</kbd></div>
+          <div class="cheat-row"><span>Select with a box</span><kbd>Shift+drag the canvas</kbd></div>
+          <div class="cheat-row"><span>More actions</span><kbd>right-click</kbd></div>
+          <div class="cheat-row"><span>Move around · zoom</span><kbd>drag the canvas · wheel</kbd></div>
+        </section>
       </div>
     </div>
   </div>

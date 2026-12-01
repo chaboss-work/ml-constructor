@@ -232,5 +232,13 @@
  "Training": "Обучение",
  "Something went wrong": "Что-то пошло не так",
  "The app met a problem it has no explanation for yet.": "Приложение встретило проблему, для которой у него пока нет объяснения.",
- "Read the message; if it does not help, undo the last change.": "Прочитайте сообщение; если оно не помогает, отмените последнее изменение."
+ "Read the message; if it does not help, undo the last change.": "Прочитайте сообщение; если оно не помогает, отмените последнее изменение.",
+ "Try it needs a classifier": "Для «Попробовать» нужен классификатор",
+ "Try it shows how sure a network is of each class. This one gives back pictures or writes text instead, so it has no classes to rate.": "«Попробовать» показывает, насколько сеть уверена в каждом классе. Эта сеть рисует картинки или пишет текст, так что оценивать ей нечего.",
+ "Use Draw for a generative network, Write for a language model — or train a classifier.": "Для генеративной сети есть «Нарисовать», для языковой модели — «Написать»; или обучите классификатор.",
+ "This input does not fit the network": "Этот вход не подходит сети",
+ "The network reads one example of a fixed [[shape]]: as many numbers as its Input holds, or a picture it can be brought to.": "Сеть читает один пример фиксированной [[формы|shape]]: столько чисел, сколько вмещает её Input, или картинку, которую можно к ней привести.",
+ "Enter as many numbers as the Input holds — or draw or upload a picture for a network that reads pictures.": "Введите столько чисел, сколько вмещает Input, — или нарисуйте либо загрузите картинку, если сеть читает картинки.",
+ "Take a classifier from the library": "Взять классификатор из библиотеки",
+ "Clear Try it and start again": "Очистить «Попробовать» и начать заново"
 }

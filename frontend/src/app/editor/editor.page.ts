@@ -1,4 +1,5 @@
-import { CommonModule } from '@angular/common';
+import { CommonModule, registerLocaleData } from '@angular/common';
+import localeRu from '@angular/common/locales/ru';
 import { Component, DestroyRef, HostListener, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 
 import { ApiService } from '../core/api.service';
@@ -122,6 +123,19 @@ import {
 } from '../core/graph-edit';
 import { History } from '../core/history';
 import { cheatSheet, matchShortcut, worksWhileTyping } from '../core/shortcuts';
+import { LANGS, Lang, dictOf, loadLang, saveLang, setLang, tr } from '../core/i18n';
+
+// Stage 24: numbers and dates in Russian format too (1 234,5; 3 дек. 2026)
+registerLocaleData(localeRu);
+
+/** Stage 24 — the language to start in (the one chosen before, else the browser's), set before any request. */
+function startLang(store: { getItem(key: string): string | null; setItem(key: string, value: string): void } | null): Lang {
+  const browser = typeof navigator !== 'undefined' ? [...(navigator.languages ?? []), navigator.language ?? ''] : [];
+  const lang = loadLang(store, browser);
+  setLang(lang);
+  if (typeof document !== 'undefined') document.documentElement.lang = lang;
+  return lang;
+}
 
 const NODE_W = 174;
 /** Stage 22 — a node's height, the same in the compact and the detailed view: the wires end at its
@@ -139,8 +153,6 @@ const AUTOSAVE_DELAY_MS = 700;
 const ANALYSIS_DELAY_MS = 450;
 /** The backend API this page needs: Stage 21 (every problem explained, with one-click fixes). */
 const REQUIRED_API = 21;
-const OUTDATED_MSG =
-  'The server still runs an older backend: connection settings, automatic adaptation, hints, validation accuracy, the final test, saved weights, the flagship models, Your text, Run once, models with several inputs, generative training (Draw) and errors explained with one-click fixes need a restart of the backend.';
 /** Stage 21 — how many problems the panel shows before "more". */
 const PROBLEMS_SHOWN = 3;
 /** Stage 18 — the longest text Your text takes (characters). */
@@ -246,12 +258,13 @@ function switchedOn(n: EditorNode): EditorNode {
 /** What the wire being dragged would do to the data, in a few words. */
 export function fitNote(o: ConnectionOptions): { text: string; kind: 'ok' | 'adapt' | 'bad' } {
   const shape = (v: number[] | null | undefined) => (v?.length ? v.join('×') : '');
-  if (o.auto_transform === 'none') return { kind: 'ok', text: `Fits as it is${o.in_shape ? ': ' + shape(o.in_shape) : ''}` };
+  const d = tr();
+  if (o.auto_transform === 'none') return { kind: 'ok', text: d.msg.fits(shape(o.in_shape)) };
   if (o.auto_transform) {
     const label = o.options.find((x) => x.transform === o.auto_transform)?.label ?? o.auto_transform;
-    return { kind: 'adapt', text: `Adapts by itself: ${label}${o.auto_out_shape ? ' → ' + shape(o.auto_out_shape) : ''}` };
+    return { kind: 'adapt', text: d.msg.adapts(label, shape(o.auto_out_shape)) };
   }
-  return { kind: 'bad', text: o.problem || 'Nothing fits here as it is — connect it, and Problems shows the fix.' };
+  return { kind: 'bad', text: o.problem || d.msg.nothingFits };
 }
 
 @Component({
@@ -281,6 +294,14 @@ export class EditorPage {
   // ---- the look (Stage 22): theme, node view, animations — remembered per browser ----
   private themeEnv = browserEnv();
   readonly THEME_MODES = THEME_MODES;
+  // ---- Stage 24: the language — the page's words (T), the backend's answers (Accept-Language) ----
+  readonly LANGS = LANGS;
+  /** each language named in itself */
+  readonly LANG_NAMES: Record<Lang, string> = { en: 'English', ru: 'Русский' };
+  lang = signal<Lang>(startLang(this.themeEnv.store));
+  T = computed(() => dictOf(this.lang()));
+  /** numbers and dates as the language writes them */
+  loc = computed(() => (this.lang() === 'ru' ? 'ru' : 'en-US'));
   themeMode = signal<ThemeMode>(loadMode(this.themeEnv));
   theme = signal<Theme>(resolveTheme(this.themeMode(), this.themeEnv.systemDark()));
   nodeView = signal<NodeView>(loadView(this.themeEnv));
@@ -468,7 +489,7 @@ export class EditorPage {
   device = signal<'cpu' | 'cuda' | 'auto'>('cpu');
 
   // ---- projects: save / open / autosave (Stage 13) ----
-  projectName = signal('Untitled');
+  projectName = signal(this.T().msg.untitled);
   projectDesc = signal('');
   private projectCreated = signal<string | null>(null);
   /** Training settings without an editor control (optimizer, seed, …), kept as loaded. */
@@ -519,7 +540,7 @@ export class EditorPage {
   /** the problem the canvas points at (pulsing outline) */
   focusKey = signal<string | null>(null);
   /** a glossary word opened under a problem */
-  openTerm = signal<{ key: string; term: string } | null>(null);
+  openTerm = signal<{ key: string; term: string; label: string } | null>(null);
   fixNote = signal<string | null>(null);
   libraryFlash = signal(false);
   private fixNoteTimer: ReturnType<typeof setTimeout> | null = null;
@@ -548,10 +569,10 @@ export class EditorPage {
   samples = signal(512);
   /** Stage 15 — share of rows held out for validation (the network never trains on them). */
   valFraction = signal(DEFAULT_VAL_FRACTION);
-  readonly valChoices = VAL_CHOICES;
+  valChoices = computed(() => this.choiceLabels(VAL_CHOICES, DEFAULT_VAL_FRACTION, this.T().checks.valOff));
   /** Stage 16 — share of rows kept for the final test (never trained on, not judged per epoch). */
   testFraction = signal(DEFAULT_TEST_FRACTION);
-  readonly testChoices = TEST_CHOICES;
+  testChoices = computed(() => this.choiceLabels(TEST_CHOICES, DEFAULT_TEST_FRACTION, this.T().checks.testOff));
   /** The last final test (shown only while it belongs to the current weights). */
   testResult = signal<TestResult | null>(null);
   testBusy = signal(false);
@@ -644,7 +665,8 @@ export class EditorPage {
   }
 
   themeTitle(m: ThemeMode): string {
-    return m === 'light' ? 'Light theme' : m === 'dark' ? 'Dark theme' : 'As the system: light or dark';
+    const d = this.T().msg;
+    return m === 'light' ? d.themeLight : m === 'dark' ? d.themeDark : d.themeAuto;
   }
 
   themeIcon(m: ThemeMode): string {
@@ -767,7 +789,7 @@ export class EditorPage {
       const acc = live.valAcc ?? live.acc;
       return {
         text: acc != null ? `${(acc * 100).toFixed(1)} %` : `${Math.floor(this.trainPct() * 100)} %`,
-        title: `Training: epoch ${live.epoch} of ${live.epochs}` + (acc != null ? ', accuracy after the last epoch' : ''),
+        title: this.T().msg.badgeTraining(live.epoch, live.epochs, acc != null),
         good: false,
         live: true,
       };
@@ -776,13 +798,13 @@ export class EditorPage {
     if (!t) return null;
     if (this.isGenerative(t.task)) {
       const err = t.final_val_loss ?? t.final_loss;
-      return { text: `err ${err.toFixed(3)}`, title: `Error on new pictures: ${err}`, good: t.fit === 'generalises', live: false };
+      return { text: `err ${err.toFixed(3)}`, title: this.T().msg.badgeError(err), good: t.fit === 'generalises', live: false };
     }
     const acc = t.final_val_accuracy ?? t.final_accuracy;
-    const where = t.final_val_accuracy != null ? 'on new data' : 'on the training rows';
+
     return {
       text: `${(acc * 100).toFixed(1)} %`,
-      title: `Accuracy ${where}: ${acc.toFixed(3)}`,
+      title: t.final_val_accuracy != null ? this.T().msg.badgeAccNew(acc.toFixed(3)) : this.T().msg.badgeAccTrain(acc.toFixed(3)),
       good: t.final_val_accuracy != null && t.fit === 'generalises',
       live: false,
     };
@@ -1057,7 +1079,7 @@ export class EditorPage {
         problem: issues.get(id) === 'error',
         warn: issues.get(id) === 'warning',
         focus: id === focus,
-        title: `${e.source} → ${e.target}${label ? ' · ' + label : ''}${inOut} — click to set up`,
+        title: `${e.source} → ${e.target}${label ? ' · ' + label : ''}${inOut}${this.T().msg.clickToSetUp}`,
       });
     }
     return views;
@@ -1085,9 +1107,9 @@ export class EditorPage {
   autoSummary = computed(() => {
     const o = this.connOptions();
     if (!o?.auto_transform) return '';
-    if (o.auto_transform === 'none') return ' — now: no change needed';
+    if (o.auto_transform === 'none') return this.T().msg.autoNoChange;
     const label = o.options.find((x) => x.transform === o.auto_transform)?.label ?? o.auto_transform;
-    return ` — now: ${label}${o.auto_out_shape ? ' → ' + o.auto_out_shape.join('×') : ''}`;
+    return this.T().msg.autoNow(label, o.auto_out_shape ? o.auto_out_shape.join('×') : '');
   });
 
   // layers, parameters and connection settings — what the live build depends on (not positions)
@@ -1163,17 +1185,18 @@ export class EditorPage {
 
   // One short word on the toolbar for where the work stands; the tooltip says more.
   saveStatus = computed(() => {
-    if (this.autosaveError()) return '⚠ autosave off';
-    if (this.dirty()) return '● edited · autosaved';
+    const d = this.T().msg;
+    if (this.autosaveError()) return d.autosaveOff;
+    if (this.dirty()) return d.edited;
     switch (this.origin()) {
       case 'browser':
-        return '✓ saved in browser';
+        return d.savedBrowser;
       case 'server':
-        return '✓ saved on server';
+        return d.savedServer;
       case 'file':
-        return '✓ file';
+        return d.savedFile;
       default:
-        return 'draft · autosaved';
+        return d.draft;
     }
   });
 
@@ -1181,12 +1204,10 @@ export class EditorPage {
     const err = this.autosaveError();
     if (err) return err;
     const at = this.lastAutosave();
-    const when = at ? ` (last at ${at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})` : '';
-    const where =
-      this.origin() === 'server'
-        ? 'Save (Ctrl+S) stores it on the server.'
-        : 'Save (Ctrl+S) keeps it in this browser; Download makes a file.';
-    return `Your draft is autosaved in this browser and comes back after a reload${when}. ${where}`;
+    const d = this.T().msg;
+    const when = at ? d.lastAt(at.toLocaleTimeString(this.loc(), { hour: '2-digit', minute: '2-digit' })) : '';
+    const where = this.origin() === 'server' ? d.saveHintServer : d.saveHintBrowser;
+    return d.draftTooltip(when, where);
   });
 
   private pointsOf(c: number[], fixed01: boolean): string {
@@ -1895,7 +1916,7 @@ export class EditorPage {
         if (this.selectedEdge() !== key) return;
         this.connOptions.set(null);
         this.connError.set(
-          err?.status === 404 || err?.status === 405 ? OUTDATED_MSG : this.errMsg(err),
+          err?.status === 404 || err?.status === 405 ? this.T().msg.outdated : this.errMsg(err),
         );
       },
     });
@@ -2015,7 +2036,7 @@ export class EditorPage {
       code: e.code ?? 'other',
       severity: e.severity ?? 'error',
       category: e.category ?? '',
-      title: e.title ?? 'The graph does not build yet',
+      title: e.title ?? this.T().msg.notBuilt,
       message: e.message,
       why: e.why ?? '',
       todo: e.todo ?? e.hint ?? '',
@@ -2033,18 +2054,50 @@ export class EditorPage {
     return textParts(text ?? '');
   }
 
-  toggleTerm(p: Problem, term: string, ev: Event): void {
+  /** Stage 24: switch the language — the page's words at once, the backend's on a fresh fetch. */
+  setLanguage(lang: Lang): void {
+    if (lang === this.lang()) return;
+    setLang(lang);
+    saveLang(this.themeEnv.store, lang);
+    this.lang.set(lang);
+    document.documentElement.lang = lang;
+    this.api.layers().subscribe({ next: (ls) => this.layers.set(ls), error: () => undefined });
+    this.api.architectures().subscribe({ next: (a) => this.architectures.set(a), error: () => undefined });
+    this.api.datasets().subscribe({ next: (ds) => this.datasets.set(ds), error: () => undefined });
+    this.scheduleAnalysis(); // the problems, the shapes' notes and the fixes come back in the new language
+    if (this.selectedEdge()) this.loadConnectionOptions();
+  }
+
+  /** A layer family's name in the page's language. */
+  famName(key: string): string {
+    return (this.T().fam as Record<string, string>)[key] ?? key;
+  }
+
+  private choiceLabels(
+    choices: readonly { value: number; label: string; short: string }[],
+    dflt: number,
+    offLabel: string,
+  ): { value: number; label: string; short: string }[] {
+    const d = this.T();
+    return choices.map((c) =>
+      c.value === 0
+        ? { value: 0, label: offLabel, short: d.checks.off }
+        : { value: c.value, label: d.checks.pctRows(c.short, c.value === dflt), short: c.short },
+    );
+  }
+
+  toggleTerm(p: Problem, term: string, ev: Event, label = term): void {
     ev.stopPropagation();
     const key = this.problemKey(p);
     const open = this.openTerm();
-    this.openTerm.set(open && open.key === key && open.term === term ? null : { key, term });
+    this.openTerm.set(open && open.key === key && open.term === term ? null : { key, term, label });
   }
 
   termText(p: Problem): { term: string; text: string } | null {
     const open = this.openTerm();
     if (!open || open.key !== this.problemKey(p)) return null;
-    const text = p.terms[open.term];
-    return text ? { term: open.term, text } : null;
+    const text = p.terms[open.term] ?? p.terms[open.term.replace(/s$/, '')];
+    return text ? { term: open.label, text } : null;
   }
 
   /** Point the canvas at a problem: select its node or connection and bring it into view. */
@@ -2088,7 +2141,7 @@ export class EditorPage {
     try {
       res = applyFixOps({ nodes: this.nodes(), edges: this.edges() }, f.ops, { nodeW: NODE_W, nodeH: NODE_H });
     } catch {
-      this.showFixNote('The graph has changed since — the check runs again.');
+      this.showFixNote(this.T().msg.graphChanged);
       this.scheduleAnalysis();
       return;
     }
@@ -2188,7 +2241,7 @@ export class EditorPage {
     this.invalidateBuild();
     this.trainResult.set(null);
     this.runError.set(null);
-    this.showNotice('info', 'The canvas is clear — Ctrl+Z brings everything back.');
+    this.showNotice('info', this.T().msg.cleared);
   }
 
   // ---------------------------------------------------------------- connect
@@ -2254,7 +2307,7 @@ export class EditorPage {
     if (!from || target === from) return;
     const refusal = this.wireTargets()?.get(target) ?? null;
     const at = this.toCanvas(ev.clientX, ev.clientY);
-    this.wireHover.set({ target, text: refusal ?? 'Checking the shapes…', kind: refusal ? 'bad' : 'wait', x: at.x, y: at.y });
+    this.wireHover.set({ target, text: refusal ?? this.T().msg.checking, kind: refusal ? 'bad' : 'wait', x: at.x, y: at.y });
     if (refusal) return;
     const seq = ++this.wireCheckSeq;
     this.api.connectionOptions(this.toSpec([...this.edges(), { source: from, target }]), from, target).subscribe({
@@ -2263,7 +2316,7 @@ export class EditorPage {
       },
       error: () => {
         if (seq === this.wireCheckSeq) {
-          this.wireHover.update((h) => (h && h.target === target ? { ...h, text: 'Drop it to connect', kind: 'wait' } : h));
+          this.wireHover.update((h) => (h && h.target === target ? { ...h, text: this.T().msg.dropToConnect, kind: 'wait' } : h));
         }
       },
     });
@@ -2652,7 +2705,7 @@ export class EditorPage {
           this.drawBusy.set(false);
         },
         error: (err) => {
-          this.drawError.set(err?.status === 405 ? OUTDATED_MSG : this.errMsg(err));
+          this.drawError.set(err?.status === 405 ? this.T().msg.outdated : this.errMsg(err));
           this.drawBusy.set(false);
         },
       });
@@ -2675,7 +2728,7 @@ export class EditorPage {
       },
       error: (err) => {
         this.onceResult.set(null);
-        this.onceError.set(err?.status === 404 || err?.status === 405 ? OUTDATED_MSG : this.errMsg(err));
+        this.onceError.set(err?.status === 404 || err?.status === 405 ? this.T().msg.outdated : this.errMsg(err));
         const info = this.errInfo(err);
         if (info.code) this.showRunProblem(info);
         this.onceBusy.set(false);
@@ -2689,7 +2742,8 @@ export class EditorPage {
 
   /** What Run once fed an input, in words. */
   kindText(kind: string): string {
-    return kind === 'tokens' ? 'random token ids' : kind === 'timestep' ? 'random steps' : 'random numbers';
+    const d = this.T().msg;
+    return kind === 'tokens' ? d.kindTokens : kind === 'timestep' ? d.kindSteps : d.kindNumbers;
   }
 
   sampleStr(v: number[]): string {
@@ -2745,7 +2799,7 @@ export class EditorPage {
     input.value = '';
     if (!file) return;
     if (file.size > MAX_WEIGHTS_BYTES) {
-      this.showNotice('error', `«${file.name}» is over 64 MB — too big to load here.`);
+      this.showNotice('error', this.T().msg.weightsTooBig(file.name));
       return;
     }
     this.weightsBusy.set(true);
@@ -2757,17 +2811,17 @@ export class EditorPage {
             this.loadedWeights.set({ run_id: info.run_id, name: file.name, info });
             this.trainResult.set(null);
             this.weightsBusy.set(false);
-            this.showNotice('info', `${info.note ?? 'Weights loaded.'} Test checks them; Train continues from them.`);
+            this.showNotice('info', this.T().msg.weightsLoaded(info.note ?? this.T().msg.weightsLoadedDefault));
           },
           error: (err) => {
             this.weightsBusy.set(false);
-            this.showNotice('error', `Could not load «${file.name}»: ${this.errMsg(err)}`);
+            this.showNotice('error', this.T().msg.couldNotLoad(file.name, this.errMsg(err)));
           },
         });
       })
       .catch(() => {
         this.weightsBusy.set(false);
-        this.showNotice('error', `Could not read «${file.name}».`);
+        this.showNotice('error', this.T().msg.couldNotRead(file.name));
       });
   }
 
@@ -2825,11 +2879,11 @@ export class EditorPage {
 
   onTrain(): void {
     if (this.dataset() === 'custom' && !this.customRows().length) {
-      this.runError.set('Select some data first: open “Data”, paste your rows, and Apply.');
+      this.runError.set(this.T().msg.selectData);
       return;
     }
     if (this.dataset() === 'text' && !this.textData().trim()) {
-      this.runError.set('Add your text first: open “Data”, paste or upload a text (or use the example).');
+      this.runError.set(this.T().msg.addText);
       return;
     }
     this.genResult.set(null);
@@ -2877,7 +2931,7 @@ export class EditorPage {
           this.busy.set(false);
         } else if (e.type === 'error') {
           this.trainLive.set(null);
-          this.runError.set(e.detail ?? 'Training failed');
+          this.runError.set(e.detail ?? this.T().msg.trainingFailed);
           if (e.error?.code) this.showRunProblem(e.error);
           this.busy.set(false);
         }
@@ -2956,7 +3010,7 @@ export class EditorPage {
   // ------------------------------------------------ Your text (Stage 18)
   setTextData(v: string): void {
     if (v.length > MAX_TEXT_CHARS) {
-      this.textError.set(`That is ${v.length.toLocaleString('en-US')} characters; Your text takes up to 1,000,000.`);
+      this.textError.set(this.T().msg.textTooLong(v.length.toLocaleString(this.loc())));
       return;
     }
     this.textError.set(null);
@@ -2966,7 +3020,7 @@ export class EditorPage {
 
   applyText(): void {
     if (!this.textData().trim()) {
-      this.textError.set('Paste or upload a text first (or use the example).');
+      this.textError.set(this.T().msg.pasteText);
       return;
     }
     this.previewData();
@@ -3009,7 +3063,7 @@ export class EditorPage {
       ),
     );
     this.trainResult.set(null);
-    this.showNotice('info', `Vocabulary set to ${v}: every character of your text has its own token.`);
+    this.showNotice('info', this.T().msg.vocabSet(v));
     this.previewData();
   }
 
@@ -3058,18 +3112,18 @@ export class EditorPage {
       .map((l) => l.trim())
       .filter((l) => l && !l.startsWith('#'));
     if (!lines.length) {
-      this.customError.set('Paste some rows first — one example per line.');
+      this.customError.set(this.T().msg.pasteRows);
       return;
     }
     const rows: number[][] = [];
     for (let i = 0; i < lines.length; i++) {
       const nums = lines[i].split(/[,\s]+/).filter((s) => s.length).map(Number);
       if (nums.some((n) => Number.isNaN(n))) {
-        this.customError.set(`Line ${i + 1}: not all values are numbers.`);
+        this.customError.set(this.T().msg.lineNotNumbers(i + 1));
         return;
       }
       if (nums.length < 2) {
-        this.customError.set(`Line ${i + 1}: need at least one feature and a label.`);
+        this.customError.set(this.T().msg.lineNeedsFeature(i + 1));
         return;
       }
       rows.push(nums);
@@ -3127,7 +3181,7 @@ export class EditorPage {
         this.exportCopied.set(true);
         setTimeout(() => this.exportCopied.set(false), 1500);
       },
-      () => this.overlayError.set('Copy failed — select the text and copy it manually.'),
+      () => this.overlayError.set(this.T().msg.copyFailed),
     );
   }
 
@@ -3175,8 +3229,8 @@ export class EditorPage {
   private errMsg(e: unknown): string {
     const err = e as { error?: { detail?: string }; message?: string; status?: number };
     if (err?.error?.detail) return err.error.detail;
-    if (err?.status === 0) return 'No connection to the backend on :8050 — is FastAPI running?';
-    return err?.message ?? 'Request failed';
+    if (err?.status === 0) return this.T().msg.noBackend;
+    return err?.message ?? this.T().msg.requestFailed;
   }
 
   // ------------------------------------------------ architecture library (S7)
@@ -3203,7 +3257,7 @@ export class EditorPage {
         this.busy.set(false);
         this.startFresh({
           name,
-          description: real ? `${from!.description} Real size: ${from!.hf_url ?? ''}` : (info?.description ?? ''),
+          description: real ? this.T().msg.realSizeDesc(from!.description, from!.hf_url ?? '') : (info?.description ?? ''),
           createdAt: null,
           nodes: layoutGraph(spec.nodes, spec.edges),
           edges: spec.edges.map(([source, target]) => {
@@ -3228,8 +3282,8 @@ export class EditorPage {
         this.showNotice(
           'info',
           real
-            ? `Real size: ${name}, ${(from!.real_params ?? 0).toLocaleString('en-US')} parameters, built on the "meta" device — every layer and shape, no memory. Inspect it here; the mini version trains.`
-            : `New project from the «${name}» template.`,
+            ? this.T().msg.realSizeNotice(name, (from!.real_params ?? 0).toLocaleString(this.loc()))
+            : this.T().msg.fromTemplate(name),
         );
       },
       error: (e) => {
@@ -3255,7 +3309,7 @@ export class EditorPage {
     if (this.busy() || !this.confirmDiscard()) return;
     this.startFresh(this.blankSnapshot());
     this.projectsOpen.set(false);
-    this.showNotice('info', 'New project — add layers from the palette.');
+    this.showNotice('info', this.T().msg.newProject);
   }
 
   /** Ctrl+S / Save: save where the project lives — the server for a server
@@ -3268,7 +3322,7 @@ export class EditorPage {
   /** Save into this browser's project library — in place, or as a new copy. */
   saveLocal(asCopy: boolean): void {
     if (!this.store.available) {
-      this.showNotice('error', 'This browser does not allow storage here — use Download to keep a file.');
+      this.showNotice('error', this.T().msg.noStorage);
       return;
     }
     const prevName = this.projectName();
@@ -3285,11 +3339,11 @@ export class EditorPage {
       this.projectCreated.set(res.project.created_at ?? null);
       this.markSaved();
       this.localProjects.set(this.store.list());
-      this.showNotice('info', asCopy ? `Saved a copy: «${res.project.name}».` : `Saved «${res.project.name}» in this browser.`);
+      this.showNotice('info', asCopy ? this.T().msg.savedCopy(res.project.name) : this.T().msg.savedHere(res.project.name));
     } catch {
       this.projectName.set(prevName);
       this.projectCreated.set(prevCreated);
-      this.showNotice('error', 'Could not save: browser storage is full. Download the project as a file, or delete old projects.');
+      this.showNotice('error', this.T().msg.storageFull);
     }
   }
 
@@ -3297,7 +3351,7 @@ export class EditorPage {
     if (this.busy() || !this.confirmDiscard()) return;
     const raw = this.store.load(id);
     if (raw == null) {
-      this.showNotice('error', 'That project is no longer in this browser.');
+      this.showNotice('error', this.T().msg.gone);
       this.localProjects.set(this.store.list());
       return;
     }
@@ -3308,16 +3362,16 @@ export class EditorPage {
     }
     this.api.normalizeProject(raw).subscribe({
       next: (res) => this.adoptLoaded(res, 'browser', { localId: id }),
-      error: (e) => this.showNotice('error', `Could not open it: ${this.errMsg(e)}`),
+      error: (e) => this.showNotice('error', this.T().msg.couldNotOpenIt(this.errMsg(e))),
     });
   }
 
   deleteLocal(p: LocalProjectMeta): void {
-    if (!confirm(`Delete «${p.name}» from this browser? This cannot be undone.`)) return;
+    if (!confirm(this.T().msg.confirmDeleteLocal(p.name))) return;
     try {
       this.store.remove(p.id);
     } catch {
-      this.showNotice('error', 'Could not update browser storage.');
+      this.showNotice('error', this.T().msg.storageUpdate);
     }
     if (this.localId() === p.id) this.detachFromStore();
     this.localProjects.set(this.store.list());
@@ -3331,7 +3385,7 @@ export class EditorPage {
     project.updated_at = now;
     const blob = new Blob([JSON.stringify(project, null, 1)], { type: 'application/json' });
     if (blob.size > MAX_PROJECT_BYTES) {
-      this.showNotice('error', 'This project is over 5 MB and would not open again — trim the pasted rows first.');
+      this.showNotice('error', this.T().msg.tooBigToReopen);
       return;
     }
     const url = URL.createObjectURL(blob);
@@ -3361,7 +3415,7 @@ export class EditorPage {
   openProjectFile(file: File): void {
     if (this.busy()) return;
     if (file.size > MAX_PROJECT_BYTES) {
-      this.showNotice('error', `«${file.name}» is too large (the limit is 5 MB).`);
+      this.showNotice('error', this.T().msg.fileTooLarge(file.name));
       return;
     }
     if (!this.confirmDiscard()) return;
@@ -3371,7 +3425,7 @@ export class EditorPage {
       try {
         raw = JSON.parse(String(reader.result ?? ''));
       } catch {
-        this.showNotice('error', `«${file.name}» is not a JSON file.`);
+        this.showNotice('error', this.T().msg.notJson(file.name));
         return;
       }
       this.api.normalizeProject(raw).subscribe({
@@ -3380,11 +3434,11 @@ export class EditorPage {
           // An older backend without /projects/normalize still opens current-format files.
           const current = e?.status === 404 || e?.status === 405 ? readCurrentFormat(raw) : null;
           if (current) this.adoptLoaded({ ok: true, project: current, migrated_from: null, warnings: [] }, 'file', {});
-          else this.showNotice('error', `Could not open «${file.name}»: ${this.errMsg(e)}`);
+          else this.showNotice('error', this.T().msg.couldNotOpen(file.name, this.errMsg(e)));
         },
       });
     };
-    reader.onerror = () => this.showNotice('error', `Could not read «${file.name}».`);
+    reader.onerror = () => this.showNotice('error', this.T().msg.couldNotRead(file.name));
     reader.readAsText(file);
   }
 
@@ -3447,11 +3501,11 @@ export class EditorPage {
         this.origin.set('server');
         this.markSaved(fingerprint(project)); // what was sent, even if you kept editing meanwhile
         this.refreshServerProjects();
-        this.showNotice('info', `Saved «${project.name}» on the server.`);
+        this.showNotice('info', this.T().msg.savedOnServer(project.name));
       },
       error: (e) => {
         this.serverBusy.set(false);
-        this.showNotice('error', `Could not save on the server: ${this.errMsg(e)}`);
+        this.showNotice('error', this.T().msg.couldNotSaveServer(this.errMsg(e)));
       },
     });
   }
@@ -3460,18 +3514,18 @@ export class EditorPage {
     if (this.busy() || !this.confirmDiscard()) return;
     this.api.getProject(slug).subscribe({
       next: (res) => this.adoptLoaded(res, 'server', { serverSlug: slug }),
-      error: (e) => this.showNotice('error', `Could not open «${slug}»: ${this.errMsg(e)}`),
+      error: (e) => this.showNotice('error', this.T().msg.couldNotOpen(slug, this.errMsg(e))),
     });
   }
 
   deleteServer(p: ProjectSummary): void {
-    if (!confirm(`Delete «${p.name}» from the server? This cannot be undone.`)) return;
+    if (!confirm(this.T().msg.confirmDeleteServer(p.name))) return;
     this.api.deleteProject(p.slug).subscribe({
       next: () => {
         if (this.origin() === 'server' && this.serverSlug() === p.slug) this.detachFromStore();
         this.refreshServerProjects();
       },
-      error: (e) => this.showNotice('error', `Could not delete «${p.name}»: ${this.errMsg(e)}`),
+      error: (e) => this.showNotice('error', this.T().msg.couldNotDelete(p.name, this.errMsg(e))),
     });
   }
 
@@ -3662,10 +3716,10 @@ export class EditorPage {
     const details = (res.warnings ?? []).filter((w) => w.code !== 'migrated').map((w) => w.message);
     const ds = this.datasets();
     if (ds.length && !ds.some((d) => d.id === this.dataset())) {
-      details.push(`The dataset «${this.dataset()}» is not available here — pick another one under Training.`);
+      details.push(this.T().msg.datasetMissing(this.dataset()));
     }
-    const upgraded = res.migrated_from != null ? ` (upgraded from format ${res.migrated_from})` : '';
-    this.showNotice(details.length ? 'warn' : 'info', `Opened «${res.project.name}»${upgraded}.`, details);
+    const upgraded = res.migrated_from != null ? this.T().msg.upgraded(res.migrated_from) : '';
+    this.showNotice(details.length ? 'warn' : 'info', this.T().msg.opened(res.project.name, upgraded), details);
   }
 
   /** The stored copy is gone (deleted): keep the work on the canvas as an unsaved draft. */
@@ -3694,7 +3748,7 @@ export class EditorPage {
   /** Ask before replacing work that is not saved anywhere but the autosaved draft. */
   private confirmDiscard(): boolean {
     if (!this.nodes().length || !this.isDirtyNow()) return true;
-    return confirm(`«${this.projectName()}» has unsaved changes. Replace it anyway? (Save first to keep them.)`);
+    return confirm(this.T().msg.confirmReplace(this.projectName()));
   }
 
   private scheduleAutosave(): void {
@@ -3711,7 +3765,7 @@ export class EditorPage {
     this.dirty.set(fingerprint(project) !== this.savedFp());
     if (!this.autosaveArmed) return;
     if (!this.store.available) {
-      this.autosaveError.set('Autosave is off: this browser blocks local storage here. Use Download to keep your work.');
+      this.autosaveError.set(this.T().msg.autosaveBlocked);
       return;
     }
     try {
@@ -3726,7 +3780,7 @@ export class EditorPage {
       this.autosaveError.set(null);
       this.lastAutosave.set(new Date());
     } catch {
-      this.autosaveError.set('Autosave is off: this project is too big for browser storage. Use Download to keep your work.');
+      this.autosaveError.set(this.T().msg.autosaveTooBig);
     }
   }
 
@@ -3756,7 +3810,7 @@ export class EditorPage {
       },
       error: () => {
         this.autosaveArmed = true;
-        this.showNotice('warn', 'The autosaved draft from an older version could not be opened.');
+        this.showNotice('warn', this.T().msg.oldDraft);
       },
     });
     return 'pending';
@@ -3776,7 +3830,7 @@ export class EditorPage {
   // -------------------------------------------------------------- example
   private blankSnapshot(): EditorSnapshot {
     return {
-      name: 'Untitled',
+      name: this.T().msg.untitled,
       description: '',
       createdAt: null,
       nodes: [],

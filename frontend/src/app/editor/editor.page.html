@@ -91,7 +91,7 @@
     <span class="brand">ML Constructor</span>
   </div>
   <div class="tb-project">
-    <button type="button" class="proj-name" title="Projects: rename, save, open" (click)="openProjects()">
+    <button type="button" class="proj-name" [title]="T().top.projectsTitle" (click)="openProjects()">
       {{ projectName() }}
     </button>
     <span class="save-state" [class.warn]="autosaveError()" [class.edited]="dirty()" [title]="saveTooltip()">
@@ -99,31 +99,37 @@
     </span>
   </div>
   <nav class="tb-file">
-    <button type="button" class="btn ghost sm" [disabled]="busy()" (click)="newProject()" title="A new, empty project">
-      <svg class="ico"><use href="#i-new"></use></svg><span class="lbl">New</span>
+    <button type="button" class="btn ghost sm" [disabled]="busy()" (click)="newProject()" [title]="T().top.newTitle">
+      <svg class="ico"><use href="#i-new"></use></svg><span class="lbl">{{ T().top.new }}</span>
     </button>
-    <button type="button" class="btn ghost sm" [disabled]="busy()" (click)="openProjects()" title="Open a project">
-      <svg class="ico"><use href="#i-open"></use></svg><span class="lbl">Open</span>
+    <button type="button" class="btn ghost sm" [disabled]="busy()" (click)="openProjects()" [title]="T().top.openTitle">
+      <svg class="ico"><use href="#i-open"></use></svg><span class="lbl">{{ T().top.open }}</span>
     </button>
-    <button type="button" class="btn ghost sm" title="Save (Ctrl+S)" (click)="saveProject()">
-      <svg class="ico"><use href="#i-save"></use></svg><span class="lbl">Save</span>
+    <button type="button" class="btn ghost sm" [title]="T().top.saveTitle" (click)="saveProject()">
+      <svg class="ico"><use href="#i-save"></use></svg><span class="lbl">{{ T().top.save }}</span>
     </button>
     <button type="button" class="btn ghost sm" [disabled]="busy() || !nodes().length" (click)="clearGraph()"
-      title="Clear the canvas (Ctrl+Z brings it back)">
-      <svg class="ico"><use href="#i-clear"></use></svg><span class="lbl">Clear</span>
+      [title]="T().top.clearTitle">
+      <svg class="ico"><use href="#i-clear"></use></svg><span class="lbl">{{ T().top.clear }}</span>
     </button>
     <span class="tb-div"></span>
-    <button type="button" class="btn ghost sm icon" [disabled]="!canUndo()" (click)="undo()" title="Undo (Ctrl+Z)"
-      aria-label="Undo">
+    <button type="button" class="btn ghost sm icon" [disabled]="!canUndo()" (click)="undo()" [title]="T().top.undoTitle"
+      [attr.aria-label]="T().top.undo">
       <svg class="ico"><use href="#i-undo"></use></svg>
     </button>
-    <button type="button" class="btn ghost sm icon" [disabled]="!canRedo()" (click)="redo()" title="Redo (Ctrl+Shift+Z)"
-      aria-label="Redo">
+    <button type="button" class="btn ghost sm icon" [disabled]="!canRedo()" (click)="redo()" [title]="T().top.redoTitle"
+      [attr.aria-label]="T().top.redo">
       <svg class="ico"><use href="#i-redo"></use></svg>
     </button>
   </nav>
   <div class="tb-spacer"></div>
-  <div class="seg theme-seg" role="radiogroup" aria-label="Theme">
+  <div class="seg lang-seg" role="radiogroup" [attr.aria-label]="T().top.language">
+    @for (l of LANGS; track l) {
+      <button type="button" role="radio" [attr.aria-checked]="lang() === l" [class.on]="lang() === l"
+        [title]="LANG_NAMES[l]" [attr.lang]="l" (click)="setLanguage(l)">{{ l.toUpperCase() }}</button>
+    }
+  </div>
+  <div class="seg theme-seg" role="radiogroup" [attr.aria-label]="T().top.theme">
     @for (m of THEME_MODES; track m) {
       <button type="button" role="radio" [attr.aria-checked]="themeMode() === m" [class.on]="themeMode() === m"
         [title]="themeTitle(m)" (click)="setThemeMode(m)">
@@ -133,20 +139,20 @@
   </div>
   <div class="tb-run">
     <button type="button" class="btn" [disabled]="busy() || !nodes().length" (click)="onBuild()"
-      title="Build the network: every layer's shape and parameters">
-      <svg class="ico"><use href="#i-build"></use></svg>Build
+      [title]="T().top.buildTitle">
+      <svg class="ico"><use href="#i-build"></use></svg>{{ T().top.build }}
     </button>
     <button type="button" class="btn" [disabled]="busy() || onceBusy() || !nodes().length || !runnable()"
       (click)="onRunOnce()"
-      [title]="runnable() ? 'Run the network once on random inputs: does it run, what comes out, how fast' : 'Real size: too big to run here — the mini version runs'">
-      <svg class="ico"><use href="#i-bolt"></use></svg>{{ onceBusy() ? 'Running…' : 'Run once' }}
+      [title]="runnable() ? T().top.runOnceTitle : T().top.runOnceTooBig">
+      <svg class="ico"><use href="#i-bolt"></use></svg>{{ onceBusy() ? T().top.running : T().top.runOnce }}
     </button>
     <button type="button" class="btn primary train-btn" [class.running]="training()" [style.--p]="trainPct()"
       [disabled]="busy() || !nodes().length || inspectOnly()" (click)="onTrain()"
-      [title]="trainNote() || (inspectOnly() ? 'Real size: too big to train here — the mini version trains' : 'Train the network')">
+      [title]="trainNote() || (inspectOnly() ? T().top.trainTooBig : T().top.trainTitle)">
       <span class="tb-fill"></span>
       <svg class="ico"><use href="#i-play"></use></svg>
-      <span class="tb-label">{{ training() ? 'Training · ' + trainPctText() : 'Train' }}</span>
+      <span class="tb-label">{{ training() ? T().top.training(trainPctText()) : T().top.train }}</span>
     </button>
   </div>
 </header>
@@ -155,17 +161,17 @@
   <!-- ===================== palette ===================== -->
   <aside class="panel palette">
     @if (architectures().length) {
-      <div class="panel-h"><svg class="ico"><use href="#i-library"></use></svg>Architectures</div>
+      <div class="panel-h"><svg class="ico"><use href="#i-library"></use></svg>{{ T().pal.architectures }}</div>
       <div class="arch-list" [class.flash]="libraryFlash()">
         @for (a of architectures(); track a.id; let i = $index) {
           @if (i === firstFlagship()) {
-            <div class="arch-group" title="Each trains here as a mini model; its real size can be inspected">
-              Flagship language models
+            <div class="arch-group" [title]="T().pal.flagshipsLlmTitle">
+              {{ T().pal.flagshipsLlm }}
             </div>
           }
           @if (i === firstVisionFlagship()) {
-            <div class="arch-group" title="Each runs here as a mini model (Run once); its real size can be inspected">
-              Flagships: images, 3D, sound, vision
+            <div class="arch-group" [title]="T().pal.flagshipsVisionTitle">
+              {{ T().pal.flagshipsVision }}
             </div>
           }
           @let look = archLookOf(a);
@@ -178,12 +184,12 @@
               @if (a.scale === 'mini' && a.real_id) {
                 <span class="a-real">
                   <button type="button" class="a-real-btn" (click)="$event.stopPropagation(); loadArchitecture(a.real_id, a)"
-                    [title]="'Open ' + a.real_name + ' at its real size: every layer and shape (inspect only)'">
+                    [title]="T().pal.openReal(a.real_name ?? '')">
                     {{ a.real_name }} · {{ human(a.real_params) }}
                   </button>
                   @if (a.hf_url) {
                     <a class="a-hf" [href]="a.hf_url" target="_blank" rel="noopener noreferrer"
-                      (click)="$event.stopPropagation()" title="The model card on Hugging Face">HF
+                      (click)="$event.stopPropagation()" [title]="T().pal.hfTitle">HF
                       <svg class="ico"><use href="#i-link"></use></svg></a>
                   }
                 </span>
@@ -194,10 +200,10 @@
       </div>
     }
 
-    <div class="panel-h"><svg class="ico"><use href="#i-block"></use></svg>Layers</div>
+    <div class="panel-h"><svg class="ico"><use href="#i-block"></use></svg>{{ T().pal.layers }}</div>
     <label class="search">
       <svg class="ico"><use href="#i-search"></use></svg>
-      <input class="input" type="search" placeholder="Search layers…" aria-label="Search layers"
+      <input class="input" type="search" [placeholder]="T().pal.search" [attr.aria-label]="T().pal.searchAria"
         [value]="paletteQuery()" (input)="paletteQuery.set($any($event).target.value ?? '')" />
     </label>
     @if (layersError()) {
@@ -205,10 +211,10 @@
     }
     @for (g of paletteGroups(); track g.family.key) {
       <div class="pg" [style.--fam]="famVar(g.family.key)">
-        <div class="pg-h"><span class="pg-dot"></span>{{ g.family.label }}<span class="pg-n">{{ g.layers.length }}</span></div>
+        <div class="pg-h"><span class="pg-dot"></span>{{ famName(g.family.key) }}<span class="pg-n">{{ g.layers.length }}</span></div>
         @for (l of g.layers; track l.type) {
           <button type="button" class="layer-item" draggable="true" (click)="addNode(l)" (dragstart)="onLayerDragStart(l, $event)"
-            [title]="(l.doc || l.label) + ' — click to add it, or drag it onto the canvas'">
+            [title]="T().pal.layerTitle(l.doc || l.label)">
             <span class="li-ico"><svg class="ico"><use [attr.href]="'#i-' + layerIcon(l)"></use></svg></span>
             <span class="li-name">{{ l.label }}</span>
             <svg class="ico li-add"><use href="#i-plus"></use></svg>
@@ -216,7 +222,7 @@
         }
       </div>
     } @empty {
-      <div class="empty">Nothing found</div>
+      <div class="empty">{{ T().pal.nothingFound }}</div>
     }
   </aside>
 
@@ -335,23 +341,23 @@
             </div>
             @if (issue) {
               <span class="issue-dot" [class.warn]="issue === 'warning'"
-                [title]="issue === 'warning' ? 'A warning — see Problems' : 'A problem — see Problems'">!</span>
+                [title]="issue === 'warning' ? T().node.issueWarning : T().node.issueError">!</span>
             }
           </div>
           <div class="n-foot">
             @if (shapeById().get(n.id); as sh) {
-              <span class="b-shape" [title]="'Shape of the data it sends on: [' + sh.join('×') + ']'">{{ sh.join('×') }}</span>
+              <span class="b-shape" [title]="T().node.shapeTitle(sh.join('×'))">{{ sh.join('×') }}</span>
             }
             @if (n.disabled) {
-              <span class="b-off" title="Switched off: its input passes straight through (Ctrl+B)">off</span>
+              <span class="b-off" [title]="T().node.offTitle">{{ T().node.off }}</span>
             } @else if (isOut && outputBadge(); as ob) {
               <span class="b-result" [class.good]="ob.good" [class.live]="ob.live" [title]="ob.title">{{ ob.text }}</span>
             } @else if (nodeView() === 'detailed' && paramsByNode().get(n.id); as np) {
-              <span class="b-params" [title]="(np | number) + ' parameters'">{{ human(np) }}</span>
+              <span class="b-params" [title]="T().node.paramsTitle((np | number : undefined : loc()) ?? '')">{{ human(np) }}</span>
             }
           </div>
           <div class="port out" [class.from]="connectFrom() === n.id" (pointerdown)="wireDown(n.id, $event)"
-            title="Drag to another layer to connect"></div>
+            [title]="T().node.outPortTitle"></div>
         </div>
       }
       @if (box(); as b) {
@@ -364,45 +370,45 @@
 
     <!-- the view: compact / detailed nodes, animations, zoom -->
     <div class="viewbar" (pointerdown)="$event.stopPropagation()">
-      <div class="seg" role="radiogroup" aria-label="Node view">
+      <div class="seg" role="radiogroup" [attr.aria-label]="T().view.nodeView">
         <button type="button" role="radio" [attr.aria-checked]="nodeView() === 'compact'" [class.on]="nodeView() === 'compact'"
-          (click)="setNodeView('compact')" title="Compact nodes: the layer and its output shape">
+          (click)="setNodeView('compact')" [title]="T().view.compact">
           <svg class="ico"><use href="#i-compact"></use></svg>
         </button>
         <button type="button" role="radio" [attr.aria-checked]="nodeView() === 'detailed'" [class.on]="nodeView() === 'detailed'"
-          (click)="setNodeView('detailed')" title="Detailed nodes: key settings, parameter counts, the shape on every wire">
+          (click)="setNodeView('detailed')" [title]="T().view.detailed">
           <svg class="ico"><use href="#i-detailed"></use></svg>
         </button>
       </div>
       <button type="button" class="btn sm icon motion-btn" [class.off]="!motion()" (click)="toggleMotion()"
-        [title]="motion() ? 'Animations on — click to turn them off' : 'Animations off — click to turn them on'">
+        [title]="motion() ? T().view.motionOn : T().view.motionOff">
         <svg class="ico"><use href="#i-motion"></use></svg>
       </button>
       <button type="button" class="btn sm icon" [class.on]="snapOn()" (click)="toggleSnap()"
-        [title]="snapOn() ? 'Snap to the grid: on — click to place freely' : 'Snap to the grid: off'">
+        [title]="snapOn() ? T().view.snapOn : T().view.snapOff">
         <svg class="ico"><use href="#i-magnet"></use></svg>
       </button>
-      <button type="button" class="btn sm icon" [class.on]="miniMapOn()" (click)="toggleMiniMap()" title="The mini-map">
+      <button type="button" class="btn sm icon" [class.on]="miniMapOn()" (click)="toggleMiniMap()" [title]="T().view.miniMap">
         <svg class="ico"><use href="#i-map"></use></svg>
       </button>
       <button type="button" class="btn sm icon" [disabled]="!nodes().length" (click)="fitToScreen()"
-        title="Fit the graph to the screen (F)">
+        [title]="T().view.fit">
         <svg class="ico"><use href="#i-fit"></use></svg>
       </button>
       <button type="button" class="btn sm icon" [disabled]="!nodes().length" (click)="autoArrange()"
-        title="Arrange the graph neatly (L)">
+        [title]="T().view.arrange">
         <svg class="ico"><use href="#i-arrange"></use></svg>
       </button>
-      <button type="button" class="btn sm icon" (click)="cheatOpen.set(true)" title="Keyboard shortcuts (?)">
+      <button type="button" class="btn sm icon" (click)="cheatOpen.set(true)" [title]="T().view.shortcuts">
         <svg class="ico"><use href="#i-keyboard"></use></svg>
       </button>
-      <span class="zoom">{{ zoom() * 100 | number: '1.0-0' }}%</span>
+      <span class="zoom">{{ zoom() * 100 | number: '1.0-0' : loc() }}%</span>
     </div>
 
     @if (miniMapOn() && nodes().length) {
       @let mm = miniModel();
       <div class="minimap" (pointerdown)="miniDown($event)" (wheel)="$event.stopPropagation()"
-        title="The whole graph — press or drag to look there">
+        [title]="T().view.miniMapTitle">
         <svg [attr.viewBox]="'0 0 ' + MINI.w + ' ' + MINI.h" [attr.width]="MINI.w" [attr.height]="MINI.h" aria-hidden="true">
           @for (r of mm.rects; track r.id) {
             <rect class="mm-node" [class.sel]="isSel(r.id)" [attr.x]="r.x" [attr.y]="r.y" [attr.width]="r.w"
@@ -417,14 +423,14 @@
     @if (searchOpen()) {
       <div class="canvas-search" (pointerdown)="$event.stopPropagation()">
         <svg class="ico"><use href="#i-search"></use></svg>
-        <input class="input" placeholder="Find a layer: its name or kind…" aria-label="Find a layer"
+        <input class="input" [placeholder]="T().view.find" [attr.aria-label]="T().view.findAria"
           [value]="searchQuery()" (input)="setSearch($any($event).target.value)" (keydown)="searchKey($event)" />
         <span class="cs-count">{{ searchMatches().length ? searchIndex() + 1 : 0 }} / {{ searchMatches().length }}</span>
         <button type="button" class="btn ghost sm icon" [disabled]="!searchMatches().length" (click)="nextMatch(-1)"
-          title="Previous (Shift+Enter)"><svg class="ico cs-prev"><use href="#i-chev"></use></svg></button>
+          [title]="T().view.prev"><svg class="ico cs-prev"><use href="#i-chev"></use></svg></button>
         <button type="button" class="btn ghost sm icon" [disabled]="!searchMatches().length" (click)="nextMatch(1)"
-          title="Next (Enter)"><svg class="ico cs-next"><use href="#i-chev"></use></svg></button>
-        <button type="button" class="btn ghost sm icon" (click)="closeSearch()" title="Close (Esc)">
+          [title]="T().view.next"><svg class="ico cs-next"><use href="#i-chev"></use></svg></button>
+        <button type="button" class="btn ghost sm icon" (click)="closeSearch()" [title]="T().view.close">
           <svg class="ico"><use href="#i-x"></use></svg>
         </button>
       </div>
@@ -435,64 +441,64 @@
         (contextmenu)="$event.preventDefault(); $event.stopPropagation()" (wheel)="$event.stopPropagation()">
         @if (m.picker) {
           <div class="ctx-picker">
-            <input class="input" placeholder="Find a layer…" aria-label="Find a layer" [value]="pickerQuery()"
+            <input class="input" [placeholder]="T().menu.findLayer" [attr.aria-label]="T().menu.findLayerAria" [value]="pickerQuery()"
               (input)="pickerQuery.set($any($event).target.value)" (keydown)="pickerKey($event)" />
             @for (l of pickerLayers(); track l.type) {
               <button type="button" class="ctx-item" role="menuitem" (click)="pickLayer(l)" [style.--fam]="famVar(famKey(l))">
                 <span class="ctx-ico fam"><svg class="ico"><use [attr.href]="'#i-' + layerIcon(l)"></use></svg></span>{{ l.label }}
               </button>
             } @empty {
-              <div class="ctx-empty">Nothing found</div>
+              <div class="ctx-empty">{{ T().pal.nothingFound }}</div>
             }
           </div>
         } @else if (m.kind === 'node') {
           <button type="button" class="ctx-item" role="menuitem" (click)="openPicker()">
-            <span class="ctx-ico"><svg class="ico"><use href="#i-plus"></use></svg></span>Insert a layer after…
+            <span class="ctx-ico"><svg class="ico"><use href="#i-plus"></use></svg></span>{{ T().menu.insertAfter }}
           </button>
           <button type="button" class="ctx-item" role="menuitem" [disabled]="!!wrapReasonText()"
-            [title]="wrapReasonText() || 'One block, stamped as many times as you like'" (click)="closeMenu(); wrapSelection()">
-            <span class="ctx-ico"><svg class="ico"><use href="#i-block"></use></svg></span>Wrap in a Repeat block<kbd>Ctrl+G</kbd>
+            [title]="wrapReasonText() || T().menu.wrapTitle" (click)="closeMenu(); wrapSelection()">
+            <span class="ctx-ico"><svg class="ico"><use href="#i-block"></use></svg></span>{{ T().menu.wrap }}<kbd>Ctrl+G</kbd>
           </button>
           <button type="button" class="ctx-item" role="menuitem" [disabled]="!!disableReason()" [title]="disableReason() || ''"
             (click)="closeMenu(); toggleDisable()">
-            <span class="ctx-ico"><svg class="ico"><use href="#i-power"></use></svg></span>{{ selectionAllOff() ? 'Switch on' : 'Switch off' }}<kbd>Ctrl+B</kbd>
+            <span class="ctx-ico"><svg class="ico"><use href="#i-power"></use></svg></span>{{ selectionAllOff() ? T().menu.switchOn : T().menu.switchOff }}<kbd>Ctrl+B</kbd>
           </button>
           <div class="ctx-sep"></div>
           <button type="button" class="ctx-item" role="menuitem" (click)="closeMenu(); duplicate()">
-            <span class="ctx-ico"><svg class="ico"><use href="#i-copy"></use></svg></span>Duplicate<kbd>Ctrl+D</kbd>
+            <span class="ctx-ico"><svg class="ico"><use href="#i-copy"></use></svg></span>{{ T().menu.duplicate }}<kbd>Ctrl+D</kbd>
           </button>
           <button type="button" class="ctx-item" role="menuitem" (click)="closeMenu(); copy()">
-            <span class="ctx-ico"><svg class="ico"><use href="#i-copy"></use></svg></span>Copy<kbd>Ctrl+C</kbd>
+            <span class="ctx-ico"><svg class="ico"><use href="#i-copy"></use></svg></span>{{ T().menu.copy }}<kbd>Ctrl+C</kbd>
           </button>
           <button type="button" class="ctx-item" role="menuitem" (click)="closeMenu(); cut()">
-            <span class="ctx-ico"><svg class="ico"><use href="#i-scissors"></use></svg></span>Cut<kbd>Ctrl+X</kbd>
+            <span class="ctx-ico"><svg class="ico"><use href="#i-scissors"></use></svg></span>{{ T().menu.cut }}<kbd>Ctrl+X</kbd>
           </button>
           <button type="button" class="ctx-item danger" role="menuitem" (click)="closeMenu(); deleteSelected()">
-            <span class="ctx-ico"><svg class="ico"><use href="#i-clear"></use></svg></span>Delete<kbd>Del</kbd>
+            <span class="ctx-ico"><svg class="ico"><use href="#i-clear"></use></svg></span>{{ T().menu.delete }}<kbd>{{ T().menu.del }}</kbd>
           </button>
         } @else if (m.kind === 'edge') {
           <button type="button" class="ctx-item" role="menuitem" (click)="openPicker()">
-            <span class="ctx-ico"><svg class="ico"><use href="#i-plus"></use></svg></span>Insert a layer here…
+            <span class="ctx-ico"><svg class="ico"><use href="#i-plus"></use></svg></span>{{ T().menu.insertHere }}
           </button>
           <button type="button" class="ctx-item danger" role="menuitem" (click)="closeMenu(); deleteSelectedEdge()">
-            <span class="ctx-ico"><svg class="ico"><use href="#i-clear"></use></svg></span>Delete the connection<kbd>Del</kbd>
+            <span class="ctx-ico"><svg class="ico"><use href="#i-clear"></use></svg></span>{{ T().menu.deleteConnection }}<kbd>{{ T().menu.del }}</kbd>
           </button>
         } @else {
           <button type="button" class="ctx-item" role="menuitem" (click)="openPicker()">
-            <span class="ctx-ico"><svg class="ico"><use href="#i-plus"></use></svg></span>Add a layer here…
+            <span class="ctx-ico"><svg class="ico"><use href="#i-plus"></use></svg></span>{{ T().menu.addHere }}
           </button>
           <button type="button" class="ctx-item" role="menuitem" [disabled]="!hasClipboard()" (click)="closeMenu(); paste(m.at)">
-            <span class="ctx-ico"><svg class="ico"><use href="#i-copy"></use></svg></span>Paste here<kbd>Ctrl+V</kbd>
+            <span class="ctx-ico"><svg class="ico"><use href="#i-copy"></use></svg></span>{{ T().menu.pasteHere }}<kbd>Ctrl+V</kbd>
           </button>
           <button type="button" class="ctx-item" role="menuitem" [disabled]="!nodes().length" (click)="closeMenu(); selectAll()">
-            <span class="ctx-ico"><svg class="ico"><use href="#i-library"></use></svg></span>Select everything<kbd>Ctrl+A</kbd>
+            <span class="ctx-ico"><svg class="ico"><use href="#i-library"></use></svg></span>{{ T().menu.selectAll }}<kbd>Ctrl+A</kbd>
           </button>
           <div class="ctx-sep"></div>
           <button type="button" class="ctx-item" role="menuitem" [disabled]="!nodes().length" (click)="closeMenu(); fitToScreen()">
-            <span class="ctx-ico"><svg class="ico"><use href="#i-fit"></use></svg></span>Fit to the screen<kbd>F</kbd>
+            <span class="ctx-ico"><svg class="ico"><use href="#i-fit"></use></svg></span>{{ T().menu.fit }}<kbd>F</kbd>
           </button>
           <button type="button" class="ctx-item" role="menuitem" [disabled]="!nodes().length" (click)="closeMenu(); autoArrange()">
-            <span class="ctx-ico"><svg class="ico"><use href="#i-arrange"></use></svg></span>Arrange neatly<kbd>L</kbd>
+            <span class="ctx-ico"><svg class="ico"><use href="#i-arrange"></use></svg></span>{{ T().menu.arrange }}<kbd>L</kbd>
           </button>
         }
       </div>
@@ -500,48 +506,46 @@
 
     @if (training()) {
       <div class="pass-legend" (pointerdown)="$event.stopPropagation()">
-        <span class="pl fwd"></span>forward pass
-        <span class="pl bwd"></span>backward pass (gradients)
+        <span class="pl fwd"></span>{{ T().canvas.forward }}
+        <span class="pl bwd"></span>{{ T().canvas.backward }}
         <span class="pl-step">
-          step {{ trainLive()?.step | number }}{{ trainLive()?.total ? ' / ' + (trainLive()?.total | number) : '' }}
-          · epoch {{ trainLive()?.epoch }} / {{ trainLive()?.epochs }}
+          {{ T().canvas.step }} {{ trainLive()?.step | number : undefined : loc() }}{{ trainLive()?.total ? ' / ' + (trainLive()?.total | number : undefined : loc()) : '' }}
+          · {{ T().canvas.epoch }} {{ trainLive()?.epoch }} / {{ trainLive()?.epochs }}
         </span>
       </div>
     } @else if (legend().length) {
       <div class="fam-legend" (pointerdown)="$event.stopPropagation()">
         @for (f of legend(); track f.key) {
-          <span [style.--fam]="famVar(f.key)"><i></i>{{ f.label }}</span>
+          <span [style.--fam]="famVar(f.key)"><i></i>{{ famName(f.key) }}</span>
         }
       </div>
     }
 
     @if (connectFrom()) {
-      <div class="hint">Click another node's top port (input) to connect · click the canvas to cancel</div>
+      <div class="hint">{{ T().canvas.connectHint }}</div>
     }
     @if (backendOutdated()) {
       <div class="outdated" (pointerdown)="$event.stopPropagation()">
         <svg class="ico"><use href="#i-warn"></use></svg>
-        The server still runs an older backend than this page. Connections will not adapt by themselves, errors
-        come without hints, and accuracy on new data, the final test and saved weights are missing until the
-        backend is restarted.
+        {{ T().canvas.outdated }}
       </div>
     }
     @if (dropHover()) {
-      <div class="drop-hint">Drop a .mlc.json project file to open it</div>
+      <div class="drop-hint">{{ T().canvas.dropHint }}</div>
     }
     @if (problemList().length || fixNote()) {
       <div class="problems" [class.collapsed]="!problemsOpen()" (pointerdown)="$event.stopPropagation()"
         (wheel)="$event.stopPropagation()">
         <button type="button" class="problems-h" (click)="problemsOpen.set(!problemsOpen())"
-          [title]="problemsOpen() ? 'Hide the problems' : 'Show the problems'">
+          [title]="problemsOpen() ? T().prob.hide : T().prob.show">
           @if (errorCount()) {
-            <span class="cnt err"><svg class="ico"><use href="#i-err"></use></svg>{{ errorCount() }} {{ errorCount() === 1 ? 'problem' : 'problems' }}</span>
+            <span class="cnt err"><svg class="ico"><use href="#i-err"></use></svg>{{ T().prob.problems(errorCount()) }}</span>
           }
           @if (warningCount()) {
-            <span class="cnt wrn"><svg class="ico"><use href="#i-warn"></use></svg>{{ warningCount() }} {{ warningCount() === 1 ? 'warning' : 'warnings' }}</span>
+            <span class="cnt wrn"><svg class="ico"><use href="#i-warn"></use></svg>{{ T().prob.warnings(warningCount()) }}</span>
           }
           @if (!problemList().length) {
-            <span class="cnt ok"><svg class="ico"><use href="#i-ok"></use></svg>No problems</span>
+            <span class="cnt ok"><svg class="ico"><use href="#i-ok"></use></svg>{{ T().prob.none }}</span>
           }
           <svg class="ico chev" [class.open]="problemsOpen()"><use href="#i-chev"></use></svg>
         </button>
@@ -558,25 +562,25 @@
                   <b class="ptitle">{{ p.title }}</b>
                   @if (p.node_id || p.edge) {
                     <button type="button" class="pshow" (click)="focusProblem(p, $event)"
-                      title="Show it on the canvas">Show</button>
+                      [title]="T().prob.showItTitle">{{ T().prob.showIt }}</button>
                   }
                 </div>
                 <div class="pmsg">{{ p.message }}</div>
                 @if (p.why) {
                   <details class="pwhy" (click)="$event.stopPropagation()">
-                    <summary>Why?</summary>
+                    <summary>{{ T().prob.why }}</summary>
                     <span
                       >@for (seg of parts(p.why); track $index) {@if (seg.term) {<button type="button" class="term"
-                            (click)="toggleTerm(p, seg.term, $event)" title="What does it mean?">{{ seg.text }}</button
+                            (click)="toggleTerm(p, seg.term, $event, seg.text)" [title]="T().prob.termTitle">{{ seg.text }}</button
                         >} @else {<span>{{ seg.text }}</span>}}</span
                     >
                   </details>
                 }
                 @if (p.todo) {
                   <div class="ptodo">
-                    <b>What to do:</b>&nbsp;@for (seg of parts(p.todo); track $index) {@if (seg.term) {<button
-                          type="button" class="term" (click)="toggleTerm(p, seg.term, $event)"
-                          title="What does it mean?">{{ seg.text }}</button
+                    <b>{{ T().prob.whatToDo }}</b>&nbsp;@for (seg of parts(p.todo); track $index) {@if (seg.term) {<button
+                          type="button" class="term" (click)="toggleTerm(p, seg.term, $event, seg.text)"
+                          [title]="T().prob.termTitle">{{ seg.text }}</button
                         >} @else {<span>{{ seg.text }}</span>}}
                   </div>
                 }
@@ -587,7 +591,7 @@
                   <div class="pfixes">
                     @for (f of p.fixes; track $index) {
                       <button type="button" class="pfix" [class.first]="$first" (click)="applyFix(f, $event)"
-                        [title]="'One click: ' + f.label">{{ f.label }}</button>
+                        [title]="T().prob.oneClick(f.label)">{{ f.label }}</button>
                     }
                   </div>
                 }
@@ -595,7 +599,7 @@
             }
             @if (problemList().length > PROBLEMS_SHOWN) {
               <button type="button" class="pmore" (click)="problemsAll.set(!problemsAll())">
-                {{ problemsAll() ? 'Show fewer' : 'Show all ' + problemList().length }}
+                {{ problemsAll() ? T().prob.fewer : T().prob.all(problemList().length) }}
               </button>
             }
           </div>
@@ -615,7 +619,7 @@
             <div class="notice-d">• {{ d }}</div>
           }
         </div>
-        <button type="button" class="notice-x" title="Dismiss" (click)="notice.set(null)">
+        <button type="button" class="notice-x" [title]="T().prob.dismiss" (click)="notice.set(null)">
           <svg class="ico"><use href="#i-x"></use></svg>
         </button>
       </div>
@@ -628,7 +632,7 @@
     <section class="sec">
       <button type="button" class="sec-h" (click)="toggleSec('node')" [attr.aria-expanded]="isSecOpen('node')">
         <svg class="ico chev" [class.open]="isSecOpen('node')"><use href="#i-chev"></use></svg>
-        {{ selectedEdgeObj() ? 'Connection' : selection().size > 1 ? selection().size + ' layers' : selectedNode() ? 'Layer' : 'Inspector' }}
+        {{ selectedEdgeObj() ? T().insp.connection : selection().size > 1 ? T().insp.nLayers(selection().size) : selectedNode() ? T().insp.layer : T().insp.inspector }}
       </button>
       @if (isSecOpen('node')) {
         <div class="sec-b">
@@ -638,7 +642,7 @@
               <div class="insp-head" [style.--fam]="'var(--accent)'">
                 <span class="ih-ico"><svg class="ico"><use href="#i-wire"></use></svg></span>
                 <div class="ih-t">
-                  <div class="ih-title">Connection</div>
+                  <div class="ih-title">{{ T().insp.connection }}</div>
                   <div class="ih-sub">{{ ce.source }} → {{ ce.target }}</div>
                 </div>
               </div>
@@ -648,18 +652,18 @@
                   <svg class="ico"><use href="#i-chev"></use></svg>
                   <span class="badge">{{ ei.out_shape.join('×') }}</span>
                   @if (ei.num_params) {
-                    <span class="conn-weights">{{ ei.num_params | number }} weights</span>
+                    <span class="conn-weights">{{ T().insp.weights(ei.num_params, (ei.num_params | number : undefined : loc()) ?? '') }}</span>
                   }
                 </div>
               } @else if (connOptions()?.in_shape; as ish) {
-                <div class="conn-shapes">arriving <span class="badge">{{ ish.join('×') }}</span></div>
+                <div class="conn-shapes">{{ T().insp.arriving }} <span class="badge">{{ ish.join('×') }}</span></div>
               }
 
               <div class="field">
-                <label class="f-label" for="conn-transform">Transform</label>
+                <label class="f-label" for="conn-transform">{{ T().conn.transform }}</label>
                 <select id="conn-transform" class="select" (change)="setEdgeTransform($any($event).target.value)">
                   <option value="auto" [selected]="!ce.transform || ce.transform === 'auto'">
-                    Auto (recommended){{ autoSummary() }}
+                    {{ T().conn.autoRecommended }}{{ autoSummary() }}
                   </option>
                   @for (o of connOptions()?.options ?? []; track o.transform) {
                     <option
@@ -668,7 +672,7 @@
                       [disabled]="!o.fits && o.transform !== ce.transform"
                       [title]="o.note || o.description"
                     >
-                      {{ o.label }}{{ o.learnable ? ' · learns weights' : '' }}{{ o.fits ? '' : ' — does not fit here' }}
+                      {{ o.label }}{{ o.learnable ? T().conn.learns : '' }}{{ o.fits ? '' : T().conn.noFit }}
                     </option>
                   }
                 </select>
@@ -709,8 +713,7 @@
                 }
               } @else if (!ce.transform || ce.transform === 'auto') {
                 <div class="conn-desc">
-                  Auto picks the simplest change that lets {{ ce.target }} take what {{ ce.source }} sends — nothing at
-                  all when the shapes already fit. Pick a transform above to choose yourself.
+                  {{ T().conn.autoExplain(ce.target, ce.source) }}
                 </div>
               }
 
@@ -721,9 +724,9 @@
                 <div class="callout warn">{{ connError() }}</div>
               }
               <button type="button" class="btn danger sm block del-btn" (click)="deleteSelectedEdge()">
-                <svg class="ico"><use href="#i-clear"></use></svg>Delete connection
+                <svg class="ico"><use href="#i-clear"></use></svg>{{ T().conn.deleteConnection }}
               </button>
-              <span class="f-help">Tip: select a connection or a node and press Delete.</span>
+              <span class="f-help">{{ T().conn.tip }}</span>
             </div>
           } @else if (selection().size > 1) {
             <!-- ============ several layers (Stage 23) ============ -->
@@ -731,42 +734,42 @@
               <div class="insp-head" [style.--fam]="'var(--accent)'">
                 <span class="ih-ico"><svg class="ico"><use href="#i-library"></use></svg></span>
                 <div class="ih-t">
-                  <div class="ih-title">{{ selection().size }} layers</div>
+                  <div class="ih-title">{{ T().insp.nLayers(selection().size) }}</div>
                   <div class="ih-sub">{{ selectedTypesText() }}</div>
                 </div>
               </div>
-              <div class="grp-h">Line up</div>
+              <div class="grp-h">{{ T().insp.lineUp }}</div>
               <div class="align-row">
-                <button type="button" class="btn sm icon" (click)="alignSelection('left')" title="Left edges in a line">
+                <button type="button" class="btn sm icon" (click)="alignSelection('left')" [title]="T().insp.alignLeft">
                   <svg class="ico"><use href="#i-align-left"></use></svg></button>
-                <button type="button" class="btn sm icon" (click)="alignSelection('center')" title="In one column">
+                <button type="button" class="btn sm icon" (click)="alignSelection('center')" [title]="T().insp.alignCenter">
                   <svg class="ico"><use href="#i-align-center"></use></svg></button>
-                <button type="button" class="btn sm icon" (click)="alignSelection('top')" title="Top edges in a line">
+                <button type="button" class="btn sm icon" (click)="alignSelection('top')" [title]="T().insp.alignTop">
                   <svg class="ico"><use href="#i-align-top"></use></svg></button>
-                <button type="button" class="btn sm icon" (click)="alignSelection('middle')" title="In one row">
+                <button type="button" class="btn sm icon" (click)="alignSelection('middle')" [title]="T().insp.alignMiddle">
                   <svg class="ico"><use href="#i-align-middle"></use></svg></button>
-                <button type="button" class="btn sm icon" (click)="alignSelection('column')" title="Evenly spaced, one under another">
+                <button type="button" class="btn sm icon" (click)="alignSelection('column')" [title]="T().insp.spaceColumn">
                   <svg class="ico"><use href="#i-space-v"></use></svg></button>
-                <button type="button" class="btn sm icon" (click)="alignSelection('row')" title="Evenly spaced, side by side">
+                <button type="button" class="btn sm icon" (click)="alignSelection('row')" [title]="T().insp.spaceRow">
                   <svg class="ico"><use href="#i-space-h"></use></svg></button>
               </div>
-              <div class="grp-h">Together</div>
+              <div class="grp-h">{{ T().insp.together }}</div>
               <div class="btn-row">
                 <button type="button" class="btn sm" [disabled]="!!wrapReasonText()"
-                  [title]="wrapReasonText() || 'One block, stamped as many times as you like (Ctrl+G)'" (click)="wrapSelection()">
-                  <svg class="ico"><use href="#i-block"></use></svg>Wrap in a block
+                  [title]="wrapReasonText() || T().insp.wrapTitle" (click)="wrapSelection()">
+                  <svg class="ico"><use href="#i-block"></use></svg>{{ T().insp.wrapInBlock }}
                 </button>
                 <button type="button" class="btn sm" (click)="toggleDisable()" title="Ctrl+B">
-                  <svg class="ico"><use href="#i-power"></use></svg>{{ selectionAllOff() ? 'Switch on' : 'Switch off' }}
+                  <svg class="ico"><use href="#i-power"></use></svg>{{ selectionAllOff() ? T().menu.switchOn : T().menu.switchOff }}
                 </button>
                 <button type="button" class="btn sm" (click)="duplicate()" title="Ctrl+D">
-                  <svg class="ico"><use href="#i-copy"></use></svg>Duplicate
+                  <svg class="ico"><use href="#i-copy"></use></svg>{{ T().menu.duplicate }}
                 </button>
               </div>
               <button type="button" class="btn danger sm block del-btn" (click)="deleteSelected()">
-                <svg class="ico"><use href="#i-clear"></use></svg>Delete {{ selection().size }} layers
+                <svg class="ico"><use href="#i-clear"></use></svg>{{ T().insp.deleteN(selection().size) }}
               </button>
-              <span class="f-help">Shift+click adds or removes a layer; Shift+drag on the canvas draws a box around several.</span>
+              <span class="f-help">{{ T().insp.multiHelp }}</span>
             </div>
           } @else if (selectedNode(); as n) {
             <!-- ============ a layer ============ -->
@@ -776,11 +779,11 @@
               <span class="ih-ico"><svg class="ico"><use [attr.href]="'#i-' + fam.icon"></use></svg></span>
               <div class="ih-t">
                 <div class="ih-title">{{ nodeTitle(n) }}</div>
-                <div class="ih-sub">{{ fam.label }} · {{ n.id }}</div>
+                <div class="ih-sub">{{ famName(fam.key) }} · {{ n.id }}</div>
               </div>
               @if (info?.doc) {
                 <button type="button" class="btn ghost sm icon" [class.on]="docOpen()" (click)="docOpen.set(!docOpen())"
-                  title="What does this layer do?">
+                  [title]="T().insp.whatDoes">
                   <svg class="ico"><use href="#i-help"></use></svg>
                 </button>
               }
@@ -792,14 +795,14 @@
               @let g = selectedGroups();
               @if (g.main.length) {
                 @if (g.options.length || g.advanced.length) {
-                  <div class="grp-h">Settings</div>
+                  <div class="grp-h">{{ T().insp.settings }}</div>
                 }
                 @for (p of g.main; track p.name) {
                   <ng-container *ngTemplateOutlet="paramField; context: { $implicit: p, params: n.params, node: n.id, inner: null }"></ng-container>
                 }
               }
               @if (g.options.length) {
-                <div class="grp-h">Options</div>
+                <div class="grp-h">{{ T().insp.options }}</div>
                 @for (p of g.options; track p.name) {
                   <ng-container *ngTemplateOutlet="paramField; context: { $implicit: p, params: n.params, node: n.id, inner: null }"></ng-container>
                 }
@@ -807,7 +810,7 @@
               @if (g.advanced.length) {
                 <button type="button" class="grp-h grp-toggle" (click)="advOpen.set(!advOpen())" [attr.aria-expanded]="advOpen()">
                   <svg class="ico chev" [class.open]="advOpen()"><use href="#i-chev"></use></svg>
-                  Advanced <span class="grp-n">{{ g.advanced.length }}</span>
+                  {{ T().insp.advanced }} <span class="grp-n">{{ g.advanced.length }}</span>
                 </button>
                 @if (advOpen()) {
                   @for (p of g.advanced; track p.name) {
@@ -816,12 +819,12 @@
                 }
               }
               @if (!info.params.length && n.type !== 'Repeat') {
-                <span class="f-help">This layer has no settings.</span>
+                <span class="f-help">{{ T().insp.noSettings }}</span>
               }
             }
             @if (n.type === 'Repeat') {
               <div class="block-editor">
-                <div class="grp-h">Inner layers · stamped ×{{ n.params['repeat'] }}</div>
+                <div class="grp-h">{{ T().insp.innerLayers(n.params['repeat']) }}</div>
                 @if (blockLayers().length) {
                   <ol class="be-list">
                     @for (il of blockLayers(); track $index) {
@@ -830,7 +833,7 @@
                         [style.--fam]="famVar(ilInfo ? famKey(ilInfo) : 'other')">
                         <span class="be-ico"><svg class="ico"><use [attr.href]="'#i-' + (ilInfo ? layerIcon(ilInfo) : 'dot')"></use></svg></span>
                         <span class="be-type">{{ il.type }}</span>
-                        <button type="button" class="btn ghost sm icon be-x" title="Remove this inner layer"
+                        <button type="button" class="btn ghost sm icon be-x" [title]="T().insp.removeInner"
                           (click)="removeInner($index); $event.stopPropagation()">
                           <svg class="ico"><use href="#i-x"></use></svg>
                         </button>
@@ -838,10 +841,10 @@
                     }
                   </ol>
                 } @else {
-                  <span class="f-help">No inner layers yet — add one below.</span>
+                  <span class="f-help">{{ T().insp.noInner }}</span>
                 }
                 <select class="select be-add" (change)="addInner($any($event).target.value); $any($event).target.value = ''">
-                  <option value="">+ Add inner layer…</option>
+                  <option value="">{{ T().insp.addInner }}</option>
                   @for (t of innerTypes(); track t) {
                     <option [value]="t">{{ t }}</option>
                   }
@@ -851,13 +854,13 @@
                   @if (innerInfo(il.type); as iinfo) {
                     @let ig = groupsOf(iinfo.params);
                     @if (ig.main.length) {
-                      <div class="grp-h">{{ il.type }} · settings</div>
+                      <div class="grp-h">{{ T().insp.typeSettings(il.type) }}</div>
                       @for (p of ig.main; track p.name) {
                         <ng-container *ngTemplateOutlet="paramField; context: { $implicit: p, params: il.params, node: n.id, inner: innerSel() }"></ng-container>
                       }
                     }
                     @if (ig.options.length) {
-                      <div class="grp-h">{{ ig.main.length ? 'Options' : il.type + ' · options' }}</div>
+                      <div class="grp-h">{{ ig.main.length ? T().insp.options : T().insp.typeOptions(il.type) }}</div>
                       @for (p of ig.options; track p.name) {
                         <ng-container *ngTemplateOutlet="paramField; context: { $implicit: p, params: il.params, node: n.id, inner: innerSel() }"></ng-container>
                       }
@@ -865,7 +868,7 @@
                     @if (ig.advanced.length) {
                       <button type="button" class="grp-h grp-toggle" (click)="advOpen.set(!advOpen())" [attr.aria-expanded]="advOpen()">
                         <svg class="ico chev" [class.open]="advOpen()"><use href="#i-chev"></use></svg>
-                        Advanced <span class="grp-n">{{ ig.advanced.length }}</span>
+                        {{ T().insp.advanced }} <span class="grp-n">{{ ig.advanced.length }}</span>
                       </button>
                       @if (advOpen()) {
                         @for (p of ig.advanced; track p.name) {
@@ -878,26 +881,24 @@
               </div>
             }
             @if (n.disabled) {
-              <div class="callout off-note">Switched off: the network is built without it — its input passes straight through.</div>
+              <div class="callout off-note">{{ T().insp.offNote }}</div>
             }
             <div class="btn-row node-actions">
               <button type="button" class="btn sm" [disabled]="!!disableReason()"
-                [title]="disableReason() || 'Its input passes straight through while it is off (Ctrl+B)'" (click)="toggleDisable()">
-                <svg class="ico"><use href="#i-power"></use></svg>{{ n.disabled ? 'Switch on' : 'Switch off' }}
+                [title]="disableReason() || T().insp.offTitle" (click)="toggleDisable()">
+                <svg class="ico"><use href="#i-power"></use></svg>{{ n.disabled ? T().menu.switchOn : T().menu.switchOff }}
               </button>
-              <button type="button" class="btn sm" (click)="duplicate()" title="Duplicate (Ctrl+D)">
-                <svg class="ico"><use href="#i-copy"></use></svg>Duplicate
+              <button type="button" class="btn sm" (click)="duplicate()" [title]="T().insp.duplicateTitle">
+                <svg class="ico"><use href="#i-copy"></use></svg>{{ T().menu.duplicate }}
               </button>
             </div>
             <button type="button" class="btn danger sm block del-btn" (click)="deleteSelected()">
-              <svg class="ico"><use href="#i-clear"></use></svg>Delete node
+              <svg class="ico"><use href="#i-clear"></use></svg>{{ T().insp.deleteNode }}
             </button>
           } @else {
             <div class="empty-insp">
-              <p>Drag a layer from the palette onto the canvas (or click it). Drag from a layer's bottom port to another
-                layer to connect them.</p>
-              <p>Click a layer to edit it, a line to set how it reshapes the data. Right-click for more; press
-                <kbd>?</kbd> for the shortcuts.</p>
+              <p>{{ T().insp.empty1 }}</p>
+              <p>{{ T().insp.empty2 }} <kbd>?</kbd>{{ T().insp.empty3 }}</p>
             </div>
           }
         </div>
@@ -908,163 +909,160 @@
     <section class="sec">
       <button type="button" class="sec-h" (click)="toggleSec('train')" [attr.aria-expanded]="isSecOpen('train')">
         <svg class="ico chev" [class.open]="isSecOpen('train')"><use href="#i-chev"></use></svg>
-        Training
+        {{ T().train.training }}
       </button>
       @if (isSecOpen('train')) {
         <div class="sec-b train-cfg">
           @if (stage8()) {
-            <div class="grp-h">Data</div>
+            <div class="grp-h">{{ T().train.data }}</div>
             <div class="field">
-              <label class="f-label" for="mlc-dataset">Dataset</label>
+              <label class="f-label" for="mlc-dataset">{{ T().train.dataset }}</label>
               <select id="mlc-dataset" class="select" (change)="setDataset($any($event).target.value)">
                 @for (d of datasets(); track d.id) {
                   <option [value]="d.id" [selected]="d.id === dataset()" [title]="d.description">{{ d.name }}</option>
                 }
               </select>
               @if (datasetInfo(dataset())?.input_shape; as sh) {
-                <span class="f-help">needs Input [{{ sh.join('×') }}]</span>
+                <span class="f-help">{{ T().train.needsInput(sh.join('×')) }}</span>
               }
               @if (isGenerative(taskName())) {
                 <span class="f-help task-note">
-                  {{ taskName() === 'diffusion'
-                    ? 'Learns to see the noise in noisy pictures — then draws new ones from pure noise.'
-                    : 'Learns to give back its input' + (analysis()?.layers?.some(isSampler) ? ', through random codes — then draws new pictures.' : '.') }}
+                  {{ taskName() === 'diffusion' ? T().train.diffusionNote
+                    : analysis()?.layers?.some(isSampler) ? T().train.vaeNote : T().train.aeNote }}
                 </span>
               }
             </div>
             <div class="btn-row">
               <button type="button" class="btn sm" [disabled]="busy() || !nodes().length" (click)="openData()">
-                <svg class="ico"><use href="#i-data"></use></svg>Data
+                <svg class="ico"><use href="#i-data"></use></svg>{{ T().train.data }}
               </button>
               <button type="button" class="btn sm" [disabled]="busy() || !nodes().length" (click)="openExport()">
-                <svg class="ico"><use href="#i-code"></use></svg>Export .py
+                <svg class="ico"><use href="#i-code"></use></svg>{{ T().train.export }}
               </button>
               <button type="button" class="btn sm" [disabled]="busy() || weightsBusy() || !nodes().length"
                 (click)="weightsInput.click()"
-                title="Load a .pt weights file saved from this graph (Save weights) or by the exported model.py">
-                <svg class="ico"><use href="#i-upload"></use></svg>{{ weightsBusy() ? 'Loading…' : 'Load weights' }}
+                [title]="T().train.loadWeightsTitle">
+                <svg class="ico"><use href="#i-upload"></use></svg>{{ weightsBusy() ? T().train.loading : T().train.loadWeights }}
               </button>
               <input #weightsInput class="weights-file" type="file" accept=".pt,.pth,application/octet-stream"
                 (change)="onWeightsFile($event)" hidden />
             </div>
             @if (loadedWeights(); as lw) {
               <div class="weights-loaded">
-                <span title="{{ lw.info.note }}"><svg class="ico"><use href="#i-upload"></use></svg> Starts from <b>{{ lw.name }}</b></span>
-                <button type="button" class="lw-x" title="Train from fresh weights instead" (click)="clearLoadedWeights()">
+                <span title="{{ lw.info.note }}"><svg class="ico"><use href="#i-upload"></use></svg> {{ T().train.startsFrom }} <b>{{ lw.name }}</b></span>
+                <button type="button" class="lw-x" [title]="T().train.freshWeights" (click)="clearLoadedWeights()">
                   <svg class="ico"><use href="#i-x"></use></svg>
                 </button>
               </div>
             }
           }
 
-          <div class="grp-h">Schedule</div>
+          <div class="grp-h">{{ T().train.schedule }}</div>
           <div class="field">
-            <div class="f-label">Epochs</div>
+            <div class="f-label">{{ T().train.epochs }}</div>
             <div class="slider-row">
-              <input class="range" type="range" min="0" [max]="EPOCH_STEPS.length - 1" step="1" aria-label="Epochs"
+              <input class="range" type="range" min="0" [max]="EPOCH_STEPS.length - 1" step="1" [attr.aria-label]="T().train.epochs"
                 [value]="ladderIdx(EPOCH_STEPS, epochs())" [style.--pct]="ladderPct(EPOCH_STEPS, epochs())"
                 (input)="epochs.set(EPOCH_STEPS[+$any($event).target.value])" />
-              <input class="input" type="number" min="1" aria-label="Epochs" [value]="epochs()"
+              <input class="input" type="number" min="1" [attr.aria-label]="T().train.epochs" [value]="epochs()"
                 (input)="epochs.set(+$any($event).target.value)" />
             </div>
-            <span class="f-help">How many times it goes through the training rows.</span>
+            <span class="f-help">{{ T().train.epochsHelp }}</span>
           </div>
           <div class="field">
-            <div class="f-label">Learning rate</div>
+            <div class="f-label">{{ T().train.lr }}</div>
             <div class="slider-row">
-              <input class="range" type="range" min="0" [max]="LR_STEPS.length - 1" step="1" aria-label="Learning rate"
+              <input class="range" type="range" min="0" [max]="LR_STEPS.length - 1" step="1" [attr.aria-label]="T().train.lr"
                 [value]="ladderIdx(LR_STEPS, lr())" [style.--pct]="ladderPct(LR_STEPS, lr())"
                 (input)="lr.set(LR_STEPS[+$any($event).target.value])" />
-              <input class="input" type="number" step="any" aria-label="Learning rate" [value]="lr()"
+              <input class="input" type="number" step="any" [attr.aria-label]="T().train.lr" [value]="lr()"
                 (input)="lr.set(+$any($event).target.value)" />
             </div>
-            <span class="f-help">How big each step of learning is: too small learns slowly, too big jumps around.</span>
+            <span class="f-help">{{ T().train.lrHelp }}</span>
           </div>
           <div class="field">
-            <div class="f-label">Batch size</div>
+            <div class="f-label">{{ T().train.batch }}</div>
             <div class="slider-row">
-              <input class="range" type="range" min="0" [max]="BATCH_STEPS.length - 1" step="1" aria-label="Batch size"
+              <input class="range" type="range" min="0" [max]="BATCH_STEPS.length - 1" step="1" [attr.aria-label]="T().train.batch"
                 [value]="ladderIdx(BATCH_STEPS, batchSize())" [style.--pct]="ladderPct(BATCH_STEPS, batchSize())"
                 (input)="batchSize.set(BATCH_STEPS[+$any($event).target.value])" />
-              <input class="input" type="number" min="1" aria-label="Batch size" [value]="batchSize()"
+              <input class="input" type="number" min="1" [attr.aria-label]="T().train.batch" [value]="batchSize()"
                 (input)="batchSize.set(+$any($event).target.value)" />
             </div>
-            <span class="f-help">Rows per step.</span>
+            <span class="f-help">{{ T().train.batchHelp }}</span>
           </div>
           <div class="field">
-            <div class="f-label">Samples</div>
+            <div class="f-label">{{ T().train.samples }}</div>
             <div class="slider-row">
-              <input class="range" type="range" min="0" [max]="SAMPLE_STEPS.length - 1" step="1" aria-label="Samples"
+              <input class="range" type="range" min="0" [max]="SAMPLE_STEPS.length - 1" step="1" [attr.aria-label]="T().train.samples"
                 [value]="ladderIdx(SAMPLE_STEPS, samples())" [style.--pct]="ladderPct(SAMPLE_STEPS, samples())"
                 (input)="samples.set(SAMPLE_STEPS[+$any($event).target.value])" />
-              <input class="input" type="number" min="1" aria-label="Samples" [value]="samples()"
+              <input class="input" type="number" min="1" [attr.aria-label]="T().train.samples" [value]="samples()"
                 (input)="samples.set(+$any($event).target.value)" />
             </div>
-            <span class="f-help">How many rows to make or take from the dataset.</span>
+            <span class="f-help">{{ T().train.samplesHelp }}</span>
           </div>
 
-          <div class="grp-h">Checks</div>
+          <div class="grp-h">{{ T().train.checks }}</div>
           <div class="field">
-            <div class="f-label">Check on new data</div>
-            <div class="seg" role="radiogroup" aria-label="Check on new data">
-              @for (c of valChoices; track c.value) {
+            <div class="f-label">{{ T().train.valCheck }}</div>
+            <div class="seg" role="radiogroup" [attr.aria-label]="T().train.valCheck">
+              @for (c of valChoices(); track c.value) {
                 <button type="button" role="radio" [attr.aria-checked]="c.value === valFraction()"
                   [class.on]="c.value === valFraction()" [title]="c.label" (click)="setValFraction(c.value)">{{ c.short }}</button>
               }
               @if (valChoiceMissing()) {
-                <button type="button" class="on" [title]="pct(valFraction()) + ' of rows'">{{ pct(valFraction()) }}</button>
+                <button type="button" class="on" [title]="T().train.ofRows(pct(valFraction()))">{{ pct(valFraction()) }}</button>
               }
             </div>
             <span class="f-help">
               @if (valFraction() > 0) {
-                {{ pct(valFraction()) }} of the rows are held out: the network never trains on them, so their accuracy
-                shows how it does on new data.
+                {{ T().train.valOn(pct(valFraction())) }}
               } @else {
-                Off: accuracy is measured on the very rows it trained on.
+                {{ T().train.valOff }}
               }
             </span>
           </div>
           <div class="field">
-            <div class="f-label">Final test</div>
-            <div class="seg" role="radiogroup" aria-label="Final test">
-              @for (c of testChoices; track c.value) {
+            <div class="f-label">{{ T().train.finalTest }}</div>
+            <div class="seg" role="radiogroup" [attr.aria-label]="T().train.finalTest">
+              @for (c of testChoices(); track c.value) {
                 <button type="button" role="radio" [attr.aria-checked]="c.value === testFraction()"
                   [class.on]="c.value === testFraction()" [title]="c.label" (click)="setTestFraction(c.value)">{{ c.short }}</button>
               }
               @if (testChoiceMissing()) {
-                <button type="button" class="on" [title]="pct(testFraction()) + ' of rows'">{{ pct(testFraction()) }}</button>
+                <button type="button" class="on" [title]="T().train.ofRows(pct(testFraction()))">{{ pct(testFraction()) }}</button>
               }
             </div>
             <span class="f-help">
               @if (testFraction() > 0) {
-                {{ pct(testFraction()) }} more are kept for one final check: not trained on, not judged per epoch. Press
-                Test when you are done tuning.
+                {{ T().train.testOn(pct(testFraction())) }}
               } @else {
-                Off: no rows are kept for a final test.
+                {{ T().train.testOff }}
               }
             </span>
           </div>
           @if (stage8() && cudaAvailable()) {
             <div class="field">
-              <div class="f-label">Device</div>
-              <div class="seg" role="radiogroup" aria-label="Device">
+              <div class="f-label">{{ T().train.device }}</div>
+              <div class="seg" role="radiogroup" [attr.aria-label]="T().train.device">
                 <button type="button" role="radio" [attr.aria-checked]="device() === 'cpu'" [class.on]="device() === 'cpu'"
                   (click)="device.set('cpu')">CPU</button>
                 <button type="button" role="radio" [attr.aria-checked]="device() === 'cuda'" [class.on]="device() === 'cuda'"
                   (click)="device.set('cuda')">GPU (CUDA)</button>
               </div>
-              <span class="f-help">CPU by default; pick GPU to train on CUDA.</span>
+              <span class="f-help">{{ T().train.deviceHelp }}</span>
             </div>
           }
           @if (stage8()) {
-            <div class="grp-h">Checkpoints</div>
+            <div class="grp-h">{{ T().train.checkpoints }}</div>
             <label class="switch">
               <input type="checkbox" [checked]="saveCheckpoint()" (change)="saveCheckpoint.set($any($event).target.checked)" />
-              <span class="track"></span><span>Save checkpoint</span>
+              <span class="track"></span><span>{{ T().train.saveCheckpoint }}</span>
             </label>
             <label class="switch">
               <input type="checkbox" [checked]="resumeCheckpoint()" (change)="resumeCheckpoint.set($any($event).target.checked)" />
-              <span class="track"></span><span>Resume from checkpoint</span>
+              <span class="track"></span><span>{{ T().train.resumeCheckpoint }}</span>
             </label>
           }
         </div>
@@ -1075,7 +1073,7 @@
     <section class="sec">
       <button type="button" class="sec-h" (click)="toggleSec('result')" [attr.aria-expanded]="isSecOpen('result')">
         <svg class="ico chev" [class.open]="isSecOpen('result')"><use href="#i-chev"></use></svg>
-        Result
+        {{ T().train.result }}
       </button>
       @if (isSecOpen('result')) {
         <div class="sec-b result">
@@ -1084,29 +1082,28 @@
               <div class="callout info">{{ an.train_note }}</div>
             } @else {
               <div class="callout info">
-                <b>Real size · {{ an.total_params | number }} parameters.</b>
-                Built on the "meta" device: every layer and shape of the real model, no memory used. It is
-                too big to train here (the limit is {{ human(an.max_train_params) }}): the mini version in the
-                library trains.
+                <b>{{ T().res.realSize((an.total_params | number : undefined : loc()) ?? '') }}</b>
+                {{ T().res.metaNote(human(an.max_train_params)) }}
               </div>
             }
           }
           @if (onceResult(); as r) {
             <div class="once">
-              <div class="once-h">Run once · {{ r.ms }} ms · {{ r.total_params | number }} parameters</div>
+              <div class="once-h">{{ T().res.onceHead(r.ms, (r.total_params | number : undefined : loc()) ?? '') }}</div>
               <div class="once-row">
-                In:
+                {{ T().res.in }}
                 @for (inp of r.inputs; track inp.id) {
                   <span class="badge once-chip" [title]="kindText(inp.kind)">{{ inp.name || inp.id }} [{{ shapeStr(inp.shape) }}]</span>
                 }
               </div>
               <div class="once-row">
-                Out: <b>[{{ shapeStr(r.output_shape) }}]</b> · mean {{ r.mean | number: '1.3-3' }} · spread
-                {{ r.std | number: '1.3-3' }} · from {{ r.min | number: '1.2-2' }} to {{ r.max | number: '1.2-2' }}
+                {{ T().res.out }} <b>[{{ shapeStr(r.output_shape) }}]</b> · {{ T().res.mean }} {{ r.mean | number: '1.3-3' : loc() }} ·
+                {{ T().res.spread }} {{ r.std | number: '1.3-3' : loc() }} · {{ T().res.from }} {{ r.min | number: '1.2-2' : loc() }}
+                {{ T().res.to }} {{ r.max | number: '1.2-2' : loc() }}
               </div>
-              <div class="once-sample" title="The first numbers of the output">{{ sampleStr(r.sample) }}</div>
+              <div class="once-sample" [title]="T().res.sampleTitle">{{ sampleStr(r.sample) }}</div>
               @if (!r.finite) {
-                <div class="once-warn">Some outputs are not finite numbers (NaN or infinity).</div>
+                <div class="once-warn">{{ T().res.notFinite }}</div>
               }
             </div>
           }
@@ -1115,18 +1112,18 @@
           }
           @if (!trainResult() && loadedWeights(); as lw) {
             <div class="weights-actions">
-              <span class="lw-label">Loaded: {{ lw.info.tensors }} tensors, {{ lw.info.params | number }} parameters</span>
+              <span class="lw-label">{{ T().res.loaded(lw.info.tensors, (lw.info.params | number : undefined : loc()) ?? '') }}</span>
               <button type="button" class="btn primary sm" [disabled]="testBusy()" (click)="onTest()"
-                title="Measure the loaded weights on the test rows">
-                <svg class="ico"><use href="#i-check"></use></svg>{{ testBusy() ? 'Testing…' : 'Test' }}
+                [title]="T().res.testTitle">
+                <svg class="ico"><use href="#i-check"></use></svg>{{ testBusy() ? T().res.testing : T().res.test }}
               </button>
             </div>
           }
           @if (busy() && !training()) {
-            <span class="f-help busy-note">Running…</span>
+            <span class="f-help busy-note">{{ T().top.running }}</span>
           }
           @if (runError() && runErrorInfo()?.code) {
-            <div class="callout err">{{ runErrorInfo()?.title }} — see Problems on the canvas, with fixes.</div>
+            <div class="callout err">{{ T().res.seeProblems(runErrorInfo()?.title) }}</div>
           } @else if (runError()) {
             <div class="callout err">
               {{ runError() }}
@@ -1136,7 +1133,7 @@
             </div>
           } @else if (!diagnosis() && analysisError(); as ae) {
             <div class="callout warn">
-              <div>The graph does not build yet: {{ ae.message }}</div>
+              <div>{{ T().res.notBuilt(ae.message) }}</div>
               @if (ae.hint) {
                 <div class="hint-line">→ {{ ae.hint }}</div>
               }
@@ -1152,23 +1149,23 @@
           }
           @if (proposals().length) {
             <div class="fixes">
-              <div class="grp-h">Smart adapter</div>
+              <div class="grp-h">{{ T().res.smartAdapter }}</div>
               @for (p of proposals(); track p.source_id + '>' + p.target_id) {
                 <div class="fix">
                   <span class="f-help">{{ p.reason }}</span>
-                  <button type="button" class="btn primary sm block" (click)="applyProposal(p)">Insert {{ p.adapter_type }}</button>
+                  <button type="button" class="btn primary sm block" (click)="applyProposal(p)">{{ T().res.insert(p.adapter_type) }}</button>
                 </div>
               }
             </div>
           }
           @if (buildResult(); as b) {
-            <div class="kv"><span>Parameters</span><b>{{ b.total_params | number }}</b></div>
-            <div class="kv"><span>Layers</span><b>{{ b.layers.length }}</b></div>
+            <div class="kv"><span>{{ T().res.parameters }}</span><b>{{ b.total_params | number : undefined : loc() }}</b></div>
+            <div class="kv"><span>{{ T().res.layers }}</span><b>{{ b.layers.length }}</b></div>
             <div class="order">{{ b.order.join(' → ') }}</div>
           }
           @if (training() && curveLoss().length) {
             <div class="live-h">
-              <span class="live-dot"></span>Training live · epoch {{ trainLive()?.epoch }} / {{ trainLive()?.epochs }}
+              <span class="live-dot"></span>{{ T().res.live(trainLive()?.epoch, trainLive()?.epochs) }}
               <span class="live-pct">{{ trainPctText() }}</span>
             </div>
             <div class="progress"><span [style.--p]="trainPct()"></span></div>
@@ -1176,7 +1173,7 @@
               <polygon class="area" [attr.points]="areaOf(lossPoints())"></polygon>
               <polyline [attr.points]="lossPoints()"></polyline>
             </svg>
-            <span class="f-help">loss · {{ curveLoss().length | number }} steps</span>
+            <span class="f-help">{{ T().res.lossSteps((curveLoss().length | number : undefined : loc()) ?? '') }}</span>
             @if (curveAcc().length) {
               <svg class="spark acc" [class.has-val]="curveValAcc().length > 0" viewBox="0 0 220 60" preserveAspectRatio="none">
                 <polyline class="train-line" [attr.points]="accPoints()"></polyline>
@@ -1187,7 +1184,7 @@
             }
             @if (liveGallery().length) {
               <div class="gallery">
-                <div class="gal-h">After epoch {{ liveGalleryEpoch() }}</div>
+                <div class="gal-h">{{ T().res.afterEpoch(liveGalleryEpoch()) }}</div>
                 <div class="gal-grid">
                   @for (g of liveGallery(); track $index) {
                     <figure><img [src]="imgUrl(g)" [alt]="g.label" /><figcaption>{{ g.label }}</figcaption></figure>
@@ -1200,17 +1197,17 @@
             @if (isGenerative(t.task)) {
               <div class="kv kv-main" [class.kv-good]="t.fit === 'generalises'" [class.kv-bad]="t.fit === 'overfits'"
                 [title]="t.loss_name ?? ''">
-                <span>Error on new pictures</span><b>{{ (t.final_val_loss ?? t.final_loss) | number: '1.4-4' }}</b>
+                <span>{{ T().fit.errNew }}</span><b>{{ (t.final_val_loss ?? t.final_loss) | number: '1.4-4' : loc() }}</b>
               </div>
-              <div class="kv"><span>On training pictures</span><b>{{ t.final_loss | number: '1.4-4' }}</b></div>
+              <div class="kv"><span>{{ T().fit.errTrain }}</span><b>{{ t.final_loss | number: '1.4-4' : loc() }}</b></div>
               @if (t.final_kl) {
-                <div class="kv" title="The reconstruction error, and how far the codes are from N(0, I) (per number)">
-                  <span>Reconstruction · KL</span><b>{{ t.final_recon | number: '1.4-4' }} · {{ t.final_kl | number: '1.4-4' }}</b>
+                <div class="kv" [title]="T().fit.klTitle">
+                  <span>{{ T().fit.reconKl }}</span><b>{{ t.final_recon | number: '1.4-4' : loc() }} · {{ t.final_kl | number: '1.4-4' : loc() }}</b>
                 </div>
               }
-              <div class="kv"><span>Error measured</span><b class="kv-small">{{ t.loss_name }}</b></div>
-              <div class="kv" title="Pictures trained on / judged after every epoch / kept for the final test">
-                <span>Pictures · train / check / test</span>
+              <div class="kv"><span>{{ T().fit.errMeasured }}</span><b class="kv-small">{{ t.loss_name }}</b></div>
+              <div class="kv" [title]="T().fit.picsTitle">
+                <span>{{ T().fit.pics }}</span>
                 <b>{{ t.train_samples }} / {{ t.val_samples }} / {{ t.test_samples }}</b>
               </div>
             } @else if (t.final_val_accuracy != null) {
@@ -1218,26 +1215,26 @@
                 class="kv kv-main"
                 [class.kv-good]="t.fit === 'generalises'"
                 [class.kv-bad]="t.fit === 'overfits' || t.fit === 'underfits'"
-                title="Accuracy on the rows held out from training: how it does on new data"
+                [title]="T().fit.onNewTitle"
               >
-                <span>On new data</span><b>{{ t.final_val_accuracy | number: '1.3-3' }}</b>
+                <span>{{ T().fit.onNew }}</span><b>{{ t.final_val_accuracy | number: '1.3-3' : loc() }}</b>
               </div>
-              <div class="kv" title="Accuracy on the rows the network trained on">
-                <span>On training rows</span><b>{{ t.final_accuracy | number: '1.3-3' }}</b>
+              <div class="kv" [title]="T().fit.onTrainTitle">
+                <span>{{ T().fit.onTrain }}</span><b>{{ t.final_accuracy | number: '1.3-3' : loc() }}</b>
               </div>
-              <div class="kv"><span>Loss · new / training</span>
-                <b>{{ t.final_val_loss | number: '1.4-4' }} / {{ t.final_loss | number: '1.4-4' }}</b></div>
+              <div class="kv"><span>{{ T().fit.lossNewTrain }}</span>
+                <b>{{ t.final_val_loss | number: '1.4-4' : loc() }} / {{ t.final_loss | number: '1.4-4' : loc() }}</b></div>
               @if (t.test_samples) {
-                <div class="kv" title="Rows trained on / judged after every epoch / kept for the final test">
-                  <span>Rows · train / check / test</span>
+                <div class="kv" [title]="T().fit.rowsTitle">
+                  <span>{{ T().fit.rows3 }}</span>
                   <b>{{ t.train_samples }} / {{ t.val_samples }} / {{ t.test_samples }}</b>
                 </div>
               } @else {
-                <div class="kv"><span>Rows · trained / held out</span><b>{{ t.train_samples }} / {{ t.val_samples }}</b></div>
+                <div class="kv"><span>{{ T().fit.rows2 }}</span><b>{{ t.train_samples }} / {{ t.val_samples }}</b></div>
               }
             } @else {
-              <div class="kv"><span>Accuracy (training rows)</span><b>{{ t.final_accuracy | number: '1.3-3' }}</b></div>
-              <div class="kv"><span>Final loss</span><b>{{ t.final_loss | number: '1.4-4' }}</b></div>
+              <div class="kv"><span>{{ T().fit.accTrain }}</span><b>{{ t.final_accuracy | number: '1.3-3' : loc() }}</b></div>
+              <div class="kv"><span>{{ T().fit.finalLoss }}</span><b>{{ t.final_loss | number: '1.4-4' : loc() }}</b></div>
             }
             @if (t.fit_note) {
               <div class="fit" [class.fit-good]="t.fit === 'generalises'">
@@ -1247,19 +1244,19 @@
             @for (w of t.warnings ?? []; track $index) {
               <div class="train-warn">{{ w }}</div>
             }
-            <div class="kv"><span>Steps</span><b>{{ t.steps | number }}</b></div>
+            <div class="kv"><span>{{ T().fit.steps }}</span><b>{{ t.steps | number : undefined : loc() }}</b></div>
             @if (t.seconds != null) {
-              <div class="kv" title="Training time on the server"><span>Time</span><b>{{ t.seconds | number: '1.2-2' }} s</b></div>
+              <div class="kv" [title]="T().fit.timeTitle"><span>{{ T().fit.time }}</span><b>{{ T().fit.seconds((t.seconds | number: '1.2-2' : loc()) ?? '') }}</b></div>
             }
             @if (t.run_id) {
               <div class="weights-actions">
-                <button type="button" class="btn sm" (click)="onSaveWeights()" title="Download the trained weights (.pt)">
-                  <svg class="ico"><use href="#i-save"></use></svg>Save weights
+                <button type="button" class="btn sm" (click)="onSaveWeights()" [title]="T().fit.saveWeightsTitle">
+                  <svg class="ico"><use href="#i-save"></use></svg>{{ T().fit.saveWeights }}
                 </button>
                 @if (t.test_samples) {
                   <button type="button" class="btn primary sm" [disabled]="testBusy()" (click)="onTest()"
-                    title="Measure these weights on the test rows: used for nothing else">
-                    <svg class="ico"><use href="#i-check"></use></svg>{{ testBusy() ? 'Testing…' : 'Test' }}
+                    [title]="T().fit.testTitle">
+                    <svg class="ico"><use href="#i-check"></use></svg>{{ testBusy() ? T().res.testing : T().res.test }}
                   </button>
                 }
               </div>
@@ -1267,9 +1264,9 @@
             @if (isGenerative(t.task)) {
               <div class="gallery">
                 <div class="gal-h">
-                  {{ drawResult() ? 'Drawn · ' + drawResult()!.ms + ' ms'
-                    : t.task === 'diffusion' ? 'Drawn by the trained network'
-                    : 'Originals, reconstructions' + (t.draw_free ? ' and new pictures' : '') }}
+                  {{ drawResult() ? T().fit.drawn(drawResult()!.ms)
+                    : t.task === 'diffusion' ? T().fit.drawnByNet
+                    : t.draw_free ? T().fit.originalsNew : T().fit.originals }}
                 </div>
                 <div class="gal-grid">
                   @for (g of drawResult()?.images ?? t.gallery ?? []; track $index) {
@@ -1282,36 +1279,36 @@
               </div>
               @if (t.run_id) {
                 <div class="gen-box">
-                  <div class="grp-h"><svg class="ico"><use href="#i-brush"></use></svg>Draw with your model</div>
+                  <div class="grp-h"><svg class="ico"><use href="#i-brush"></use></svg>{{ T().fit.drawWith }}</div>
                   <div class="gen-controls">
                     @if (t.draw_classes) {
-                      <label>Class
+                      <label>{{ T().fit.cls }}
                         <select class="select" (change)="drawLabel.set($any($event).target.value)">
-                          <option value="" [selected]="drawLabel() === ''">one of each</option>
+                          <option value="" [selected]="drawLabel() === ''">{{ T().fit.oneOfEach }}</option>
                           @for (c of drawClassOptions(); track c) {
                             <option [value]="c" [selected]="drawLabel() === '' + c">{{ c }}</option>
                           }
                         </select>
                       </label>
                     }
-                    <label>How many <input class="input" type="number" min="1" max="64" [value]="drawCount()"
+                    <label>{{ T().fit.howMany }} <input class="input" type="number" min="1" max="64" [value]="drawCount()"
                       (input)="drawCount.set(+$any($event).target.value || 10)" /></label>
                     @if (t.task === 'diffusion') {
-                      <label title="More steps: cleaner pictures, slower">Steps <input class="input" type="number" min="1"
+                      <label [title]="T().fit.stepsTitle">{{ T().fit.steps }} <input class="input" type="number" min="1"
                         max="1000" [value]="drawSteps()" (input)="drawSteps.set(+$any($event).target.value || 50)" /></label>
                       @if (t.draw_classes && t.draw_free) {
-                        <label title="How strongly the class steers the picture (1 = no extra push)">Guidance
+                        <label [title]="T().fit.guidanceTitle">{{ T().fit.guidance }}
                           <select class="select" (change)="drawGuidance.set(+$any($event).target.value)">
-                            <option value="1" [selected]="drawGuidance() === 1">1 · off</option>
+                            <option value="1" [selected]="drawGuidance() === 1">{{ T().fit.g1 }}</option>
                             <option value="2" [selected]="drawGuidance() === 2">2</option>
                             <option value="3" [selected]="drawGuidance() === 3">3</option>
-                            <option value="5" [selected]="drawGuidance() === 5">5 · strong</option>
+                            <option value="5" [selected]="drawGuidance() === 5">{{ T().fit.g5 }}</option>
                           </select>
                         </label>
                       }
                     }
                     <button type="button" class="btn primary sm" [disabled]="drawBusy()" (click)="onDraw()">
-                      <svg class="ico"><use href="#i-brush"></use></svg>{{ drawBusy() ? 'Drawing…' : 'Draw' }}
+                      <svg class="ico"><use href="#i-brush"></use></svg>{{ drawBusy() ? T().fit.drawing : T().fit.draw }}
                     </button>
                   </div>
                   @if (drawError()) {
@@ -1322,22 +1319,22 @@
             }
             @if (dataset() === 'text' && t.run_id) {
               <div class="gen-box">
-                <div class="grp-h"><svg class="ico"><use href="#i-pen"></use></svg>Write with your model</div>
-                <textarea class="textarea gen-prompt-ta" rows="2" placeholder="Start a sentence… (empty: the text's beginning)"
+                <div class="grp-h"><svg class="ico"><use href="#i-pen"></use></svg>{{ T().fit.writeWith }}</div>
+                <textarea class="textarea gen-prompt-ta" rows="2" [placeholder]="T().fit.prompt"
                   [value]="genPrompt()" (input)="genPrompt.set($any($event).target.value)"></textarea>
                 <div class="gen-controls">
-                  <label>Length <input class="input" type="number" min="1" max="2000" [value]="genLength()"
+                  <label>{{ T().fit.length }} <input class="input" type="number" min="1" max="2000" [value]="genLength()"
                     (input)="genLength.set(+$any($event).target.value || 200)" /></label>
-                  <label title="0 = always the most likely character; higher = bolder">Boldness
+                  <label [title]="T().fit.boldTitle">{{ T().fit.boldness }}
                     <select class="select" (change)="genTemperature.set(+$any($event).target.value)">
-                      <option value="0" [selected]="genTemperature() === 0">0 · most likely</option>
+                      <option value="0" [selected]="genTemperature() === 0">{{ T().fit.b0 }}</option>
                       <option value="0.5" [selected]="genTemperature() === 0.5">0.5</option>
                       <option value="0.8" [selected]="genTemperature() === 0.8">0.8</option>
-                      <option value="1.2" [selected]="genTemperature() === 1.2">1.2 · bold</option>
+                      <option value="1.2" [selected]="genTemperature() === 1.2">{{ T().fit.b12 }}</option>
                     </select>
                   </label>
                   <button type="button" class="btn primary sm" [disabled]="genBusy()" (click)="onGenerate()">
-                    <svg class="ico"><use href="#i-pen"></use></svg>{{ genBusy() ? 'Writing…' : 'Write' }}
+                    <svg class="ico"><use href="#i-pen"></use></svg>{{ genBusy() ? T().fit.writing : T().fit.write }}
                   </button>
                 </div>
                 @if (genError()) {
@@ -1350,18 +1347,18 @@
             }
             @if (t.checkpoint) {
               <div class="kv">
-                <span>Checkpoint</span>
-                <b>saved{{ t.best_accuracy != null ? (t.final_val_accuracy != null ? ' · best on new data ' : ' · best ') + (t.best_accuracy | number: '1.3-3') : '' }}</b>
+                <span>{{ T().fit.checkpoint }}</span>
+                <b>{{ T().fit.saved }}{{ t.best_accuracy != null ? (t.final_val_accuracy != null ? T().fit.bestNew : T().fit.best) + (t.best_accuracy | number: '1.3-3' : loc()) : '' }}</b>
               </div>
             }
             @if (t.resumed) {
-              <div class="kv"><span>Resumed</span><b>from checkpoint</b></div>
+              <div class="kv"><span>{{ T().fit.resumed }}</span><b>{{ T().fit.fromCheckpoint }}</b></div>
             }
             <svg class="spark" viewBox="0 0 220 60" preserveAspectRatio="none">
               <polygon class="area" [attr.points]="areaOf(lossPoints())"></polygon>
               <polyline [attr.points]="lossPoints()"></polyline>
             </svg>
-            <span class="f-help">loss curve · {{ t.device }}</span>
+            <span class="f-help">{{ T().fit.lossCurve(t.device) }}</span>
             @if (t.acc_curve?.length) {
               <svg class="spark acc" [class.has-val]="!!t.val_acc_curve?.length" viewBox="0 0 220 60" preserveAspectRatio="none">
                 <polyline class="train-line" [attr.points]="accPoints()"></polyline>
@@ -1371,11 +1368,11 @@
               </svg>
               @if (t.val_acc_curve?.length) {
                 <span class="f-help acc-legend">
-                  accuracy per epoch (0–1) · <span class="lg-val">━ new data</span> ·
-                  <span class="lg-train">┅ training rows</span>
+                  {{ T().fit.accLegend }} <span class="lg-val">{{ T().fit.newData }}</span> ·
+                  <span class="lg-train">{{ T().fit.trainRows }}</span>
                 </span>
               } @else {
-                <span class="f-help">accuracy curve · per epoch (0–1)</span>
+                <span class="f-help">{{ T().fit.accCurve }}</span>
               }
             }
           }
@@ -1384,25 +1381,25 @@
           }
           @if (shownTest(); as ft) {
             <div class="final-test">
-              <div class="grp-h">Final test · {{ ft.samples }} rows used for nothing else</div>
+              <div class="grp-h">{{ T().fit.finalTest(ft.samples) }}</div>
               @if (isGenerative(ft.task)) {
                 <div class="kv kv-main" [class.kv-good]="ft.same_split === true && !ft.warnings?.length">
-                  <span>Error on test pictures</span><b>{{ ft.loss | number: '1.4-4' }}</b>
+                  <span>{{ T().fit.errTest }}</span><b>{{ ft.loss | number: '1.4-4' : loc() }}</b>
                 </div>
                 @if (ft.val_loss != null) {
-                  <div class="kv"><span>On validation pictures</span><b>{{ ft.val_loss | number: '1.4-4' }}</b></div>
+                  <div class="kv"><span>{{ T().fit.onValPics }}</span><b>{{ ft.val_loss | number: '1.4-4' : loc() }}</b></div>
                 }
               } @else {
                 <div class="kv kv-main" [class.kv-good]="ft.same_split === true && !ft.warnings?.length">
-                  <span>On test rows</span><b>{{ ft.accuracy | number: '1.3-3' }}</b>
+                  <span>{{ T().fit.onTest }}</span><b>{{ ft.accuracy | number: '1.3-3' : loc() }}</b>
                 </div>
                 @if (ft.val_accuracy != null) {
-                  <div class="kv"><span>On validation rows</span><b>{{ ft.val_accuracy | number: '1.3-3' }}</b></div>
+                  <div class="kv"><span>{{ T().fit.onVal }}</span><b>{{ ft.val_accuracy | number: '1.3-3' : loc() }}</b></div>
                 }
-                <div class="kv"><span>Test loss</span><b>{{ ft.loss | number: '1.4-4' }}</b></div>
+                <div class="kv"><span>{{ T().fit.testLoss }}</span><b>{{ ft.loss | number: '1.4-4' : loc() }}</b></div>
               }
               @if (ft.note) {
-                <div class="fit" [class.fit-good]="ft.note.startsWith('Confirmed')">{{ ft.note }}</div>
+                <div class="fit" [class.fit-good]="ft.confirmed === true">{{ ft.note }}</div>
               }
               @for (w of ft.warnings ?? []; track $index) {
                 <div class="train-warn">{{ w }}</div>
@@ -1410,7 +1407,7 @@
             </div>
           }
           @if (!busy() && !trainResult() && !buildResult() && !onceResult() && !runError() && !shownTest() && !inspectOnly()) {
-            <span class="f-help">Build, Run once or Train — the result shows here, and on the Output node.</span>
+            <span class="f-help">{{ T().fit.empty }}</span>
           }
         </div>
       }
@@ -1493,41 +1490,40 @@
   <div class="overlay" (click)="closeData()">
     <div class="sheet" (click)="$event.stopPropagation()">
       <div class="sheet-h">
-        <span><svg class="ico"><use href="#i-data"></use></svg>Training data</span>
-        <button type="button" class="btn ghost sm icon" title="Close" (click)="closeData()"><svg class="ico"><use href="#i-x"></use></svg></button>
+        <span><svg class="ico"><use href="#i-data"></use></svg>{{ T().data.title }}</span>
+        <button type="button" class="btn ghost sm icon" [title]="T().data.close" (click)="closeData()"><svg class="ico"><use href="#i-x"></use></svg></button>
       </div>
       <div class="sheet-body">
         @if (dataset() === 'text') {
           <div class="custom-ed text-ed">
             <div class="custom-hint">
-              Your text: a book, notes, letters, code — anything. The network learns to continue it, one
-              character at a time (every character is a token), then writes from your prompt.
+              {{ T().data.textHint }}
             </div>
             <textarea
               class="textarea custom-ta text-ta"
               rows="9"
-              placeholder="Paste your text here…"
+              [placeholder]="T().data.textPh"
               [value]="textData()"
               (input)="setTextData($any($event).target.value)"
             ></textarea>
             <div class="custom-actions">
-              <button type="button" class="btn primary sm" (click)="applyText()">Apply &amp; preview</button>
+              <button type="button" class="btn primary sm" (click)="applyText()">{{ T().data.apply }}</button>
               <label class="link-btn file-btn">
-                Upload .txt
+                {{ T().data.uploadTxt }}
                 <input type="file" accept=".txt,.md,text/*" (change)="onTextFile($event)" hidden />
               </label>
-              <button type="button" class="link-btn" (click)="useExampleText()">Use the example</button>
+              <button type="button" class="link-btn" (click)="useExampleText()">{{ T().data.useExample }}</button>
             </div>
             @if (textData()) {
               <div class="text-stats">
-                {{ textData().length | number }} characters · {{ textDistinct() }} different
+                {{ T().data.textStats(textData().length, (textData().length | number : undefined : loc()) ?? '', textDistinct()) }}
                 @if (networkVocab(); as nv) {
-                  · the network scores {{ nv }}
+                  {{ T().data.netScores(nv) }}
                 }
                 @if (networkVocab() != null && textDistinct() > networkVocab()!) {
                   <button type="button" class="btn sm" (click)="fitVocabulary()"
-                    title="Set the Embedding's and the LM head's vocabulary to the text's characters">
-                    Fit vocabulary ({{ textDistinct() }})
+                    [title]="T().data.fitVocabTitle">
+                    {{ T().data.fitVocab(textDistinct()) }}
                   </button>
                 }
               </div>
@@ -1540,8 +1536,7 @@
         @if (dataset() === 'custom') {
           <div class="custom-ed">
             <div class="custom-hint">
-              One example per line: the features, then a whole-number class label (comma or space
-              separated). Lines starting with # are ignored. Features must match the Input shape.
+              {{ T().data.customHint }}
             </div>
             <textarea
               class="textarea custom-ta"
@@ -1551,13 +1546,13 @@
               (input)="customText.set($any($event).target.value)"
             ></textarea>
             <div class="custom-actions">
-              <button type="button" class="btn primary sm" (click)="applyCustom()">Apply &amp; preview</button>
+              <button type="button" class="btn primary sm" (click)="applyCustom()">{{ T().data.apply }}</button>
               <label class="link-btn file-btn">
-                Upload CSV
+                {{ T().data.uploadCsv }}
                 <input type="file" accept=".csv,.txt,text/*" (change)="onCustomFile($event)" hidden />
               </label>
               @if (customRows().length) {
-                <span class="f-help">{{ customRows().length }} rows</span>
+                <span class="f-help">{{ T().data.nRows(customRows().length) }}</span>
               }
             </div>
             @if (customError()) {
@@ -1566,7 +1561,7 @@
           </div>
         }
         @if (overlayBusy()) {
-          <span class="f-help">Loading…</span>
+          <span class="f-help">{{ T().train.loading }}</span>
         }
         @if (overlayError()) {
           <div class="callout err">{{ overlayError() }}</div>
@@ -1576,15 +1571,15 @@
             <div class="dp-title"><b>{{ p.dataset_name }}</b></div>
             <div class="dp-desc">{{ p.description }}</div>
             <div class="dp-facts">
-              <span>input [{{ p.input_shape.join('×') }}]</span>
-              <span>{{ p.feature_count | number }} features · {{ p.dtype }}</span>
-              <span>{{ p.num_classes }} classes</span>
-              <span>{{ p.num_samples | number }} samples</span>
+              <span>{{ T().data.input(p.input_shape.join('×')) }}</span>
+              <span>{{ T().data.features(p.feature_count, (p.feature_count | number : undefined : loc()) ?? '', p.dtype) }}</span>
+              <span>{{ T().data.classes(p.num_classes) }}</span>
+              <span>{{ T().data.samples(p.num_samples, (p.num_samples | number : undefined : loc()) ?? '') }}</span>
               @if (p.val_samples || p.test_samples) {
                 <span>
-                  {{ p.train_samples | number }} trained on · {{ p.val_samples | number }} held out
+                  {{ T().data.split2((p.train_samples | number : undefined : loc()) ?? '', (p.val_samples | number : undefined : loc()) ?? '') }}
                   @if (p.test_samples) {
-                    · {{ p.test_samples | number }} for the final test
+                    {{ T().data.forTest((p.test_samples | number : undefined : loc()) ?? '') }}
                   }
                 </span>
               }
@@ -1592,7 +1587,7 @@
           </div>
           <table class="dp-table">
             <thead>
-              <tr><th>label</th><th>features</th><th>part</th></tr>
+              <tr><th>{{ T().data.thLabel }}</th><th>{{ T().data.thFeatures }}</th><th>{{ T().data.thPart }}</th></tr>
             </thead>
             <tbody>
               @for (r of p.rows; track $index) {
@@ -1605,26 +1600,25 @@
                     <td class="dp-vals">{{ rowValues(r) }}</td>
                   }
                   <td class="dp-split">
-                    {{ r.split === 'validation' ? 'new data' : r.split === 'test' ? 'final test' : 'training' }}
+                    {{ r.split === 'validation' ? T().data.partNew : r.split === 'test' ? T().data.partTest : T().data.partTrain }}
                   </td>
                 </tr>
               }
             </tbody>
           </table>
           @if (p.dataset === 'custom') {
-            <span class="f-help">Your rows, as the model will see them.</span>
+            <span class="f-help">{{ T().data.yourRows }}</span>
           } @else {
-            <span class="f-help">The exact first rows of the data (same dataset &amp; seed).</span>
+            <span class="f-help">{{ T().data.firstRows }}</span>
           }
           @if (p.val_samples) {
             <span class="f-help">
-              Rows marked <b>new data</b> are held out: the network never trains on them, and they show how it does
-              on data it has not seen.
+              {{ T().data.newNote1 }} <b>{{ T().data.partNew }}</b> {{ T().data.newNote2 }}
             </span>
           }
           @if (p.test_samples) {
             <span class="f-help">
-              Rows marked <b>final test</b> are kept for Test: used neither for training nor for judging the epochs.
+              {{ T().data.testNote1 }} <b>{{ T().data.partTest }}</b> {{ T().data.testNote2 }}
             </span>
           }
         }
@@ -1638,23 +1632,23 @@
   <div class="overlay" (click)="closeExport()">
     <div class="sheet sheet-wide" (click)="$event.stopPropagation()">
       <div class="sheet-h">
-        <span><svg class="ico"><use href="#i-code"></use></svg>Export · PyTorch</span>
+        <span><svg class="ico"><use href="#i-code"></use></svg>{{ T().exp.title }}</span>
         <span class="sheet-actions">
           <button type="button" class="btn sm" [disabled]="!exportCode()" (click)="copyCode()">
-            <svg class="ico"><use [attr.href]="exportCopied() ? '#i-check' : '#i-copy'"></use></svg>{{ exportCopied() ? 'Copied' : 'Copy' }}
+            <svg class="ico"><use [attr.href]="exportCopied() ? '#i-check' : '#i-copy'"></use></svg>{{ exportCopied() ? T().exp.copied : T().exp.copy }}
           </button>
-          <button type="button" class="btn ghost sm icon" title="Close" (click)="closeExport()"><svg class="ico"><use href="#i-x"></use></svg></button>
+          <button type="button" class="btn ghost sm icon" [title]="T().data.close" (click)="closeExport()"><svg class="ico"><use href="#i-x"></use></svg></button>
         </span>
       </div>
       <div class="sheet-body">
         @if (overlayBusy()) {
-          <span class="f-help">Generating…</span>
+          <span class="f-help">{{ T().exp.generating }}</span>
         }
         @if (overlayError()) {
           <div class="callout err">{{ overlayError() }}</div>
         }
         @if (exportCode()) {
-          <span class="f-help">Standalone <code>model.py</code> — depends only on torch.</span>
+          <span class="f-help">{{ T().exp.standalone1 }} <code>model.py</code> {{ T().exp.standalone2 }}</span>
           <pre class="code">{{ exportCode() }}</pre>
         }
       </div>
@@ -1667,28 +1661,28 @@
   <div class="overlay" (click)="cheatOpen.set(false)">
     <div class="sheet sheet-wide" (click)="$event.stopPropagation()">
       <div class="sheet-h">
-        <span><svg class="ico"><use href="#i-keyboard"></use></svg>Keyboard and mouse</span>
-        <button type="button" class="btn ghost sm icon" title="Close (Esc)" (click)="cheatOpen.set(false)">
+        <span><svg class="ico"><use href="#i-keyboard"></use></svg>{{ T().cheat.title }}</span>
+        <button type="button" class="btn ghost sm icon" [title]="T().view.close" (click)="cheatOpen.set(false)">
           <svg class="ico"><use href="#i-x"></use></svg>
         </button>
       </div>
       <div class="sheet-body cheat">
         @for (g of CHEAT; track g.group) {
           <section>
-            <div class="pj-h">{{ g.group }}</div>
+            <div class="pj-h">{{ T().scGroup[g.group] }}</div>
             @for (k of g.items; track k.keys) {
-              <div class="cheat-row"><span>{{ k.label }}</span><kbd>{{ k.keys }}</kbd></div>
+              <div class="cheat-row"><span>{{ T().sc[k.action] }}</span><kbd>{{ k.keys }}</kbd></div>
             }
           </section>
         }
         <section>
-          <div class="pj-h">Mouse</div>
-          <div class="cheat-row"><span>Add a layer where you drop it</span><kbd>drag from the palette</kbd></div>
-          <div class="cheat-row"><span>Connect two layers</span><kbd>drag from a bottom port</kbd></div>
-          <div class="cheat-row"><span>Add to / remove from the selection</span><kbd>Shift+click</kbd></div>
-          <div class="cheat-row"><span>Select with a box</span><kbd>Shift+drag the canvas</kbd></div>
-          <div class="cheat-row"><span>More actions</span><kbd>right-click</kbd></div>
-          <div class="cheat-row"><span>Move around · zoom</span><kbd>drag the canvas · wheel</kbd></div>
+          <div class="pj-h">{{ T().cheat.mouse }}</div>
+          <div class="cheat-row"><span>{{ T().cheat.addLayer }}</span><kbd>{{ T().cheat.addLayerKey }}</kbd></div>
+          <div class="cheat-row"><span>{{ T().cheat.connect }}</span><kbd>{{ T().cheat.connectKey }}</kbd></div>
+          <div class="cheat-row"><span>{{ T().cheat.toggleSel }}</span><kbd>{{ T().cheat.toggleSelKey }}</kbd></div>
+          <div class="cheat-row"><span>{{ T().cheat.box }}</span><kbd>{{ T().cheat.boxKey }}</kbd></div>
+          <div class="cheat-row"><span>{{ T().cheat.more }}</span><kbd>{{ T().cheat.moreKey }}</kbd></div>
+          <div class="cheat-row"><span>{{ T().cheat.move }}</span><kbd>{{ T().cheat.moveKey }}</kbd></div>
         </section>
       </div>
     </div>
@@ -1700,12 +1694,12 @@
   <div class="overlay" (click)="closeProjects()">
     <div class="sheet sheet-wide" (click)="$event.stopPropagation()">
       <div class="sheet-h">
-        <span><svg class="ico"><use href="#i-open"></use></svg>Projects</span>
-        <button type="button" class="btn ghost sm icon" title="Close" (click)="closeProjects()"><svg class="ico"><use href="#i-x"></use></svg></button>
+        <span><svg class="ico"><use href="#i-open"></use></svg>{{ T().proj.title }}</span>
+        <button type="button" class="btn ghost sm icon" [title]="T().data.close" (click)="closeProjects()"><svg class="ico"><use href="#i-x"></use></svg></button>
       </div>
       <div class="sheet-body projects">
         <section class="pj-current">
-          <label class="f-label" for="pj-name">Name</label>
+          <label class="f-label" for="pj-name">{{ T().proj.name }}</label>
           <input
             id="pj-name"
             class="input pj-input"
@@ -1713,57 +1707,57 @@
             [value]="projectName()"
             (input)="projectName.set($any($event).target.value)"
           />
-          <label class="f-label pj-label" for="pj-desc">Description</label>
+          <label class="f-label pj-label" for="pj-desc">{{ T().proj.description }}</label>
           <textarea
             id="pj-desc"
             class="textarea pj-input"
             rows="2"
             maxlength="2000"
-            placeholder="What is this network for? (optional)"
+            [placeholder]="T().proj.descPh"
             [value]="projectDesc()"
             (input)="projectDesc.set($any($event).target.value)"
           ></textarea>
           <div class="pj-status" [class.warn]="autosaveError()">{{ saveTooltip() }}</div>
           <div class="pj-actions">
-            <button type="button" class="btn primary sm" (click)="saveProject()"><svg class="ico"><use href="#i-save"></use></svg>Save</button>
-            <button type="button" class="btn sm" (click)="saveLocal(true)">Save as copy</button>
-            <button type="button" class="btn sm" (click)="downloadProject()">Download .mlc.json</button>
+            <button type="button" class="btn primary sm" (click)="saveProject()"><svg class="ico"><use href="#i-save"></use></svg>{{ T().proj.save }}</button>
+            <button type="button" class="btn sm" (click)="saveLocal(true)">{{ T().proj.saveCopy }}</button>
+            <button type="button" class="btn sm" (click)="downloadProject()">{{ T().proj.download }}</button>
             @if (serverEnabled() && origin() !== 'server') {
-              <button type="button" class="btn sm" [disabled]="serverBusy()" (click)="saveToServer()">Save to server</button>
+              <button type="button" class="btn sm" [disabled]="serverBusy()" (click)="saveToServer()">{{ T().proj.saveServer }}</button>
             }
-            <button type="button" class="btn ghost sm" [disabled]="busy()" (click)="newProject()">New project</button>
+            <button type="button" class="btn ghost sm" [disabled]="busy()" (click)="newProject()">{{ T().proj.newProject }}</button>
           </div>
         </section>
 
         <section>
-          <div class="pj-h">Open a file</div>
+          <div class="pj-h">{{ T().proj.openFile }}</div>
           <label class="link-btn file-btn">
-            Choose a .mlc.json file…
+            {{ T().proj.chooseFile }}
             <input type="file" accept=".json,application/json" (change)="onProjectFile($event)" hidden />
           </label>
-          <span class="f-help pj-or">or drop it onto the canvas</span>
+          <span class="f-help pj-or">{{ T().proj.orDrop }}</span>
         </section>
 
         <section>
-          <div class="pj-h">Recent · saved in this browser</div>
+          <div class="pj-h">{{ T().proj.recent }}</div>
           @for (p of localProjects(); track p.id) {
             <div class="pj-row" [class.cur]="origin() === 'browser' && p.id === localId()">
               <button type="button" class="pj-open" [disabled]="busy()" (click)="openLocal(p.id)">
                 <span class="pj-name">{{ p.name }}</span>
-                <span class="pj-meta">{{ p.node_count }} nodes · {{ p.updated_at | date: 'd MMM y, HH:mm' }}</span>
+                <span class="pj-meta">{{ T().proj.nodes(p.node_count) }} · {{ p.updated_at | date: 'd MMM y, HH:mm' : undefined : loc() }}</span>
               </button>
-              <button type="button" class="btn ghost sm icon pj-del" title="Delete from this browser" (click)="deleteLocal(p)">
+              <button type="button" class="btn ghost sm icon pj-del" [title]="T().proj.deleteLocal" (click)="deleteLocal(p)">
                 <svg class="ico"><use href="#i-x"></use></svg>
               </button>
             </div>
           } @empty {
-            <span class="f-help">Nothing saved yet — press Save (Ctrl+S) to keep this project here.</span>
+            <span class="f-help">{{ T().proj.noneLocal }}</span>
           }
         </section>
 
         @if (serverEnabled()) {
           <section>
-            <div class="pj-h">On the server</div>
+            <div class="pj-h">{{ T().proj.onServer }}</div>
             @if (serverError()) {
               <div class="callout err">{{ serverError() }}</div>
             }
@@ -1772,15 +1766,15 @@
                 <button type="button" class="pj-open" [disabled]="busy()" (click)="openServer(p.slug)">
                   <span class="pj-name">{{ p.name }}</span>
                   <span class="pj-meta">
-                    {{ p.node_count }} nodes{{ p.updated_at ? ' · ' + (p.updated_at | date: 'd MMM y, HH:mm') : '' }}
+                    {{ T().proj.nodes(p.node_count) }}{{ p.updated_at ? ' · ' + (p.updated_at | date: 'd MMM y, HH:mm' : undefined : loc()) : '' }}
                   </span>
                 </button>
-                <button type="button" class="btn ghost sm icon pj-del" title="Delete from the server" (click)="deleteServer(p)">
+                <button type="button" class="btn ghost sm icon pj-del" [title]="T().proj.deleteServer" (click)="deleteServer(p)">
                   <svg class="ico"><use href="#i-x"></use></svg>
                 </button>
               </div>
             } @empty {
-              <span class="f-help">No projects on this server yet.</span>
+              <span class="f-help">{{ T().proj.noneServer }}</span>
             }
           </section>
         }

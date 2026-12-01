@@ -7,7 +7,11 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 
+import { HttpRequest, HttpResponse } from '@angular/common/http';
+
 import { ApiService } from '../core/api.service';
+import { currentLang } from '../core/i18n';
+import { langInterceptor } from '../core/lang.interceptor';
 import { copyFragment, snap } from '../core/graph-edit';
 import { GraphSpec, LayerInfo, ParamDef } from '../core/graph.models';
 import { EditorPage } from './editor.page';
@@ -41,10 +45,12 @@ const LAYERS: LayerInfo[] = [
 /** The backend, as far as the editor asks it things during these tests. */
 class FakeApi {
   diagnosed: GraphSpec[] = [];
+  layerCalls = 0;
   health() {
     return of({ status: 'ok', version: 'test', layers: LAYERS.length, api: 23, server_projects: false, cuda_available: false });
   }
   layers() {
+    this.layerCalls++;
     return of(LAYERS);
   }
   architectures() {
@@ -572,5 +578,66 @@ describe('the keyboard and finding', () => {
     key('KeyF', 'f');
     await settle();
     expect(ed.zoom()).toBeLessThan(1.3);
+  });
+});
+
+describe('the language (Stage 24)', () => {
+  const btn = (lang: string) => host.querySelector(`.lang-seg button[lang="${lang}"]`) as HTMLButtonElement;
+  const text = (sel: string) => (host.querySelector(sel)?.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+  it('switches the whole page to Russian at once, remembers it, and asks the backend for its words again', async () => {
+    expect(text('.tb-run .btn')).toBe('Build');
+    const calls = api.layerCalls;
+    btn('ru').click();
+    await settle();
+    expect(currentLang()).toBe('ru');
+    expect(document.documentElement.lang).toBe('ru');
+    expect(localStorage.getItem('mlc.lang')).toBe('ru');
+    expect(text('.tb-run .btn')).toBe('Собрать');
+    expect(text('.tb-file .btn .lbl')).toBe('Новый');
+    expect(text('.palette .panel-h')).toBe('Слои');
+    expect((host.querySelector('button[aria-label="Отменить"]') as HTMLButtonElement | null)?.disabled).toBe(true);
+    expect(api.layerCalls).toBe(calls + 1); // the layer descriptions come back in Russian
+    expect(text('.pg-h')).toMatch(/^[А-ЯЁ][а-яё /]+\d+$/); // the layer families are named in Russian
+    const val = [...host.querySelectorAll('[aria-label="Проверка на новых данных"] button')] as HTMLButtonElement[];
+    expect(val.map((b) => b.textContent!.trim()).slice(0, 2)).toEqual(['Выкл', '10 %']);
+    expect([val[0].title, val[2].title]).toEqual(['Выключено — мерить на строках обучения', '20 % строк (по умолчанию)']);
+    // the visible words of the page are Russian now: no English sentence is left in the side panels
+    const panels = [...host.querySelectorAll('.inspector .f-label, .inspector .grp-h, .inspector .sec-h')].map((e) => e.textContent!.trim());
+    expect(panels.length).toBeGreaterThan(5);
+    for (const t of panels) expect(t, t).not.toMatch(/\b(the|and|of|to|Epochs|Learning|Schedule|Dataset)\b/);
+    btn('en').click();
+    await settle();
+    expect(text('.tb-run .btn')).toBe('Build');
+    expect(localStorage.getItem('mlc.lang')).toBe('en');
+  });
+
+  it('opens in the language chosen before', async () => {
+    fixture.destroy();
+    localStorage.setItem('mlc.lang', 'ru');
+    fixture = TestBed.createComponent(EditorPage);
+    ed = fixture.componentInstance;
+    host = fixture.nativeElement as HTMLElement;
+    await settle();
+    expect(ed.lang()).toBe('ru');
+    expect(text('.tb-run .btn')).toBe('Собрать');
+    // the code's own messages follow: refusing a wire says why, in Russian
+    expect(ed.connectNodes('relu_4', 'input_1')).toBe(false);
+    await settle();
+    expect(text('.notice-text')).toContain('В Input связь не входит');
+  });
+
+  it('tells the backend the language on every request', () => {
+    let seen: string | null = null;
+    const next = (req: HttpRequest<unknown>) => {
+      seen = req.headers.get('Accept-Language');
+      return of(new HttpResponse({ status: 200 }));
+    };
+    btn('ru').click();
+    langInterceptor(new HttpRequest('GET', '/layers'), next).subscribe();
+    expect(seen).toBe('ru');
+    btn('en').click();
+    langInterceptor(new HttpRequest('GET', '/layers'), next).subscribe();
+    expect(seen).toBe('en');
   });
 });

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import torch.nn as nn
 
+from ..i18n import N_
 from ..registry import register
 from ..schema import ParamDef
 from ..shapes import Shape
@@ -33,12 +34,12 @@ class LinearNode(LayerNode):
         if bool(self.p("per_token", False)):
             sh = self._require_shape(in_shape)
             return (*[int(d) for d in sh[:-1]], int(self.p("out_features", 64)))
-        self._require_shape(in_shape, ndim=1, what="(use Flatten before Linear)")
+        self._require_shape(in_shape, ndim=1, what=N_("(use Flatten before Linear)"))
         return (int(self.p("out_features", 64)),)
 
     def build(self, in_shape: Shape | None) -> nn.Module:
         if bool(self.p("per_token", False)):
             shape = self._require_shape(in_shape)
             return nn.Linear(int(shape[-1]), int(self.p("out_features", 64)), bias=bool(self.p("bias", True)))
-        shape = self._require_shape(in_shape, ndim=1, what="(use Flatten before Linear)")
+        shape = self._require_shape(in_shape, ndim=1, what=N_("(use Flatten before Linear)"))
         return nn.Linear(shape[0], int(self.p("out_features", 64)), bias=bool(self.p("bias", True)))

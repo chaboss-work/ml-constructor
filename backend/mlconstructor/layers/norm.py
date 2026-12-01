@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import torch.nn as nn
 
+from ..i18n import N_, tr
 from ..registry import register
 from ..schema import ParamDef
 from .. import fixes as fx
@@ -36,7 +37,7 @@ class BatchNorm1dNode(LayerNode):
     def _channels(self, in_shape: Shape | None) -> int:
         sh = self._require_shape(in_shape)
         if len(sh) not in (1, 2):
-            raise ShapeError(f"BatchNorm1d “{self.id}” reads a vector or a sequence, but receives {describe_shape(sh)}",
+            raise ShapeError(tr("BatchNorm1d “{id}” reads a vector or a sequence, but receives {sh}", id=self.id, sh=describe_shape(sh)),
                              code="wrong_rank", node_id=self.id, facts={"want_rank": 1, "got": list(sh)})
         return sh[0]
 
@@ -90,9 +91,9 @@ class GroupNormNode(LayerNode):
         c = in_shape[0]
         g = int(self.p("num_groups", 8))
         if c % g != 0:
-            raise ShapeError(f"GroupNorm “{self.id}”: {c} channels do not split into {g} equal groups",
+            raise ShapeError(tr("GroupNorm “{id}”: {c} channels do not split into {g} equal groups", id=self.id, c=c, g=g),
                              code="not_divisible", param="num_groups",
-                             fixes=fx.divisor_fixes(self.id, "num_groups", c, g, " channels per group"))
+                             fixes=fx.divisor_fixes(self.id, "num_groups", c, g, ("channel", N_(" per group"))))
         return c, g
 
     def out_shape(self, in_shape: Shape | None) -> Shape:

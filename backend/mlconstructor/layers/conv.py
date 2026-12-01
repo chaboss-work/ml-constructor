@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import torch.nn as nn
 
+from ..i18n import tr
 from ..registry import register
 from ..schema import ParamDef
 from .. import fixes as fx
@@ -43,8 +44,7 @@ class Conv2dNode(LayerNode):
         wo = (w + 2 * pad - k) // s + 1
         if ho <= 0 or wo <= 0:
             raise ShapeError(
-                f"Conv2d “{self.id}”: a {k}×{k} kernel does not fit in the {h}×{w} picture arriving "
-                f"(padding {pad}, stride {s}) — nothing would be left",
+                tr("Conv2d “{id}”: a {k}×{k} kernel does not fit in the {h}×{w} picture arriving (padding {pad}, stride {s}) — nothing would be left", id=self.id, k=k, h=h, w=w, pad=pad, s=s),
                 code="too_small", param="kernel_size", fixes=window_fixes(self.id, h, w, k, s, pad),
             )
         return (oc, ho, wo)
@@ -63,12 +63,12 @@ def window_fixes(nid: str, h: int, w: int, k: int, s: int, pad: int) -> list[dic
 
     out = []
     if fits(k, s, k // 2) and k // 2 != pad:
-        out.append(fx.set_param(nid, "padding", k // 2, f"Add padding {k // 2} (the picture keeps its size)"))
+        out.append(fx.set_param(nid, "padding", k // 2, tr("Add padding {v} (the picture keeps its size)", v=k // 2)))
     k2 = min(h, w) + 2 * pad
     if 1 <= k2 < k and fits(k2, s, pad):
-        out.append(fx.set_param(nid, "kernel_size", k2, f"Use a {k2}×{k2} kernel"))
+        out.append(fx.set_param(nid, "kernel_size", k2, tr("Use a {k2}×{k2} kernel", k2=k2)))
     if s > 1 and fits(k, 1, pad):
-        out.append(fx.set_param(nid, "stride", 1, "Set stride to 1"))
+        out.append(fx.set_param(nid, "stride", 1, tr("Set stride to 1")))
     return out
 
 
@@ -104,9 +104,8 @@ class ConvTranspose2dNode(LayerNode):
         wo = (w - 1) * s - 2 * pad + k
         if ho <= 0 or wo <= 0:
             raise ShapeError(
-                f"ConvTranspose2d “{self.id}”: padding {pad} cuts more than the {h}×{w} picture grows to — "
-                f"nothing would be left", code="too_small", param="padding",
-                fixes=[fx.set_param(self.id, "padding", 0, "Set padding to 0")],
+                tr("ConvTranspose2d “{id}”: padding {pad} cuts more than the {h}×{w} picture grows to — nothing would be left", id=self.id, pad=pad, h=h, w=w), code="too_small", param="padding",
+                fixes=[fx.set_param(self.id, "padding", 0, tr("Set padding to 0"))],
             )
         return (oc, ho, wo)
 

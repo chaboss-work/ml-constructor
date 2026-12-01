@@ -16,6 +16,7 @@ from typing import ClassVar
 import torch
 import torch.nn as nn
 
+from ..i18n import tr
 from ..registry import register
 from ..schema import ParamDef
 from .. import fixes as fx
@@ -147,7 +148,7 @@ class RNNNode(_RecurrentNode):
     def _make_rnn(self, input_size: int, hidden: int, num_layers: int) -> nn.Module:
         nl = str(self.p("nonlinearity", "tanh"))
         if nl not in ("tanh", "relu"):
-            raise ShapeError(f"RNN {self.id!r}: nonlinearity must be 'tanh' or 'relu', got {nl!r}",
+            raise ShapeError(tr("RNN {id!r}: nonlinearity must be 'tanh' or 'relu', got {nl!r}", id=self.id, nl=nl),
                              code="param_choice", param="nonlinearity",
                              fixes=[fx.set_param(self.id, "nonlinearity", "tanh"),
                                     fx.set_param(self.id, "nonlinearity", "relu")])

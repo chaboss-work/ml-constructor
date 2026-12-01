@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import torch.nn as nn
 
+from ..i18n import N_, plural, tr
 from .. import llm_modules as M
 from ..registry import register
 from ..schema import ParamDef
@@ -26,7 +27,7 @@ def _where(node_id: str) -> str:
     """'layers__inner0' -> "layer 1 of the block 'layers'"; a plain id stays quoted."""
     block, sep, rest = node_id.rpartition("__inner")
     if sep and rest.isdigit():
-        return f"layer {int(rest) + 1} of the block {block!r}"
+        return tr("layer {v} of the block {block!r}", v=int(rest) + 1, block=block)
     return repr(node_id)
 
 
@@ -56,7 +57,7 @@ class _SeqNode(LayerNode):
     category = "llm"
 
     def _dims(self, in_shape: Shape | None) -> tuple[int, int]:
-        length, dim = self._require_shape(in_shape, ndim=2, what="(L, D): a sequence of token vectors")
+        length, dim = self._require_shape(in_shape, ndim=2, what=tr("(L, D): a sequence of token vectors"))
         return int(length), int(dim)
 
     def out_shape(self, in_shape: Shape | None) -> Shape:
@@ -99,26 +100,26 @@ class GQAttentionNode(_SeqNode):
         heads, kv = int(self.p("heads", 4)), int(self.p("kv_heads", 2))
         head_dim = int(self.p("head_dim", 0)) or (dim // heads if heads else 0)
         if heads < 1 or kv < 1:
-            self._fail("needs at least one query head and one key/value head", code="param_range",
+            self._fail(tr("needs at least one query head and one key/value head"), code="param_range",
                        param="heads" if heads < 1 else "kv_heads",
-                       fixes=[fx.fix("Use 4 query heads and 2 key/value heads", fx.op_set_param(self.id, "heads", 4),
+                       fixes=[fx.fix(tr("Use 4 query heads and 2 key/value heads"), fx.op_set_param(self.id, "heads", 4),
                                      fx.op_set_param(self.id, "kv_heads", 2))])
         if heads % kv:
-            self._fail(f"{heads} query heads cannot be shared evenly by {kv} key/value heads",
-                       hint="Make the query heads a multiple of the key/value heads (e.g. 8 and 2).",
+            self._fail(tr("{heads} query heads cannot be shared evenly by {kv} key/value heads", heads=heads, kv=kv),
+                       hint=tr("Make the query heads a multiple of the key/value heads (e.g. 8 and 2)."),
                        code="not_divisible", param="kv_heads",
-                       fixes=fx.divisor_fixes(self.id, "kv_heads", heads, kv, " query heads per key/value head"))
+                       fixes=fx.divisor_fixes(self.id, "kv_heads", heads, kv, ("query head", N_(" per key/value head"))))
         if not int(self.p("head_dim", 0)) and dim % heads:
-            self._fail(f"model size {dim} does not split into {heads} heads",
-                       hint="Set the head size explicitly, or pick a head count that divides the model size.",
+            self._fail(tr("model size {dim} does not split into {heads} heads", dim=dim, heads=heads),
+                       hint=tr("Set the head size explicitly, or pick a head count that divides the model size."),
                        code="not_divisible", param="heads",
-                       fixes=[f for f in fx.divisor_fixes(self.id, "heads", dim, heads, " numbers per head")
+                       fixes=[f for f in fx.divisor_fixes(self.id, "heads", dim, heads, ("number", N_(" per head")))
                               if f["ops"][0]["value"] % kv == 0] or
-                             fx.divisor_fixes(self.id, "heads", dim, heads, " numbers per head"))
+                             fx.divisor_fixes(self.id, "heads", dim, heads, ("number", N_(" per head"))))
         if head_dim % 2:
-            self._fail(f"head size {head_dim} must be even (rotary positions rotate pairs)",
-                       hint="Use an even head size.", param="head_dim",
-                       fixes=[fx.set_param(self.id, "head_dim", head_dim + 1, f"Set the head size to {head_dim + 1}")])
+            self._fail(tr("head size {head_dim} must be even (rotary positions rotate pairs)", head_dim=head_dim),
+                       hint=tr("Use an even head size."), param="head_dim",
+                       fixes=[fx.set_param(self.id, "head_dim", head_dim + 1, tr("Set the head size to {v}", v=head_dim + 1))])
         return dict(dim=dim, heads=heads, kv_heads=kv, head_dim=head_dim,
                     rope_theta=float(self.p("rope_theta", 10000.0)), causal=bool(self.p("causal", True)),
                     sliding_window=int(self.p("sliding_window", 0)), qk_norm=bool(self.p("qk_norm", False)),
@@ -164,12 +165,12 @@ class LatentAttentionNode(_SeqNode):
                  rope_theta=float(self.p("rope_theta", 10000.0)), causal=bool(self.p("causal", True)),
                  eps=float(self.p("eps", 1e-6)))
         if g["qk_rope_dim"] % 2:
-            self._fail(f"rotary head size {g['qk_rope_dim']} must be even", hint="Use an even rotary head size.",
+            self._fail(tr("rotary head size {g} must be even", g=g['qk_rope_dim']), hint=tr("Use an even rotary head size."),
                        param="qk_rope_dim", fixes=[fx.set_param(self.id, "qk_rope_dim", g["qk_rope_dim"] + 1)])
         if min(g["heads"], g["kv_lora_rank"], g["qk_nope_dim"], g["v_dim"]) < 1:
             low = [k for k in ("heads", "kv_lora_rank", "qk_nope_dim", "v_dim") if g[k] < 1]
-            self._fail("heads, the key/value latent and the head sizes must all be at least 1", code="param_range",
-                       param=low[0], fixes=[fx.fix("Set " + ", ".join(low) + " to 1",
+            self._fail(tr("heads, the key/value latent and the head sizes must all be at least 1"), code="param_range",
+                       param=low[0], fixes=[fx.fix(tr("Set ") + ", ".join(low) + tr(" to 1"),
                                                    *[fx.op_set_param(self.id, k, 1) for k in low])])
         return g
 
@@ -205,7 +206,7 @@ class GatedMLPNode(_SeqNode):
         _length, dim = self._dims(in_shape)
         act = str(self.p("activation", "silu"))
         if act not in ("silu", "gelu"):
-            self._fail(f"activation must be 'silu' or 'gelu', got {act!r}", code="param_choice", param="activation",
+            self._fail(tr("activation must be 'silu' or 'gelu', got {act!r}", act=act), code="param_choice", param="activation",
                        fixes=[fx.set_param(self.id, "activation", "silu"), fx.set_param(self.id, "activation", "gelu")])
         return M.GatedMLP(dim, int(self.p("hidden", 128)), act, bool(self.p("post_norm", False)),
                           float(self.p("eps", 1e-6)))
@@ -244,18 +245,18 @@ class MoENode(_SeqNode):
                  eps=float(self.p("eps", 1e-6)))
         if not 1 <= g["top_k"] <= g["experts"]:
             k = min(max(g["top_k"], 1), max(g["experts"], 1))
-            self._fail(f"each token goes to {g['top_k']} experts, but there are {g['experts']}",
-                       hint="Experts per token must be between 1 and the number of experts.", code="param_range",
+            self._fail(tr("each token goes to {g} experts, but there are {g2}", g=g['top_k'], g2=g['experts']),
+                       hint=tr("Experts per token must be between 1 and the number of experts."), code="param_range",
                        param="top_k",
-                       fixes=[fx.set_param(self.id, "top_k", k, f"Send each token to {k} expert{'s' if k > 1 else ''}")]
-                       + ([fx.set_param(self.id, "experts", g["top_k"], f"Use {g['top_k']} experts")]
+                       fixes=[fx.set_param(self.id, "top_k", k, tr("Send each token to {experts}", experts=plural(k, "expert")))]
+                       + ([fx.set_param(self.id, "experts", g["top_k"], tr("Use {g} experts", g=g['top_k']))]
                           if g["top_k"] >= 1 else []))
         if g["router"] not in ("softmax", "sigmoid"):
-            self._fail(f"router must be 'softmax' or 'sigmoid', got {g['router']!r}", code="param_choice",
+            self._fail(tr("router must be 'softmax' or 'sigmoid', got {g!r}", g=g['router']), code="param_choice",
                        param="router", fixes=[fx.set_param(self.id, "router", "softmax"),
                                               fx.set_param(self.id, "router", "sigmoid")])
         if g["activation"] not in ("silu", "gelu"):
-            self._fail(f"activation must be 'silu' or 'gelu', got {g['activation']!r}", code="param_choice",
+            self._fail(tr("activation must be 'silu' or 'gelu', got {g!r}", g=g['activation']), code="param_choice",
                        param="activation", fixes=[fx.set_param(self.id, "activation", "silu"),
                                                   fx.set_param(self.id, "activation", "gelu")])
         return g

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import torch.nn as nn
 
+from ..i18n import tr
 from ..registry import register
 from ..schema import ParamDef
 from ..shapes import Shape, ShapeError
@@ -32,8 +33,7 @@ class _Pool2d(LayerNode):
         wo = (w + 2 * p - k) // s + 1
         if ho <= 0 or wo <= 0:
             raise ShapeError(
-                f"{self.type_name} “{self.id}”: a {k}×{k} window does not fit in the {h}×{w} picture arriving — "
-                f"nothing would be left", code="too_small", param="kernel_size",
+                tr("{type_name} “{id}”: a {k}×{k} window does not fit in the {h}×{w} picture arriving — nothing would be left", type_name=self.type_name, id=self.id, k=k, h=h, w=w), code="too_small", param="kernel_size",
                 fixes=window_fixes(self.id, h, w, k, s, p),
             )
         return (c, ho, wo)

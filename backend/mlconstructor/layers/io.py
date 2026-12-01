@@ -6,6 +6,7 @@ from typing import Optional
 
 import torch.nn as nn
 
+from ..i18n import tr
 from ..registry import register
 from ..schema import ParamDef
 from .. import fixes as fx
@@ -46,9 +47,9 @@ class InputNode(LayerNode):
         if not dims or any(d <= 0 for d in dims):
             good = [d for d in dims if d > 0] or [1, 28, 28]
             raise ShapeError(
-                f"the Input “{self.id}” needs a shape of positive whole numbers (e.g. 784, or 1, 28, 28), got {shape!r}",
+                tr("the Input “{id}” needs a shape of positive whole numbers (e.g. 784, or 1, 28, 28), got {shape!r}", id=self.id, shape=shape),
                 code="input_shape", param="shape",
-                fixes=[fx.set_param(self.id, "shape", good, f"Set the shape to {', '.join(map(str, good))}")],
+                fixes=[fx.set_param(self.id, "shape", good, tr("Set the shape to {v}", v=', '.join(map(str, good))))],
             )
         return tuple(dims)
 
@@ -77,14 +78,14 @@ class OutputNode(LayerNode):
                 # Stage 19: generators output a picture, a latent, points…
                 ParamDef(name="any_shape", type="bool", default=False, label="Any shape (a picture, a latent…)",
                          help="On: the network's output can be anything — a generated image, a latent, 3-D points. "
-                              "Such a network builds and runs here; training it to generate comes later.")]
+                              "An autoencoder, a VAE or a diffusion model trains here; other generators build and run.")]
 
     def out_shape(self, in_shape: Shape | None) -> Shape:
         if bool(self.p("any_shape", False)):
             return self._require_shape(in_shape)
         if bool(self.p("per_token", False)):
-            return self._require_shape(in_shape, ndim=2, what="(L, vocab): scores at every position")
-        return self._require_shape(in_shape, ndim=1, what="(one score per class)")
+            return self._require_shape(in_shape, ndim=2, what=tr("(L, vocab): scores at every position"))
+        return self._require_shape(in_shape, ndim=1, what=tr("(one score per class)"))
 
     def build(self, in_shape: Shape | None) -> Optional[nn.Module]:
         return None

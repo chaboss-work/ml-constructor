@@ -19,6 +19,7 @@ import math
 
 import torch.nn as nn
 
+from ..i18n import N_, tr
 from .. import fixes as fx
 from .. import gen_modules as G
 from ..registry import register
@@ -42,26 +43,26 @@ class _Gen(LayerNode):
     def _fail(self, msg: str, hint: str | None = None, *, code: str = "settings_conflict", param: str | None = None,
               fixes: list | None = None):
         """The layer's own settings clash: no connection transform can help."""
-        raise ShapeError(f"{self.label} ({_where(self.id)}): {msg}", node_id=self.id, hint=hint, settings=True,
+        raise ShapeError(tr("{label} ({where}): {msg}", label=tr(self.label), where=_where(self.id), msg=msg), node_id=self.id, hint=hint, settings=True,
                          code=code, param=param, fixes=fixes)
 
     def _bad(self, msg: str, hint: str | None = None, *, code: str = "wrong_shape", param: str | None = None,
              fixes: list | None = None):
         """What arrives does not fit (a connection transform might make it fit)."""
-        raise ShapeError(f"{self.label} ({_where(self.id)}): {msg}", node_id=self.id, hint=hint, code=code,
+        raise ShapeError(tr("{label} ({where}): {msg}", label=tr(self.label), where=_where(self.id), msg=msg), node_id=self.id, hint=hint, code=code,
                          param=param, fixes=fixes)
 
     def _int(self, name: str, default: int, low: int = 1) -> int:
         v = int(self.p(name, default))
         if v < low:
-            self._fail(f"{name} must be at least {low}, got {v}", code="param_range", param=name,
+            self._fail(tr("{name} must be at least {low}, got {v}", name=name, low=low, v=v), code="param_range", param=name,
                        fixes=[fx.set_param(self.id, name, low)])
         return v
 
     def _choice(self, name: str, default: str, choices: tuple[str, ...]) -> str:
         v = str(self.p(name, default))
         if v not in choices:
-            self._fail(f"{name} must be one of {', '.join(choices)}, got {v!r}", code="param_choice", param=name,
+            self._fail(tr("{name} must be one of {choices}, got {v!r}", name=name, choices=', '.join(choices), v=v), code="param_choice", param=name,
                        fixes=[fx.set_param(self.id, name, c) for c in choices[:3]])
         return v
 
@@ -70,11 +71,11 @@ class _Gen(LayerNode):
         try:
             vals = [int(v) for v in raw]
         except (TypeError, ValueError):
-            self._fail(f"{name} must be a list of whole numbers, got {raw!r}", code="param_list", param=name,
-                       fixes=[fx.set_param(self.id, name, list(default), f"Set {name} back to {', '.join(map(str, default))}")])
+            self._fail(tr("{name} must be a list of whole numbers, got {raw!r}", name=name, raw=raw), code="param_list", param=name,
+                       fixes=[fx.set_param(self.id, name, list(default), tr("Set {name} back to {v}", name=name, v=', '.join(map(str, default))))])
         if not vals:
-            self._fail(f"{name} must not be empty", code="param_list", param=name,
-                       fixes=[fx.set_param(self.id, name, list(default), f"Set {name} back to {', '.join(map(str, default))}")])
+            self._fail(tr("{name} must not be empty", name=name), code="param_list", param=name,
+                       fixes=[fx.set_param(self.id, name, list(default), tr("Set {name} back to {v}", name=name, v=', '.join(map(str, default))))])
         return vals
 
 
@@ -84,10 +85,10 @@ class _Ported(_Gen):
     def _needs_ports(self):
         ports = self.input_ports()
         raise ShapeError(
-            f"{self.label} ({_where(self.id)}) takes {len(ports)} inputs: {', '.join(ports)}",
+            tr("{label} ({id}) takes {ports} inputs: {ports2}", label=tr(self.label), id=_where(self.id), ports=len(ports), ports2=', '.join(ports)),
             node_id=self.id,
             code="ports_count",
-            hint=f"Connect them in this order: {' → '.join(ports)}.",
+            hint=tr("Connect them in this order: {ports}.", ports=' → '.join(ports)),
         )
 
     def out_shape(self, in_shape: Shape | None) -> Shape:
@@ -98,12 +99,12 @@ class _Ported(_Gen):
 
     def _rank(self, index: int, shape: Shape, ndim: int, what: str) -> Shape:
         if len(shape) != ndim:
-            self._bad(f"its input “{self.input_ports()[index]}” must be {what}, got {_fmt(shape)}", code="wrong_rank")
+            self._bad(tr("its input “{port}” must be {what}, got {shape}", port=self.input_ports()[index], what=what, shape=_fmt(shape)), code="wrong_rank")
         return tuple(int(d) for d in shape)
 
     def _one_number(self, index: int, shape: Shape) -> Shape:
         if math.prod(int(d) for d in shape) != 1:
-            self._bad(f"its input “{self.input_ports()[index]}” is one number per example (Input [1]), got {_fmt(shape)}",
+            self._bad(tr("its input “{v}” is one number per example (Input [1]), got {shape}", v=self.input_ports()[index], shape=_fmt(shape)),
                       code="wrong_rank")
         return tuple(int(d) for d in shape)
 
@@ -135,18 +136,18 @@ class PatchEmbedNode(_Gen):
         ]
 
     def _geom(self, in_shape: Shape | None):
-        c, h, w = self._require_shape(in_shape, ndim=3, what="(C, H, W): an image")
+        c, h, w = self._require_shape(in_shape, ndim=3, what=N_("(C, H, W): an image"))
         p = self._int("patch_size", 16)
         if h % p or w % p:
-            self._bad(f"the image {h}×{w} does not split into {p}×{p} patches",
-                      hint="Pick a patch size that divides the image's height and width.", code="not_divisible",
+            self._bad(tr("the image {h}×{w} does not split into {p}×{p} patches", h=h, w=w, p=p),
+                      hint=tr("Pick a patch size that divides the image's height and width."), code="not_divisible",
                       param="patch_size",
-                      fixes=fx.divisor_fixes(self.id, "patch_size", h, p, " patches a side", also=w))
+                      fixes=fx.divisor_fixes(self.id, "patch_size", h, p, ("patch", N_(" a side")), also=w))
         gh, gw = h // p, w // p
         pos = self._choice("position", "learned", ("learned", "sincos", "none"))
         if pos != "none" and gh != gw:
-            self._bad(f"a position table needs a square grid of patches, got {gh}×{gw}", param="position",
-                      fixes=[fx.set_param(self.id, "position", "none", "Use no position table (position: none)")])
+            self._bad(tr("a position table needs a square grid of patches, got {gh}×{gw}", gh=gh, gw=gw), param="position",
+                      fixes=[fx.set_param(self.id, "position", "none", tr("Use no position table (position: none)"))])
         return int(c), p, gh, gw, pos, int(self.p("pos_grid", 0) or 0)
 
     def out_shape(self, in_shape: Shape | None) -> Shape:
@@ -175,14 +176,14 @@ class UnpatchifyNode(_Gen):
         ]
 
     def out_shape(self, in_shape: Shape | None) -> Shape:
-        n, f = self._require_shape(in_shape, ndim=2, what="(N, patch·patch·C): patch tokens")
+        n, f = self._require_shape(in_shape, ndim=2, what=N_("(N, patch·patch·C): patch tokens"))
         p, c = self._int("patch_size", 2), self._int("channels", 4)
         if f != p * p * c:
-            self._bad(f"each token must hold {p}×{p}×{c} = {p * p * c} numbers (patch × patch × channels), got {f}",
-                      hint="Set the channels so that patch × patch × channels equals the token size.")
+            self._bad(tr("each token must hold {p}×{p}×{c} = {v} numbers (patch × patch × channels), got {f}", p=p, c=c, v=p * p * c, f=f),
+                      hint=tr("Set the channels so that patch × patch × channels equals the token size."))
         g = int(round(math.sqrt(n)))
         if g * g != n:
-            self._bad(f"{n} patches do not form a square")
+            self._bad(tr("{n} patches do not form a square", n=n))
         return (c, g * p, g * p)
 
     def build(self, in_shape: Shape | None) -> nn.Module:
@@ -208,13 +209,13 @@ class PositionEmbeddingNode(_Gen):
         ]
 
     def _dims(self, in_shape: Shape | None):
-        length, dim = self._require_shape(in_shape, ndim=2, what="(L, D): a sequence of token vectors")
+        length, dim = self._require_shape(in_shape, ndim=2, what=tr("(L, D): a sequence of token vectors"))
         n = int(self.p("length", 0) or 0)
         if n and n < length:
-            self._fail(f"the table has {n} positions, but the sequence is {length} long",
-                       hint="Make the table at least as long as the sequence (0 = the same length).", param="length",
-                       fixes=[fx.set_param(self.id, "length", 0, "Set the table length to 0 (the sequence's length)"),
-                              fx.set_param(self.id, "length", int(length), f"Set the table length to {length}")])
+            self._fail(tr("the table has {n} positions, but the sequence is {length} long", n=n, length=length),
+                       hint=tr("Make the table at least as long as the sequence (0 = the same length)."), param="length",
+                       fixes=[fx.set_param(self.id, "length", 0, tr("Set the table length to 0 (the sequence's length)")),
+                              fx.set_param(self.id, "length", int(length), tr("Set the table length to {length}", length=length))])
         return int(length), int(dim), n or int(length), self._choice("kind", "learned", ("learned", "sinusoidal"))
 
     def out_shape(self, in_shape: Shape | None) -> Shape:
@@ -246,8 +247,8 @@ class SimilarityNode(_Ported):
     def out_shape_ports(self, shapes: list[Shape]) -> Shape:
         a, b = (self.check_port(i, s) for i, s in enumerate(shapes))
         if a != b:
-            self._bad(f"the image and the text embeddings must have the same size, got {a[0]} and {b[0]}",
-                      hint="Give both projections the same output size.")
+            self._bad(tr("the image and the text embeddings must have the same size, got {a} and {b}", a=a[0], b=b[0]),
+                      hint=tr("Give both projections the same output size."))
         return (1,)
 
     def build_ports(self, shapes: list[Shape]) -> nn.Module:
@@ -261,8 +262,8 @@ class SimilarityNode(_Ported):
 def _heads(node: _Gen, dim: int) -> int:
     heads = node._int("heads", 8)
     if dim % heads:
-        node._fail(f"token size {dim} does not split into {heads} heads",
-                   hint="Pick a head count that divides the token size.")
+        node._fail(tr("token size {dim} does not split into {heads} heads", dim=dim, heads=heads),
+                   hint=tr("Pick a head count that divides the token size."))
     return heads
 
 
@@ -285,7 +286,7 @@ class AttentionBlockNode(_Gen):
         ]
 
     def out_shape(self, in_shape: Shape | None) -> Shape:
-        length, dim = self._require_shape(in_shape, ndim=2, what="(L, D): a sequence of token vectors")
+        length, dim = self._require_shape(in_shape, ndim=2, what=tr("(L, D): a sequence of token vectors"))
         _heads(self, int(dim))
         return (int(length), int(dim))
 
@@ -381,7 +382,7 @@ class TimestepEmbeddingNode(_Gen):
     def out_shape(self, in_shape: Shape | None) -> Shape:
         sh = self._require_shape(in_shape)
         if math.prod(int(d) for d in sh) != 1:
-            self._bad(f"it takes one number per example — the timestep, Input [1] — got {_fmt(sh)}")
+            self._bad(tr("it takes one number per example — the timestep, Input [1] — got {sh}", sh=_fmt(sh)))
         return (self._int("dim", 256),)
 
     def build(self, in_shape: Shape | None) -> nn.Module:
@@ -427,7 +428,7 @@ class _CondBlock(_Ported):
     def check_port(self, index: int, shape: Shape) -> Shape:
         if index == 1:
             return self._rank(1, shape, 1, "a vector (the condition: timestep, class, text)")
-        return self._rank(0, shape, 2, "a sequence of tokens (L, D)")
+        return self._rank(0, shape, 2, tr("a sequence of tokens (L, D)"))
 
 
 @register("DiTBlock")
@@ -475,11 +476,11 @@ class _FluxNode(_CondBlock):
         heads, head_dim = self._int("heads", 24), self._int("head_dim", 128, low=2)
         txt_len, axes = self._int("txt_len", 512, low=0), self._ints("axes", [16, 56, 56])
         if sum(axes) != head_dim or any(a % 2 or a < 2 for a in axes):
-            self._fail(f"the rotary axes {axes} must be even and add up to the head size {head_dim}",
-                       hint="E.g. 16, 56, 56 for heads of 128.")
+            self._fail(tr("the rotary axes {axes} must be even and add up to the head size {head_dim}", axes=axes, head_dim=head_dim),
+                       hint=tr("E.g. 16, 56, 56 for heads of 128."))
         if txt_len >= x[0]:
-            self._bad(f"the sequence has {x[0]} tokens, not more than its {txt_len} text tokens",
-                      hint="Join the text and the image tokens first (Concat), and set the number of text tokens.")
+            self._bad(tr("the sequence has {x} tokens, not more than its {txt_len} text tokens", x=x[0], txt_len=txt_len),
+                      hint=tr("Join the text and the image tokens first (Concat), and set the number of text tokens."))
         return dict(dim=x[1], cond_dim=c[0], heads=heads, head_dim=head_dim, txt_len=txt_len,
                     mlp_ratio=float(self.p("mlp_ratio", 4.0)), axes_dims=axes, theta=float(self.p("theta", 10000.0)))
 
@@ -515,11 +516,11 @@ def _levels(node: _Gen, name: str, default: list[int], groups: int) -> list[int]
     chans = node._ints(name, default)
     for ch in chans:
         if ch < 1 or ch % groups:
-            node._fail(f"every level's channels must divide by the {groups} norm groups, got {chans}",
-                       hint="Use multiples of the group count (e.g. 32: 128, 256, 512).", code="not_divisible",
+            node._fail(tr("every level's channels must divide by the {groups} norm groups, got {chans}", groups=groups, chans=chans),
+                       hint=tr("Use multiples of the group count (e.g. 32: 128, 256, 512)."), code="not_divisible",
                        param="groups",
                        fixes=fx.divisor_fixes(node.id, "groups", min(c for c in chans if c >= 1) if any(
-                           c >= 1 for c in chans) else 1, groups, " channels a group at the narrowest level"))
+                           c >= 1 for c in chans) else 1, groups, ("channel", N_(" a group at the narrowest level"))))
     return chans
 
 
@@ -554,7 +555,7 @@ class UNet2DNode(_Ported):
             return self._one_number(1, shape)
         if len(shape) == 1:  # one vector: a class, added to the timestep's embedding too
             return tuple(int(d) for d in shape)
-        return self._rank(2, shape, 2, "a context (L, D) — the text from a text encoder — or one vector (a class)")
+        return self._rank(2, shape, 2, tr("a context (L, D) — the text from a text encoder — or one vector (a class)"))
 
     def _geom(self, shapes: list[Shape]) -> dict:
         lat, _t, txt = (self.check_port(i, s) for i, s in enumerate(shapes))
@@ -564,9 +565,9 @@ class UNet2DNode(_Ported):
         if len(attn) != len(chans):
             even = (attn + [attn[-1] if attn else 0] * len(chans))[:len(chans)]
             self._fail(f"{len(chans)} levels but {len(attn)} cross-attention flags",
-                       hint="Give one 0/1 flag per level.", param="attention_levels",
+                       hint=tr("Give one 0/1 flag per level."), param="attention_levels",
                        fixes=[fx.set_param(self.id, "attention_levels", even,
-                                           f"Use one flag per level: {', '.join(map(str, even))}")])
+                                           tr("Use one flag per level: {v}", v=', '.join(map(str, even))))])
         heads = self._int("heads", 8)
         for ch in chans:
             if ch % heads:
@@ -574,13 +575,13 @@ class UNet2DNode(_Ported):
                 for other in chans[1:]:
                     from math import gcd
                     common = gcd(common, other)
-                self._fail(f"channels {ch} do not split into {heads} heads", hint="Use a head count that divides every level.",
+                self._fail(tr("channels {ch} do not split into {heads} heads", ch=ch, heads=heads), hint=tr("Use a head count that divides every level."),
                            code="not_divisible", param="heads",
-                           fixes=fx.divisor_fixes(self.id, "heads", common, heads, " channels a head at the narrowest level"))
+                           fixes=fx.divisor_fixes(self.id, "heads", common, heads, ("channel", N_(" a head at the narrowest level"))))
         factor = 2 ** (len(chans) - 1)
         if lat[1] % factor or lat[2] % factor:
-            self._bad(f"the latent {lat[1]}×{lat[2]} must divide by {factor} (it is halved {len(chans) - 1} times)",
-                      hint="Use a latent size that is a multiple of that, or fewer levels.")
+            self._bad(tr("the latent {lat}×{lat2} must divide by {factor} (it is halved {v} times)", lat=lat[1], lat2=lat[2], factor=factor, v=len(chans) - 1),
+                      hint=tr("Use a latent size that is a multiple of that, or fewer levels."))
         geom = dict(in_channels=lat[0], out_channels=self._int("out_channels", 4), block_channels=chans,
                     layers_per_block=self._int("layers_per_block", 2), attention_levels=[1 if a else 0 for a in attn],
                     heads=heads, context_dim=txt[-1], groups=groups)
@@ -625,10 +626,10 @@ class VAEEncoderNode(_VAENode):
         return [ParamDef(name="latent_channels", type="int", default=4, min=1, label="Latent channels"), *cls._common()]
 
     def out_shape(self, in_shape: Shape | None) -> Shape:
-        _c, h, w = self._require_shape(in_shape, ndim=3, what="(C, H, W): an image")
+        _c, h, w = self._require_shape(in_shape, ndim=3, what=N_("(C, H, W): an image"))
         factor = 2 ** (len(self._chans()) - 1)
         if h % factor or w % factor:
-            self._bad(f"the image {h}×{w} must divide by {factor} (it is halved {len(self._chans()) - 1} times)")
+            self._bad(tr("the image {h}×{w} must divide by {factor} (it is halved {v} times)", h=h, w=w, factor=factor, v=len(self._chans()) - 1))
         return (self._int("latent_channels", 4), h // factor, w // factor)
 
     def build(self, in_shape: Shape | None) -> nn.Module:
@@ -650,7 +651,7 @@ class VAEDecoderNode(_VAENode):
         return [ParamDef(name="out_channels", type="int", default=3, min=1, label="Picture channels"), *cls._common()]
 
     def out_shape(self, in_shape: Shape | None) -> Shape:
-        _c, h, w = self._require_shape(in_shape, ndim=3, what="(C, h, w): a latent")
+        _c, h, w = self._require_shape(in_shape, ndim=3, what=N_("(C, h, w): a latent"))
         factor = 2 ** (len(self._chans()) - 1)
         return (self._int("out_channels", 3), h * factor, w * factor)
 
@@ -684,7 +685,7 @@ class _NoiseNode(_Ported):
     def out_shape_ports(self, shapes: list[Shape]) -> Shape:
         a, b, _t = (self.check_port(i, s) for i, s in enumerate(shapes))
         if a != b:
-            self._bad(f"the noise ({_fmt(b)}) must have the latent's shape ({_fmt(a)})")
+            self._bad(tr("the noise ({b}) must have the latent's shape ({a})", b=_fmt(b), a=_fmt(a)))
         return a
 
     def build_ports(self, shapes: list[Shape]) -> nn.Module:
@@ -709,7 +710,7 @@ class PredictCleanNode(_NoiseNode):
     denoising step at once (no parameters). Inputs: the noisy latent, the
     predicted noise, the timestep."""
 
-    label = "Predict the clean latent"
+    label = tr("Predict the clean latent")
     ports = ("noisy latent", "predicted noise", "timestep")
 
 
@@ -732,8 +733,8 @@ class ReparameterizeNode(_Gen):
     def out_shape(self, in_shape: Shape | None) -> Shape:
         sh = self._require_shape(in_shape)
         if int(sh[0]) % 2:
-            self._bad(f"its first axis ({sh[0]}) must be even: half a mean, half a log-variance",
-                      hint="Give the layer before it twice the code size (e.g. a Linear of 32 for a code of 16).")
+            self._bad(tr("its first axis ({sh}) must be even: half a mean, half a log-variance", sh=sh[0]),
+                      hint=tr("Give the layer before it twice the code size (e.g. a Linear of 32 for a code of 16)."))
         return (int(sh[0]) // 2, *[int(d) for d in sh[1:]])
 
     def build(self, in_shape: Shape | None) -> nn.Module:
@@ -789,14 +790,14 @@ class TriplaneTransformerNode(_Ported):
         ]
 
     def check_port(self, index: int, shape: Shape) -> Shape:
-        return self._rank(index, shape, 2, "a sequence of tokens (L, D)")
+        return self._rank(index, shape, 2, tr("a sequence of tokens (L, D)"))
 
     def _geom(self, shapes: list[Shape]) -> dict:
         x, ctx = (self.check_port(i, s) for i, s in enumerate(shapes))
         groups = self._int("groups", 32)
         if x[1] % groups:
-            self._fail(f"token size {x[1]} does not divide by the {groups} norm groups", code="not_divisible",
-                       param="groups", fixes=fx.divisor_fixes(self.id, "groups", x[1], groups, " numbers a group"))
+            self._fail(tr("token size {x} does not divide by the {groups} norm groups", x=x[1], groups=groups), code="not_divisible",
+                       param="groups", fixes=fx.divisor_fixes(self.id, "groups", x[1], groups, ("number", N_(" a group"))))
         return dict(dim=x[1], context_dim=ctx[1], layers=self._int("layers", 16), heads=self._int("heads", 16),
                     head_dim=self._int("head_dim", 64), groups=groups)
 
@@ -821,10 +822,10 @@ class TriplaneUpsampleNode(_Gen):
         return [ParamDef(name="out_channels", type="int", default=40, min=1, label="Features per plane")]
 
     def out_shape(self, in_shape: Shape | None) -> Shape:
-        n, _c = self._require_shape(in_shape, ndim=2, what="(3·s·s, C): triplane tokens")
+        n, _c = self._require_shape(in_shape, ndim=2, what=N_("(3·s·s, C): triplane tokens"))
         s = int(round(math.sqrt(n // 3))) if n % 3 == 0 else 0
         if not s or 3 * s * s != n:
-            self._bad(f"{n} tokens are not three square planes")
+            self._bad(tr("{n} tokens are not three square planes", n=n))
         return (3, self._int("out_channels", 40), 2 * s, 2 * s)
 
     def build(self, in_shape: Shape | None) -> nn.Module:
@@ -849,13 +850,13 @@ class TriplaneSampleNode(_Ported):
 
     def check_port(self, index: int, shape: Shape) -> Shape:
         if index == 0:
-            sh = self._rank(0, shape, 4, "three feature planes (3, C, H, W)")
+            sh = self._rank(0, shape, 4, tr("three feature planes (3, C, H, W)"))
             if sh[0] != 3:
                 self._bad(f"its input “triplane” must hold 3 planes, got {sh[0]}")
             return sh
         sh = self._rank(1, shape, 2, "points (N, 3)")
         if sh[1] != 3:
-            self._bad(f"each point needs 3 coordinates (x, y, z), got {sh[1]}")
+            self._bad(tr("each point needs 3 coordinates (x, y, z), got {sh}", sh=sh[1]))
         return sh
 
     def out_shape_ports(self, shapes: list[Shape]) -> Shape:
@@ -908,9 +909,9 @@ class SliceTokensNode(_Gen):
         n = int(sh[0])
         end = start + length if length else n
         if start >= n or end > n:
-            self._bad(f"tokens {start}…{end - 1} do not fit in a sequence of {n}",
-                      hint="Pick a start and a length inside the sequence.", code="param_range", param="start",
-                      fixes=[fx.fix(f"Take tokens {min(start, n - 1)}…{n - 1}",
+            self._bad(tr("tokens {start}…{v} do not fit in a sequence of {n}", start=start, v=end - 1, n=n),
+                      hint=tr("Pick a start and a length inside the sequence."), code="param_range", param="start",
+                      fixes=[fx.fix(tr("Take tokens {min}…{v}", min=min(start, n - 1), v=n - 1),
                                     fx.op_set_param(self.id, "start", min(start, n - 1)),
                                     fx.op_set_param(self.id, "length", 0))])
         return (end - start, *[int(d) for d in sh[1:]])
@@ -938,18 +939,18 @@ class _ConvND(_Gen):
         ]
 
     def _what(self) -> str:
-        return "(C, L): channels × time" if self.ndim == 1 else "(C, D, H, W): channels × depth × height × width"
+        return N_("(C, L): channels × time") if self.ndim == 1 else N_("(C, D, H, W): channels × depth × height × width")
 
     def out_shape(self, in_shape: Shape | None) -> Shape:
         sh = self._require_shape(in_shape, ndim=self.ndim + 1, what=self._what())
         k, s, p = self._int("kernel_size", 3), self._int("stride", 1), self._int("padding", 1, low=0)
         sizes = [_conv_len(int(n), k, s, p) for n in sh[1:]]
         if min(sizes) < 1:
-            self._bad(f"a {k}-wide kernel does not fit in {_fmt(sh[1:])}", hint="Use a smaller kernel or more padding.",
+            self._bad(tr("a {k}-wide kernel does not fit in {fmt}", k=k, fmt=_fmt(sh[1:])), hint=tr("Use a smaller kernel or more padding."),
                       code="too_small", param="kernel_size",
-                      fixes=[fx.set_param(self.id, "padding", k // 2, f"Add padding {k // 2}")] +
+                      fixes=[fx.set_param(self.id, "padding", k // 2, tr("Add padding {v}", v=k // 2))] +
                             ([fx.set_param(self.id, "kernel_size", min(int(n) for n in sh[1:]) + 2 * p,
-                                           f"Use a {min(int(n) for n in sh[1:]) + 2 * p}-wide kernel")]
+                                           tr("Use a {v}-wide kernel", v=min(int(n) for n in sh[1:]) + 2 * p))]
                              if min(int(n) for n in sh[1:]) + 2 * p >= 1 else []))
         return (self._int("out_channels", 64), *sizes)
 
@@ -993,7 +994,7 @@ class UpsampleNode(_Gen):
         ]
 
     def out_shape(self, in_shape: Shape | None) -> Shape:
-        c, h, w = self._require_shape(in_shape, ndim=3, what="(C, H, W): a feature map")
+        c, h, w = self._require_shape(in_shape, ndim=3, what=N_("(C, H, W): a feature map"))
         s = self._int("scale", 2)
         self._choice("mode", "nearest", ("nearest", "bilinear"))
         return (int(c), int(h) * s, int(w) * s)

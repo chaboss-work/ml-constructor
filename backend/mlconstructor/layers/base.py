@@ -17,6 +17,7 @@ from typing import ClassVar, Optional
 
 import torch.nn as nn
 
+from ..i18n import tr
 from ..schema import ParamDef
 from ..shapes import RANK_WORDS, Shape, ShapeError, describe_shape
 
@@ -55,13 +56,12 @@ class LayerNode(ABC):
         """Validate the incoming shape, raising :class:`ShapeError` with node
         context on mismatch (clear message instead of a deep torch crash)."""
         if in_shape is None:
-            raise ShapeError(f"{self.type_name} “{self.id}” expects an input but has none", node_id=self.id,
+            raise ShapeError(tr("{type_name} “{id}” expects an input but has none", type_name=self.type_name, id=self.id), node_id=self.id,
                              code="no_connection")
         if ndim is not None and len(in_shape) != ndim:
-            extra = f" {what}" if what else ""
+            extra = f" {tr(what)}" if what else ""
             raise ShapeError(
-                f"{self.type_name} “{self.id}” reads {RANK_WORDS.get(ndim, f'data with {ndim} axes')}{extra}, "
-                f"but receives {describe_shape(in_shape)}",
+                tr("{type_name} “{id}” reads {v}{extra}, but receives {in_shape}", type_name=self.type_name, id=self.id, v=tr(RANK_WORDS[ndim]) if ndim in RANK_WORDS else tr("data with {n} axes", n=ndim), extra=extra, in_shape=describe_shape(in_shape)),
                 node_id=self.id,
                 code="wrong_rank",
                 facts={"want_rank": ndim, "got": list(in_shape)},

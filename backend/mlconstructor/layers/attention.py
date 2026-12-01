@@ -16,6 +16,7 @@ import math
 import torch
 import torch.nn as nn
 
+from ..i18n import N_, tr
 from ..registry import register
 from ..schema import ParamDef
 from .. import fixes as fx
@@ -56,10 +57,9 @@ class MultiheadAttentionNode(LayerNode):
         heads = int(self.p("num_heads", 4))
         if embed % heads != 0:
             raise ShapeError(
-                f"MultiheadAttention “{self.id}”: its vectors of {embed} numbers (embed_dim) do not split into "
-                f"{heads} equal heads (num_heads)",
+                tr("MultiheadAttention “{id}”: its vectors of {embed} numbers (embed_dim) do not split into {heads} equal heads (num_heads)", id=self.id, embed=embed, heads=heads),
                 code="not_divisible", param="num_heads",
-                fixes=fx.divisor_fixes(self.id, "num_heads", embed, heads, " numbers per head"),
+                fixes=fx.divisor_fixes(self.id, "num_heads", embed, heads, ("number", N_(" per head"))),
             )
         return int(length), int(embed), heads
 
@@ -95,15 +95,14 @@ class TransformerEncoderLayerNode(LayerNode):
         heads = int(self.p("nhead", 4))
         if dmodel % heads != 0:
             raise ShapeError(
-                f"TransformerEncoderLayer “{self.id}”: its vectors of {dmodel} numbers (d_model) do not split into "
-                f"{heads} equal heads (nhead)",
+                tr("TransformerEncoderLayer “{id}”: its vectors of {dmodel} numbers (d_model) do not split into {heads} equal heads (nhead)", id=self.id, dmodel=dmodel, heads=heads),
                 code="not_divisible", param="nhead",
-                fixes=fx.divisor_fixes(self.id, "nhead", dmodel, heads, " numbers per head"),
+                fixes=fx.divisor_fixes(self.id, "nhead", dmodel, heads, ("number", N_(" per head"))),
             )
         act = str(self.p("activation", "relu"))
         if act not in ("relu", "gelu"):
             raise ShapeError(
-                f"TransformerEncoderLayer {self.id!r}: activation must be 'relu' or 'gelu', got {act!r}",
+                tr("TransformerEncoderLayer {id!r}: activation must be 'relu' or 'gelu', got {act!r}", id=self.id, act=act),
                 code="param_choice", param="activation",
                 fixes=[fx.set_param(self.id, "activation", "relu"), fx.set_param(self.id, "activation", "gelu")],
             )

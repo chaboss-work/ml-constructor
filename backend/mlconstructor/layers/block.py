@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import torch.nn as nn
 
+from ..i18n import tr
 from .. import fixes as fx
 from ..blocks import Block
 from ..registry import get_layer_cls, register
@@ -41,7 +42,7 @@ class RepeatNode(LayerNode):
     def _repeat(self) -> int:
         reps = int(self.p("repeat", 2))
         if reps < 1:
-            raise ShapeError(f"Block {self.id!r}: repeat must be at least 1, got {reps}", code="param_range",
+            raise ShapeError(tr("Block {id!r}: repeat must be at least 1, got {reps}", id=self.id, reps=reps), code="param_range",
                              param="repeat", node_id=self.id, fixes=[fx.set_param(self.id, "repeat", 1)])
         return reps
 
@@ -52,8 +53,8 @@ class RepeatNode(LayerNode):
         if exc.node_id not in (None, inner_id):
             return exc
         exc.node_id, exc.inner = self.id, i
-        exc.args = (str(exc).replace(f"“{inner_id}”", f"(layer {i + 1} inside the block “{self.id}”)")
-                    .replace(repr(inner_id), f"(layer {i + 1} inside the block “{self.id}”)"),)
+        exc.args = (str(exc).replace(f"“{inner_id}”", tr("(layer {v} inside the block “{id}”)", v=i + 1, id=self.id))
+                    .replace(repr(inner_id), tr("(layer {v} inside the block “{id}”)", v=i + 1, id=self.id)),)
         moved = []
         for f in exc.fixes:
             ops = []
@@ -83,21 +84,20 @@ class RepeatNode(LayerNode):
         """A fresh set of inner LayerNode instances (one repetition's worth)."""
         specs = self.p("layers", []) or []
         if not specs:
-            raise ShapeError(f"Block {self.id!r} is empty — add at least one inner layer", code="block_empty",
+            raise ShapeError(tr("Block {id!r} is empty — add at least one inner layer", id=self.id), code="block_empty",
                              node_id=self.id)
         nodes: list[LayerNode] = []
         for i, spec in enumerate(specs):
-            remove = fx.fix(f"Remove layer {i + 1} from the block", fx.op_remove_inner(self.id, i))
+            remove = fx.fix(tr("Remove layer {v} from the block", v=i + 1), fx.op_remove_inner(self.id, i))
             try:
                 cls = get_layer_cls(spec["type"])
             except (KeyError, TypeError) as exc:
-                raise ShapeError(f"Block {self.id!r}: inner layer #{i + 1} is of an unknown type: {exc}",
+                raise ShapeError(tr("Block {id!r}: inner layer #{v} is of an unknown type: {exc}", id=self.id, v=i + 1, exc=exc),
                                  code="unknown_layer", node_id=self.id, fixes=[remove]) from None
             node = cls(f"{self.id}__inner{i}", spec.get("params", {}))
             if not node.needs_input or node.is_merge or node.type_name in ("Input", "Output"):
                 raise ShapeError(
-                    f"Block {self.id!r}: inner layer {node.type_name!r} is not allowed inside a block "
-                    f"(a block is a linear chain — no Input/Output/merge)",
+                    tr("Block {id!r}: inner layer {type_name!r} is not allowed inside a block (a block is a linear chain — no Input/Output/merge)", id=self.id, type_name=node.type_name),
                     code="block_bad_inner", node_id=self.id, fixes=[remove],
                 )
             nodes.append(node)
@@ -107,10 +107,10 @@ class RepeatNode(LayerNode):
         if self.input_ports():
             names = ", ".join(self.input_ports()[1:])
             raise ShapeError(
-                f"Block {self.id!r} also needs {names} — connect it as a second input of the block",
+                tr("Block {id!r} also needs {names} — connect it as a second input of the block", id=self.id, names=names),
                 node_id=self.id,
                 code="block_needs_input",
-                hint="The layers inside read another input: wire the main data first, then that input.",
+                hint=tr("The layers inside read another input: wire the main data first, then that input."),
             )
         sh = self._require_shape(in_shape)
         for _ in range(self._repeat()):

@@ -1,0 +1,130 @@
+// Stage 25 — try the model: the drawing canvas, what the network sees, the probability bars.
+// Tokens only (the canvas is painted black and white by code: MNIST's own colours, not the theme's).
+
+.try-box {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+.try-draw {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin: 8px 0 10px;
+}
+
+.try-canvas {
+  width: 168px;
+  height: 168px;
+  border: 1px solid var(--border-2);
+  border-radius: var(--r-md);
+  background: var(--surface-3);
+  cursor: crosshair;
+  touch-action: none; // drawing, not scrolling, on a touch screen
+}
+
+.try-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.try-seen-h {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+.try-seen {
+  width: 56px;
+  height: 56px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  image-rendering: pixelated; // the network's 28×28, as it is
+}
+
+.try-row {
+  display: flex;
+  gap: 6px;
+}
+
+.try-row .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.try-results {
+  display: grid;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.try-results.two {
+  grid-template-columns: 1fr 1fr;
+}
+
+.try-col-h {
+  margin-bottom: 4px;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+.try-guess {
+  margin-bottom: 6px;
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-bold);
+}
+
+.try-bar {
+  display: grid;
+  grid-template-columns: minmax(16px, auto) 1fr 52px;
+  gap: 6px;
+  align-items: center;
+  margin: 2px 0;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+}
+
+.tb-name {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tb-track {
+  position: relative;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+}
+
+.tb-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--text-3);
+  transform: scaleX(var(--p));
+  transform-origin: left center;
+  transition: transform var(--dur-2) var(--ease);
+}
+
+.try-bar.top .tb-fill {
+  background: var(--accent);
+}
+
+.try-bar.best {
+  color: var(--text);
+  font-weight: var(--fw-bold);
+}
+
+.try-bar.best .tb-fill {
+  background: var(--success);
+}
+
+.tb-pct {
+  font-family: var(--font-mono);
+  text-align: right;
+}

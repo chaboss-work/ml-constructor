@@ -68,6 +68,8 @@
   <symbol id="i-align-middle" viewBox="0 0 24 24"><path d="M3 12h18M7 6v12M12 8v8M17 5v14" /></symbol>
   <symbol id="i-space-v" viewBox="0 0 24 24"><path d="M4 3h16M4 21h16" /><rect x="7" y="9" width="10" height="6" rx="1" /></symbol>
   <symbol id="i-space-h" viewBox="0 0 24 24"><path d="M3 4v16M21 4v16" /><rect x="9" y="7" width="6" height="10" rx="1" /></symbol>
+  <!-- Stage 25: Try it -->
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="4" /><circle cx="12" cy="12" r="0.8" /></symbol>
 </svg>
 
 <!-- ====================================================== the top bar -->
@@ -1258,6 +1260,78 @@
                     [title]="T().fit.testTitle">
                     <svg class="ico"><use href="#i-check"></use></svg>{{ testBusy() ? T().res.testing : T().res.test }}
                   </button>
+                }
+              </div>
+            }
+            @if (canTry()) {
+              <!-- ============ Stage 25: try the model ============ -->
+              <div class="try-box">
+                <div class="grp-h"><svg class="ico"><use href="#i-target"></use></svg>{{ T().tryit.title }}</div>
+                @if (tryPicture()) {
+                  <span class="f-help">{{ tryRun()?.dataset === 'mnist' ? T().tryit.drawHint : T().tryit.pictureHint }}</span>
+                  <div class="try-draw">
+                    <canvas #tryCanvas class="try-canvas" [width]="DRAW_SIZE" [height]="DRAW_SIZE"
+                      (pointerdown)="tryDown($event)" (pointermove)="tryMove($event)" (pointerup)="tryUp()"
+                      (pointercancel)="tryUp()"></canvas>
+                    <div class="try-side">
+                      <span class="try-seen-h">{{ T().tryit.seen }}</span>
+                      <canvas #trySeen class="try-seen" width="28" height="28"></canvas>
+                      <button type="button" class="btn sm" (click)="tryClear()">
+                        <svg class="ico"><use href="#i-clear"></use></svg>{{ T().tryit.clear }}
+                      </button>
+                      <label class="btn sm file-btn">
+                        <svg class="ico"><use href="#i-upload"></use></svg>{{ T().tryit.upload }}
+                        <input type="file" accept="image/*" (change)="tryUpload($event)" hidden />
+                      </label>
+                    </div>
+                  </div>
+                } @else {
+                  <div class="field">
+                    <label class="f-label" for="try-row">{{ T().tryit.row(tryRun()?.inShape?.[0] ?? 0) }}</label>
+                    <div class="try-row">
+                      <input id="try-row" class="input mono" [placeholder]="T().tryit.rowPh" [value]="tryRow()"
+                        (input)="tryRow.set($any($event).target.value)" (keydown.enter)="tryRowGo()" />
+                      <button type="button" class="btn primary sm" [disabled]="tryBusy()" (click)="tryRowGo()">
+                        {{ tryBusy() ? T().tryit.guessing : T().tryit.guessBtn }}
+                      </button>
+                    </div>
+                  </div>
+                }
+                <div class="field try-compare">
+                  <label class="f-label" for="try-compare">{{ T().tryit.compare }}</label>
+                  <select id="try-compare" class="select" [disabled]="!compareRuns().length"
+                    (change)="setCompare($any($event).target.value)">
+                    <option value="" [selected]="!compareRunId()">{{ compareRuns().length ? '—' : T().tryit.compareNone }}</option>
+                    @for (r of compareRuns(); track r.run_id) {
+                      <option [value]="r.run_id" [selected]="compareRunId() === r.run_id">{{ runLabel(r) }}</option>
+                    }
+                  </select>
+                </div>
+                @if (tryError()) {
+                  <div class="callout err">{{ tryError() }}</div>
+                }
+                @if (tryResult(); as pr) {
+                  <div class="try-results" [class.two]="!!tryCompare()">
+                    @for (res of tryCompare() ? [pr, tryCompare()!] : [pr]; track $index) {
+                      <div class="try-col">
+                        @if (tryCompare()) {
+                          <div class="try-col-h">{{ $index === 0 ? T().tryit.thisRun : compareLabel() }}</div>
+                        }
+                        <div class="try-guess">{{ T().tryit.guess(res.labels[res.prediction], probPct(res.confidence)) }}</div>
+                        @for (i of barOrder(res); track i) {
+                          <div class="try-bar" [class.top]="isTop(res, i)" [class.best]="i === res.prediction"
+                            [title]="T().tryit.probTitle(res.labels[i], probPct(res.probs[i]))">
+                            <span class="tb-name">{{ res.labels[i] }}</span>
+                            <span class="tb-track"><span class="tb-fill" [style.--p]="res.probs[i]"></span></span>
+                            <span class="tb-pct">{{ probPct(res.probs[i]) }}</span>
+                          </div>
+                        }
+                      </div>
+                    }
+                  </div>
+                  @if (pr.note) {
+                    <span class="f-help">{{ pr.note }}</span>
+                  }
                 }
               </div>
             }

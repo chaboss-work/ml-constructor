@@ -46,6 +46,25 @@ const LAYERS: LayerInfo[] = [
 class FakeApi {
   diagnosed: GraphSpec[] = [];
   layerCalls = 0;
+  predicted: { spec: GraphSpec; run_id: string; input?: unknown[]; image?: unknown[] }[] = [];
+  /** what /predict answers: run id -> probabilities */
+  answers: Record<string, number[]> = {};
+  predict(req: { spec: GraphSpec; run_id: string; input?: unknown[]; image?: unknown[] }) {
+    this.predicted.push(req);
+    const probs = this.answers[req.run_id] ?? [0.1, 0.6, 0.25, 0.05];
+    const order = probs.map((_, i) => i).sort((a, b) => probs[b] - probs[a] || a - b);
+    return of({
+      ok: true,
+      run_id: req.run_id,
+      probs,
+      labels: probs.map((_, i) => String(i)),
+      top: order.slice(0, 3).map((i) => ({ index: i, label: String(i), prob: probs[i] })),
+      prediction: order[0],
+      confidence: probs[order[0]],
+      input_used: null,
+      note: null,
+    });
+  }
   health() {
     return of({ status: 'ok', version: 'test', layers: LAYERS.length, api: 23, server_projects: false, cuda_available: false });
   }
@@ -639,5 +658,98 @@ describe('the language (Stage 24)', () => {
     btn('en').click();
     langInterceptor(new HttpRequest('GET', '/layers'), next).subscribe();
     expect(seen).toBe('en');
+  });
+});
+
+describe('try the model (Stage 25)', () => {
+  type Remember = { rememberRun(r: unknown, spec: GraphSpec): void };
+  const text = (sel: string) => (host.querySelector(sel)?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  /** a run trained as `spec`, as the stream's "done" would hand it over */
+  function trained(runId: string, spec: GraphSpec, task = 'classification', acc = 0.9): void {
+    const result = { run_id: runId, task, final_accuracy: acc, final_val_accuracy: acc, final_loss: 0.3, steps: 10 };
+    (ed as unknown as Remember).rememberRun(result, spec);
+    ed.trainResult.set(result as never);
+  }
+  function withInput(shape: number[], dataset = 'blobs'): GraphSpec {
+    const spec = structuredClone((ed as unknown as { toSpec(): GraphSpec }).toSpec());
+    spec.nodes.find((n) => n.type === 'Input')!.params = { shape };
+    spec.train = { ...spec.train, dataset };
+    return spec;
+  }
+  async function guessRow(row: string): Promise<void> {
+    const input = host.querySelector('#try-row') as HTMLInputElement;
+    input.value = row;
+    input.dispatchEvent(new Event('input'));
+    await settle();
+    (host.querySelector('.try-row .btn') as HTMLButtonElement).click();
+    await settle();
+  }
+
+  it('takes a row for a vector network and shows every class, the guess and the top 3', async () => {
+    trained('r1', withInput([3]));
+    await settle();
+    expect(text('.try-box .grp-h')).toBe('Try it');
+    expect(text('label[for="try-row"]')).toBe('A row of 3 numbers');
+    expect(host.querySelector('.try-canvas')).toBeNull();
+    await guessRow('1, 2.5 -3');
+    expect(api.predicted).toHaveLength(1);
+    expect(api.predicted[0].run_id).toBe('r1');
+    expect(api.predicted[0].input).toEqual([1, 2.5, -3]);
+    expect(api.predicted[0].spec.nodes.find((n) => n.type === 'Input')!.params).toEqual({ shape: [3] }); // the graph it was trained as
+    expect(text('.try-guess')).toBe('Guess: 1 · 60.0 %');
+    const bars = [...host.querySelectorAll('.try-bar')];
+    expect(bars.map((b) => b.querySelector('.tb-name')!.textContent)).toEqual(['0', '1', '2', '3']);
+    expect(bars.filter((b) => b.classList.contains('top')).map((b) => b.querySelector('.tb-name')!.textContent)).toEqual(['0', '1', '2']);
+    expect(host.querySelector('.try-bar.best .tb-pct')!.textContent).toBe('60.0 %');
+  });
+
+  it('says so when the row holds a word, and asks the backend nothing', async () => {
+    trained('r1', withInput([3]));
+    await settle();
+    await guessRow('1, two, 3');
+    expect(api.predicted).toHaveLength(0);
+    expect(text('.try-box .callout.err')).toBe('Only numbers, separated by commas or spaces.');
+  });
+
+  it('compares two runs on the same input, each with the graph it was trained as', async () => {
+    trained('r1', withInput([4]), 'classification', 0.9);
+    trained('r2', withInput([4]), 'classification', 0.95);
+    api.answers['r1'] = [0.7, 0.1, 0.1, 0.1];
+    await settle();
+    const select = host.querySelector('#try-compare') as HTMLSelectElement;
+    expect([...select.options].map((o) => o.textContent!.trim())).toEqual(['—', 'Run 1 · 90.0 %']);
+    select.value = 'r1';
+    select.dispatchEvent(new Event('change'));
+    await settle();
+    await guessRow('0, 0, 0, 1');
+    expect(api.predicted.map((p) => p.run_id)).toEqual(['r2', 'r1']);
+    expect(host.querySelectorAll('.try-results.two .try-col')).toHaveLength(2);
+    expect([...host.querySelectorAll('.try-col-h')].map((e) => e.textContent!.trim())).toEqual(['This run', 'Run 1 · 90.0 %']);
+    expect([...host.querySelectorAll('.try-guess')].map((e) => e.textContent!.trim())).toEqual(['Guess: 1 · 60.0 %', 'Guess: 0 · 70.0 %']);
+  });
+
+  it('draws for a picture network, and is not offered to a network that draws or writes', async () => {
+    trained('r1', withInput([1, 28, 28], 'mnist'));
+    await settle();
+    expect(host.querySelector('canvas.try-canvas')).not.toBeNull();
+    expect(text('.try-box .f-help')).toContain('Draw a digit');
+    trained('r2', withInput([1, 28, 28], 'mnist'), 'reconstruction');
+    await settle();
+    expect(host.querySelector('.try-box')).toBeNull();
+    trained('r3', withInput([16], 'text'));
+    await settle();
+    expect(host.querySelector('.try-box')).toBeNull();
+  });
+
+  it('speaks Russian too', async () => {
+    trained('r1', withInput([3]));
+    (host.querySelector('.lang-seg button[lang="ru"]') as HTMLButtonElement).click();
+    await settle();
+    expect(text('.try-box .grp-h')).toBe('Попробовать');
+    expect(text('label[for="try-row"]')).toBe('Строка из 3 чисел');
+    await guessRow('1 2 3');
+    expect(text('.try-guess')).toBe('Ответ: 1 · 60.0 %');
+    (host.querySelector('.lang-seg button[lang="en"]') as HTMLButtonElement).click();
+    await settle();
   });
 });

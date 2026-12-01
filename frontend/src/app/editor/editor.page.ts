@@ -1,6 +1,18 @@
 import { CommonModule, registerLocaleData } from '@angular/common';
 import localeRu from '@angular/common/locales/ru';
-import { Component, DestroyRef, HostListener, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  HostListener,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 
 import { ApiService } from '../core/api.service';
 import {
@@ -74,6 +86,7 @@ import {
   TrainCfg,
   TrainEvent,
   TestResult,
+  PredictResult,
   TrainResult,
   WeightsInfo,
 } from '../core/graph.models';
@@ -124,6 +137,29 @@ import {
 import { History } from '../core/history';
 import { cheatSheet, matchShortcut, worksWhileTyping } from '../core/shortcuts';
 import { LANGS, Lang, dictOf, loadLang, saveLang, setLang, tr } from '../core/i18n';
+import {
+  DRAW_SIZE,
+  SEND_FACTOR,
+  TOKEN_DATASETS,
+  byProbability,
+  fitSide,
+  grayRows,
+  inputShapeOf,
+  parseRow,
+  previewRgba,
+  readsPictures,
+  rgbPlanes,
+} from '../core/predict';
+
+/** Stage 25 — a run trained in this session, with the graph it was trained as (Try it and Compare use it). */
+interface TriedRun {
+  run_id: string;
+  spec: GraphSpec;
+  dataset: string;
+  inShape: number[] | null;
+  n: number;
+  acc: number | null;
+}
 
 // Stage 24: numbers and dates in Russian format too (1 234,5; 3 дек. 2026)
 registerLocaleData(localeRu);
@@ -284,6 +320,7 @@ export function fitNote(o: ConnectionOptions): { text: string; kind: 'ok' | 'ada
     './connections.scss',
     './training.scss',
     './problems.scss',
+    './try.scss',
   ],
 })
 export class EditorPage {
@@ -573,6 +610,39 @@ export class EditorPage {
   /** Stage 16 — share of rows kept for the final test (never trained on, not judged per epoch). */
   testFraction = signal(DEFAULT_TEST_FRACTION);
   testChoices = computed(() => this.choiceLabels(TEST_CHOICES, DEFAULT_TEST_FRACTION, this.T().checks.testOff));
+  // ---- Stage 25: try the model ----
+  runs = signal<TriedRun[]>([]);
+  private runCount = 0;
+  readonly DRAW_SIZE = DRAW_SIZE;
+  tryRun = computed(() => {
+    const id = this.trainResult()?.run_id;
+    return (id && this.runs().find((r) => r.run_id === id)) || null;
+  });
+  canTry = computed(() => {
+    const t = this.trainResult();
+    const r = this.tryRun();
+    return !!t && !!r && t.task === 'classification' && !TOKEN_DATASETS.includes(r.dataset);
+  });
+  tryPicture = computed(() => readsPictures(this.tryRun()?.inShape));
+  tryRow = signal('');
+  tryResult = signal<PredictResult | null>(null);
+  tryCompare = signal<PredictResult | null>(null);
+  compareRunId = signal<string | null>(null);
+  compareRuns = computed(() =>
+    this.runs().filter((r) => r.run_id !== this.tryRun()?.run_id && !TOKEN_DATASETS.includes(r.dataset)),
+  );
+  tryBusy = signal(false);
+  tryError = signal<string | null>(null);
+  compareLabel = computed(() => {
+    const r = this.runs().find((x) => x.run_id === this.compareRunId());
+    return r ? this.runLabel(r) : '';
+  });
+  tryCanvas = viewChild<ElementRef<HTMLCanvasElement>>('tryCanvas');
+  trySeen = viewChild<ElementRef<HTMLCanvasElement>>('trySeen');
+  private tryInput: { input?: number[]; image?: unknown[] } | null = null;
+  private tryPrev: { x: number; y: number } | null = null;
+  private tryTimer: ReturnType<typeof setTimeout> | null = null;
+  private tryCanvasReady: HTMLCanvasElement | null = null;
   /** The last final test (shown only while it belongs to the current weights). */
   testResult = signal<TestResult | null>(null);
   testBusy = signal(false);
@@ -2054,6 +2124,203 @@ export class EditorPage {
     return textParts(text ?? '');
   }
 
+  // ------------------------------------------------------------------ Stage 25: try the model
+  private rememberRun(result: TrainResult, spec: GraphSpec): void {
+    if (!result.run_id) return;
+    const run: TriedRun = {
+      run_id: result.run_id,
+      spec: structuredClone(spec),
+      dataset: spec.train?.dataset ?? 'blobs',
+      inShape: inputShapeOf(spec),
+      n: ++this.runCount,
+      acc: result.final_val_accuracy ?? result.final_accuracy ?? null,
+    };
+    this.runs.update((rs) => [...rs.filter((r) => r.run_id !== run.run_id).slice(-5), run]);
+    this.tryResult.set(null);
+    this.tryCompare.set(null);
+    this.tryError.set(null);
+    this.tryInput = null;
+    this.tryCanvasReady = null; // a new run: a clean canvas
+  }
+
+  runLabel(r: TriedRun): string {
+    return this.T().tryit.runLabel(r.n, r.acc != null ? `${(r.acc * 100).toFixed(1)} %` : '');
+  }
+
+  probPct(p: number): string {
+    return `${(p * 100).toFixed(1)} %`;
+  }
+
+  /** The bars to show: every class (up to 12), else the 10 most likely. */
+  barOrder(pr: PredictResult): number[] {
+    return pr.probs.length <= 12 ? pr.probs.map((_, i) => i) : byProbability(pr.probs).slice(0, 10);
+  }
+
+  isTop(pr: PredictResult, i: number): boolean {
+    return pr.top.some((t) => t.index === i);
+  }
+
+  /** The drawing canvas: black, as MNIST's background (once, when it appears). */
+  private readyCanvas(): HTMLCanvasElement | null {
+    const c = this.tryCanvas()?.nativeElement ?? null;
+    if (c && this.tryCanvasReady !== c) {
+      const g = c.getContext('2d');
+      if (g) {
+        g.fillStyle = '#000';
+        g.fillRect(0, 0, c.width, c.height);
+      }
+      this.tryCanvasReady = c;
+    }
+    return c;
+  }
+
+  private tryPoint(c: HTMLCanvasElement, ev: PointerEvent): { x: number; y: number } {
+    const r = c.getBoundingClientRect();
+    return { x: ((ev.clientX - r.left) * c.width) / (r.width || c.width), y: ((ev.clientY - r.top) * c.height) / (r.height || c.height) };
+  }
+
+  private tryStroke(c: HTMLCanvasElement, a: { x: number; y: number }, b: { x: number; y: number }): void {
+    const g = c.getContext('2d');
+    if (!g) return;
+    g.strokeStyle = '#fff';
+    g.lineWidth = 22;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    g.beginPath();
+    g.moveTo(a.x, a.y);
+    g.lineTo(b.x, b.y);
+    g.stroke();
+  }
+
+  tryDown(ev: PointerEvent): void {
+    const c = this.readyCanvas();
+    if (!c || ev.button !== 0) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    (ev.target as Element).setPointerCapture?.(ev.pointerId);
+    this.tryPrev = this.tryPoint(c, ev);
+    this.tryStroke(c, this.tryPrev, this.tryPrev);
+  }
+
+  tryMove(ev: PointerEvent): void {
+    const c = this.tryCanvas()?.nativeElement;
+    if (!this.tryPrev || !c) return;
+    const p = this.tryPoint(c, ev);
+    this.tryStroke(c, this.tryPrev, p);
+    this.tryPrev = p;
+  }
+
+  tryUp(): void {
+    if (!this.tryPrev) return;
+    this.tryPrev = null;
+    if (this.tryTimer) clearTimeout(this.tryTimer);
+    this.tryTimer = setTimeout(() => this.tryDrawing(), 120);
+  }
+
+  /** Send the drawing: its pixels as rows of brightness, four times smaller (the backend makes it MNIST-like). */
+  tryDrawing(): void {
+    const c = this.readyCanvas();
+    const g = c?.getContext('2d');
+    if (!c || !g) return;
+    const px = g.getImageData(0, 0, c.width, c.height).data;
+    const channels = this.tryRun()?.inShape?.[0] ?? 1;
+    const image = channels === 3 ? rgbPlanes(px, c.width, c.height) : grayRows(px, c.width, c.height, SEND_FACTOR);
+    this.tryGuess({ image });
+  }
+
+  tryClear(): void {
+    this.tryCanvasReady = null;
+    this.readyCanvas();
+    this.tryResult.set(null);
+    this.tryCompare.set(null);
+    this.tryError.set(null);
+    this.tryInput = null;
+  }
+
+  /** A photo from the computer: drawn smaller on the canvas, then sent like a drawing. */
+  tryUpload(ev: Event): void {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const off = document.createElement('canvas');
+      const { width, height } = fitSide(img.naturalWidth, img.naturalHeight);
+      off.width = width;
+      off.height = height;
+      const g = off.getContext('2d');
+      if (!g) return;
+      g.drawImage(img, 0, 0, width, height);
+      const px = g.getImageData(0, 0, width, height).data;
+      const channels = this.tryRun()?.inShape?.[0] ?? 1;
+      this.tryGuess({ image: channels === 3 ? rgbPlanes(px, width, height) : grayRows(px, width, height) });
+      const c = this.readyCanvas(); // show it on the canvas too
+      c?.getContext('2d')?.drawImage(img, 0, 0, c.width, c.height);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      this.tryError.set(this.T().msg.couldNotRead(file.name));
+    };
+    img.src = url;
+  }
+
+  tryRowGo(): void {
+    const row = parseRow(this.tryRow());
+    if (!row) {
+      this.tryError.set(this.T().tryit.notNumbers);
+      return;
+    }
+    this.tryGuess({ input: row });
+  }
+
+  setCompare(id: string): void {
+    this.compareRunId.set(id || null);
+    this.tryCompare.set(null);
+    if (this.tryInput) this.tryGuess(this.tryInput);
+  }
+
+  private tryGuess(payload: { input?: number[]; image?: unknown[] }): void {
+    const run = this.tryRun();
+    if (!run) return;
+    this.tryInput = payload;
+    this.tryBusy.set(true);
+    this.tryError.set(null);
+    this.api.predict({ spec: run.spec, run_id: run.run_id, ...payload, invert: 'auto' }).subscribe({
+      next: (r) => {
+        this.tryResult.set(r);
+        this.tryBusy.set(false);
+        this.paintSeen(r);
+      },
+      error: (e) => {
+        this.tryBusy.set(false);
+        this.tryError.set(e?.error?.error?.title ? `${e.error.error.title}: ${e.error.detail ?? ''}` : this.errMsg(e));
+      },
+    });
+    const other = this.runs().find((r) => r.run_id === this.compareRunId());
+    if (other) {
+      this.api.predict({ spec: other.spec, run_id: other.run_id, ...payload, invert: 'auto' }).subscribe({
+        next: (r) => this.tryCompare.set(r),
+        error: () => this.tryCompare.set(null),
+      });
+    }
+  }
+
+  /** The small picture of what the network saw. */
+  private paintSeen(r: PredictResult): void {
+    setTimeout(() => {
+      const c = this.trySeen()?.nativeElement;
+      const px = previewRgba(r.input_used);
+      const g = c?.getContext('2d');
+      if (!c || !px || !g) return;
+      c.width = px.width;
+      c.height = px.height;
+      g.putImageData(new ImageData(px.data as unknown as Uint8ClampedArray<ArrayBuffer>, px.width, px.height), 0, 0);
+    });
+  }
+
   /** Stage 24: switch the language — the page's words at once, the backend's on a fresh fetch. */
   setLanguage(lang: Lang): void {
     if (lang === this.lang()) return;
@@ -2225,6 +2492,10 @@ export class EditorPage {
         break;
       case 'run_once':
         this.onRunOnce();
+        break;
+      case 'try_clear': // Stage 25
+        this.tryRow.set('');
+        this.tryClear();
         break;
     }
   }
@@ -2927,6 +3198,7 @@ export class EditorPage {
         } else if (e.type === 'done' && e.result) {
           this.trainLive.set(null);
           this.trainResult.set(e.result);
+          this.rememberRun(e.result, spec); // Stage 25: Try it and Compare use the graph it was trained as
           if (e.result.run_id) this.loadedWeights.set(null); // the loaded weights went into this run
           this.busy.set(false);
         } else if (e.type === 'error') {
@@ -2949,6 +3221,7 @@ export class EditorPage {
           this.api.train(spec).subscribe({
             next: (r) => {
               this.trainResult.set(r);
+              this.rememberRun(r, spec);
               this.busy.set(false);
             },
             error: (e) => {

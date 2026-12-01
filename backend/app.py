@@ -43,18 +43,20 @@ from mlconstructor.schema import (
     DataPreview,
     DatasetInfo,
     Diagnosis,
+    DrawRequest,
+    DrawResult,
     ErrorCatalog,
     ExportResult,
+    GenerateRequest,
+    GenerateResult,
     GraphSpec,
     LayerInfo,
+    PredictRequest,
+    PredictResult,
     ProjectLoadResult,
     ProjectSaveResult,
     ProjectSummary,
-    DrawRequest,
-    DrawResult,
     RunResult,
-    GenerateRequest,
-    GenerateResult,
     SuggestResult,
     TestRequest,
     TestResult,
@@ -311,6 +313,18 @@ def test(req: TestRequest) -> TestResult:
     the epoch-by-epoch validation, plus whether it is a fair check (same split)."""
     try:
         return mlc.test_run(req.spec, req.run_id)
+    except mlc.RunNotFound as exc:
+        return _not_found(exc)
+    except _USER_ERRORS as exc:
+        return _unprocessable(exc, req.spec)
+
+
+@app.post("/predict", response_model=PredictResult)
+def predict(req: PredictRequest) -> PredictResult:
+    """Stage 25 — try the model: every class's probability for one input (a row, or a
+    picture made the way the training pictures were), by a run's weights."""
+    try:
+        return mlc.predict(req.spec, req.run_id, input=req.input, image=req.image, invert=req.invert)
     except mlc.RunNotFound as exc:
         return _not_found(exc)
     except _USER_ERRORS as exc:

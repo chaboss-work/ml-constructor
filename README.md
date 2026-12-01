@@ -206,6 +206,9 @@ A model is a JSON graph of `nodes` + directed `edges` + a `train` block:
   (`seconds`).
 * `GET /layers` → the palette the editor renders; a layer that takes several inputs lists
   them (`inputs`), so the editor can show where a dragged wire may go.
+* Try the model: `POST /predict` (`{spec, run_id, input}` — a row in the Input's shape —
+  or `{spec, run_id, image}` — a picture as rows of brightness, made MNIST-like for an MNIST
+  network) gives every class's probability, the top 3, the guess and its confidence.
 * Every answer comes in the language the request asks for: `Accept-Language: ru` gives
   Russian (layer descriptions, errors and fixes, the library, datasets, training notes),
   anything else English; codes (`code`, `type`, `id`) stay the same in both. The Russian

@@ -215,7 +215,7 @@ the original later stages moved up by seven; the same day the flagships and your
 | 22 | C | A new look: design system, themes, live training on the canvas — **done** | Before / after |
 | 23 | C | Interactive editor: drag & drop, multi-select, undo / redo, mini-map — **done** | A ResNet in under a minute |
 | 24 | C | Russian interface (EN / RU) — **done** | The app in Russian |
-| 25 | D | Try the model: draw a digit, see the prediction | Draw a digit — it guesses |
+| 25 | D | Try the model: draw a digit, see the prediction — **done** | Draw a digit — it guesses |
 | 26 | D | Inside the model: confusion matrix, activations, early stopping | What is inside a neural network |
 | 27 | E | Datasets as tables: browse, statistics, edit, import | Fix your data like a spreadsheet |
 | 28 | E | Column → input mapper with warnings; regression | Plug any table into a network |
@@ -702,18 +702,43 @@ Editing that feels like a real tool.
   of the request over HTTP, Russian numbers); the tests caught all 28 bugs planted on
   purpose in the code; checked live in the browser in both languages.
 
-### Stage 25 — Try the model · *planned*
+### Stage 25 — Try the model · **DONE (2026-12-01)**
 Use the network you have just trained.
-- The backend already keeps every run's weights (Stage 16) and loads a saved weights
-  file; `POST /predict` returns class probabilities for a run.
-- A **Try it** panel: for images a **drawing canvas** (MNIST-style preprocessing —
-  centring and scaling to 28×28) and image upload; for vectors and custom data, a value
-  or row input.
-- Probability bars for every class, the top 3 and the confidence; compare two models on
-  the same input.
-- *Done when:* a drawn digit is classified by the trained MNIST model in the live app,
-  and the predictions match the backend's offline result.
-- *Video:* draw a digit — the network guesses it.
+- **`POST /predict`:** a run's weights on one input — every class's probability (the
+  softmax of its scores), the top 3, the guess and how sure it is. The input is a row of
+  numbers in the Input's shape, or a picture to bring to that shape first.
+- **A drawing made the way MNIST's digits were:** white strokes on black, the digit cut
+  out, scaled to fit 20×20 keeping its proportions and centred by its centre of mass in
+  28×28 — the backend does it (and turns dark ink on light paper around), so the page and
+  an offline check see the very same picture. Any other picture Input (CIFAR-10's
+  3×32×32…) gets the picture resized to its size; CIFAR-10's classes are named, in both
+  languages.
+- **A Try it panel** under the result of a trained classifier: for a picture network a
+  **drawing canvas** (the network guesses as you lift the pen) and a photo upload, with
+  the 28×28 the network actually saw shown next to it; for a vector network a row typed
+  in. Bars for every class, the top 3 marked, the guess and its confidence.
+- **Compare two runs on the same input:** the runs trained in the session are kept, each
+  with the graph it was trained as, so an earlier run can be asked too — even after the
+  graph changed — and its bars stand next to this run's.
+- Explained when it does not fit: a row of the wrong length, a picture for a vector
+  network, a network that draws or writes instead of classifying (two new error codes,
+  `predict_input` and `predict_needs_classifier`, in both languages).
+- *Video:* a chapter of compilation 1 (stages 23–27).
+- **Shipped:** `mlconstructor/predict.py` (`predict`, `mnist_like`, `fit_picture`,
+  CIFAR-10's class names), `POST /predict` with `PredictRequest` / `PredictResult`; the
+  editor's `core/predict.ts` (canvas pixels to rows, rows typed by hand, the classes'
+  order, the preview) and the Try it panel (`editor/try.scss`); API level 25. Tested:
+  /predict gives exactly the offline result of the run's weights for rows, a picture and a
+  drawn digit made MNIST-like; the drawing's preprocessing (20×20, centred by mass, dark
+  on light turned around, a tiny drawing enlarged, nothing drawn = empty); refusals over
+  HTTP, in Russian too; the panel end to end (a row, every class with the top 3 and the
+  guess, a word refused before asking, two runs compared with the graphs they were trained
+  as, the canvas for a picture network, no panel for a network that draws or writes, in
+  Russian) — 189 unit and 44 end-to-end tests, 136 backend tests; the tests caught
+  all 24 bugs planted on purpose in the code. Checked live in the browser: a small CNN
+  trained on MNIST in the app (0.931 on new data) read a 1 drawn on the canvas as 1, 88.9
+  % sure — and the backend, given the same request offline, gave the same ten
+  probabilities to the last digit.
 
 ### Stage 26 — Inside the model · *planned*
 See what the network has learned — and where it struggles.
@@ -956,7 +981,7 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
 | 22 | C | Новый облик: дизайн-система, темы, живое обучение на холсте — **готово** | Было / стало |
 | 23 | C | Интерактивный редактор: перетаскивание, мультивыделение, отмена, мини-карта — **готово** | ResNet меньше чем за минуту |
 | 24 | C | Русский интерфейс (EN / RU) — **готово** | Приложение на русском |
-| 25 | D | Проверка модели: нарисуй цифру — увидишь предсказание | Нарисовал цифру — сеть угадала |
+| 25 | D | Проверка модели: нарисуй цифру — увидишь предсказание — **готово** | Нарисовал цифру — сеть угадала |
 | 26 | D | Внутри модели: матрица ошибок, активации, ранняя остановка | Что внутри у нейросети |
 | 27 | E | Датасеты как таблицы: просмотр, статистика, правка, импорт | Правим данные, как в таблице |
 | 28 | E | Редактор «колонки → входы» с предупреждениями; регрессия | Подключаем любую таблицу к сети |
@@ -1438,18 +1463,43 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
   поймали все 28 ошибок, нарочно внесённых в код; вживую в браузере на обоих
   языках.
 
-#### Этап 25 — Проверка модели
+#### Этап 25 — Проверка модели · ГОТОВО (01.12)
 Применить только что обученную сеть.
-- Бэкенд уже хранит веса каждого запуска (Этап 16) и загружает сохранённый файл весов;
-  `POST /predict` возвращает вероятности классов для запуска.
-- Панель **«Проверить»**: для картинок — **холст для рисования** (предобработка как у
-  MNIST: центрирование и масштаб до 28×28) и загрузка изображения; для векторов и своих
-  данных — ввод значений или строки.
-- Столбики вероятностей по всем классам, топ-3 и уверенность; сравнение двух моделей на
-  одном примере.
-- *Готово, когда:* нарисованную цифру распознаёт обученная MNIST-модель в живом
-  приложении, а предсказания совпадают с офлайн-результатом бэкенда.
-- *Ролик:* нарисовал цифру — сеть угадала.
+- **`POST /predict`:** веса запуска на одном примере — вероятность каждого класса
+  (softmax оценок), топ-3, ответ и уверенность. На вход — строка чисел в форме Input или
+  картинка, которую сначала приводят к этой форме.
+- **Рисунок приводится к виду цифр MNIST:** белое на чёрном, цифра вырезается,
+  вписывается в 20×20 с сохранением пропорций и ставится центром масс в середину поля
+  28×28 — это делает бэкенд (и переворачивает тёмное на светлом), поэтому страница и
+  офлайн-проверка видят одну и ту же картинку. Для другого Input-картинки (3×32×32 у
+  CIFAR-10…) картинка приводится к его размеру; классы CIFAR-10 названы на обоих языках.
+- **Панель «Попробовать»** под результатом обученного классификатора: для сети,
+  читающей картинки, — **холст для рисования** (сеть угадывает, когда отпускаете кнопку
+  мыши) и загрузка фото, рядом — те 28×28, которые сеть на самом деле видит; для сети,
+  читающей векторы, — ввод строки. Полоски по всем классам, отмечен топ-3, ответ и
+  уверенность.
+- **Сравнение двух запусков на одном примере:** запуски этой сессии хранятся вместе с
+  графом, на котором их обучали, поэтому можно спросить и прежний запуск — даже после
+  правки графа, — и его полоски встают рядом.
+- Объясняется, когда не подходит: строка не той длины, картинка для сети с вектором на
+  входе, сеть, которая рисует или пишет, а не классифицирует (два новых кода ошибок,
+  `predict_input` и `predict_needs_classifier`, на обоих языках).
+- *Ролик:* глава сборника 1 (этапы 23–27).
+- **Сделано:** `mlconstructor/predict.py` (`predict`, `mnist_like`, `fit_picture`, имена
+  классов CIFAR-10), `POST /predict` с `PredictRequest` / `PredictResult`; в редакторе
+  `core/predict.ts` (пиксели холста в строки, строка вручную, порядок классов, просмотр) и
+  панель «Попробовать» (`editor/try.scss`); уровень API 25. Проверено: /predict даёт ровно
+  офлайн-результат весов запуска для строки, картинки и нарисованной цифры, приведённой к
+  виду MNIST; предобработка рисунка (20×20, центр масс, тёмное на светлом, крошечный
+  рисунок увеличивается, пустой холст — пустая картинка); отказы по HTTP, и по-русски;
+  панель сквозными тестами (строка, все классы с топ-3 и ответом, слово отклоняется до
+  запроса, сравнение двух запусков с их графами, холст для сети с картинками, нет панели
+  для сети, которая рисует или пишет, по-русски) — всего 189 юнит-тестов и 44
+  сквозных, 136 тестов бэкенда; тесты поймали все 24 ошибки, нарочно
+  внесённых в код. Проверено вживую в браузере: небольшая CNN, обученная на MNIST прямо в
+  приложении (0,931 на новых данных), прочла нарисованную на холсте единицу как 1 с
+  уверенностью 88,9 % — а бэкенд на тот же запрос офлайн дал те же десять вероятностей до
+  последнего знака.
 
 #### Этап 26 — Внутри модели
 Увидеть, что выучила сеть и где она ошибается.

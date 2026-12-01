@@ -62,6 +62,9 @@ from mlconstructor.schema import (
     WeightsInfo,
     WeightsUpload,
 )
+from mlconstructor.i18n import lang_from_header, reset_lang, set_lang
+from mlconstructor.i18n import tr
+from mlconstructor.i18n import tr
 from mlconstructor.shapes import ShapeError
 
 app = FastAPI(title="ML Constructor Backend", version=mlc.__version__)
@@ -74,6 +77,28 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+class _LanguageMiddleware:
+    """Stage 24 — every response speaks the language its request asks for
+    (``Accept-Language: ru`` -> Russian; anything else -> English). Plain ASGI, so the
+    language also holds while a training run streams."""
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.inner(scope, receive, send)
+        header = dict(scope.get("headers") or []).get(b"accept-language", b"").decode("latin-1")
+        token = set_lang(lang_from_header(header))
+        try:
+            await self.inner(scope, receive, send)
+        finally:
+            reset_lang(token)
+
+
+app.add_middleware(_LanguageMiddleware)
 
 _USER_ERRORS = (ShapeError, KeyError, ValueError)
 
@@ -176,7 +201,7 @@ def _prepare_training(spec: GraphSpec):
     mlc.check_trainable(spec)  # sized on the meta device first: a real-scale flagship is refused here
     model, result = mlc.build_model(spec, seed=spec.train.seed)
     if not result.layers or result.layers[0].out_shape is None:
-        raise ShapeError("graph has no Input node to take a shape from")
+        raise ShapeError(tr("graph has no Input node to take a shape from"))
     in_shape = tuple(result.layers[0].out_shape)
     return model, in_shape, mlc.start_from_run(model, spec.train)
 
@@ -338,16 +363,16 @@ async def weights_upload(request: Request) -> WeightsInfo:
     """Load a weights file (``.pt``, base64 in ``data``) into the graph in ``spec``:
     it must fit; it is read safely (tensors only) and kept as a run to test or to
     train from."""
-    too_big = f"weights file is over {mlc.MAX_WEIGHTS_BYTES // 2**20} MB"
+    too_big = tr("weights file is over {v} MB", v=mlc.MAX_WEIGHTS_BYTES // 2**20)
     raw = await _read_json(request, _MAX_UPLOAD_JSON, too_big)
     try:
         req = WeightsUpload.model_validate(raw)
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=f"not a weights upload: {exc}")
+        raise HTTPException(status_code=422, detail=tr("not a weights upload: {exc}", exc=exc))
     try:
         data = base64.b64decode(req.data, validate=True)
     except (binascii.Error, ValueError):
-        raise HTTPException(status_code=422, detail="the weights file did not arrive intact (bad base64)")
+        raise HTTPException(status_code=422, detail=tr("the weights file did not arrive intact (bad base64)"))
     if len(data) > mlc.MAX_WEIGHTS_BYTES:
         raise HTTPException(status_code=413, detail=too_big)
     try:
@@ -371,19 +396,19 @@ async def _read_json(request: Request, limit: int, too_big: str) -> object:
     try:
         return json.loads(bytes(body).decode("utf-8"))
     except (UnicodeDecodeError, ValueError):
-        raise HTTPException(status_code=422, detail="not a valid JSON file")
+        raise HTTPException(status_code=422, detail=tr("not a valid JSON file"))
 
 
 async def _read_project_json(request: Request) -> object:
     """A project file from the body, within the project size limit. Raw JSON on
     purpose: older formats (and a bare graph spec) must be migrated *before* they
     are validated against the current model."""
-    return await _read_json(request, MAX_PROJECT_BYTES, f"project file is over {MAX_PROJECT_BYTES // 2**20} MB")
+    return await _read_json(request, MAX_PROJECT_BYTES, tr("project file is over {v} MB", v=MAX_PROJECT_BYTES // 2**20))
 
 
 def _require_server_projects() -> None:
     if not mlc.server_projects_enabled():
-        raise HTTPException(status_code=404, detail="server-side projects are switched off on this instance")
+        raise HTTPException(status_code=404, detail=tr("server-side projects are switched off on this instance"))
 
 
 @app.post("/projects/normalize", response_model=ProjectLoadResult)

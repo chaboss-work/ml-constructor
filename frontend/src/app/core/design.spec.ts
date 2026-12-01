@@ -157,7 +157,7 @@ describe('every screen uses the design system', () => {
 
   it('uses only variables that exist: tokens, or the few the page sets per element', () => {
     // set per element by the page
-    const PER_ELEMENT = new Set(['--fam', '--c', '--p', '--pct']);
+    const PER_ELEMENT = new Set(['--fam', '--c', '--p', '--pct', '--n', '--a']); // Stage 26: the matrix's size, a cell's share
     const unknown = new Set<string>();
     for (const [path, css] of [...files, ['editor.page.html', EDITOR_HTML] as [string, string]]) {
       for (const m of css.matchAll(/var\(\s*(--[\w-]+)/g)) {

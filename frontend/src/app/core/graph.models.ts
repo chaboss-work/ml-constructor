@@ -213,6 +213,8 @@ export interface TrainCfg {
   init_run?: string | null;
   /** Stage 18 — the text for the "text" dataset (Your text). */
   text?: string | null;
+  /** Stage 26 — early stopping: stop when the held-out loss has not improved for this many epochs (0 = off). */
+  early_stop?: number;
 }
 
 /** Stage 18 — your GPT writes: a prompt and its continuation. */
@@ -228,7 +230,10 @@ export interface GenerateResult {
 
 /** Stage 11 — one streamed progress event from POST /train/stream. */
 export interface TrainEvent {
-  type: 'start' | 'step' | 'epoch' | 'done' | 'error' | 'samples';
+  type: 'start' | 'step' | 'epoch' | 'done' | 'error' | 'samples' | 'stopped';
+  /** Stage 26 — why training stopped before its last epoch ("early" stopping, or "diverged"). */
+  reason?: 'early' | 'diverged';
+  best_epoch?: number | null;
   /** Stage 20 — the gallery after an epoch (generative training). */
   images?: GalleryImage[];
   recon?: number | null;
@@ -302,8 +307,8 @@ export interface TrainResult {
   loss_curve: number[];
   /** Accuracy on the training rows after each epoch (Stage 8). Optional: older backends omit it. */
   acc_curve?: number[];
-  /** Loss and accuracy on the training rows at the end. */
-  final_loss: number;
+  /** Loss and accuracy on the training rows at the end (Stage 26: the loss is null for a run that broke down). */
+  final_loss: number | null;
   final_accuracy: number;
   steps: number;
   device: string;
@@ -337,6 +342,47 @@ export interface TrainResult {
   gallery?: GalleryImage[];
   draw_classes?: number;
   draw_free?: boolean;
+  /** Stage 26 — early stopping: its patience (0 = off), the epoch whose weights were kept, the epoch it stopped after. */
+  early_stop?: number;
+  best_epoch?: number | null;
+  stopped_epoch?: number | null;
+  /** the step training broke down at (it stopped there, keeping the weights of the step before) */
+  diverged_step?: number | null;
+  /** Stage 26 — every layer's weights and gradients over training, and what the gradients say. */
+  layers?: LayerTrace[];
+  layers_total?: number;
+  grad_warnings?: GradWarning[];
+}
+
+/** Stage 26 — a histogram: counts in equal bins from lo to hi (gradients: log10 of their size; zeros apart). */
+export interface Hist {
+  lo: number;
+  hi: number;
+  counts: number[];
+  zeros?: number;
+}
+
+/** Stage 26 — one layer over training: a snapshot before it (epoch 0) and after every epoch. */
+export interface LayerTrace {
+  id: string;
+  type: string;
+  params: number;
+  epochs: number[];
+  weights: Hist[];
+  grads: (Hist | null)[];
+  /** a gradient value's typical size (root mean square), averaged over the steps since the last snapshot */
+  grad_rms: (number | null)[];
+  weight_rms: number[];
+  broken: boolean[];
+}
+
+/** Stage 26 — gradients that vanish on the way back to the input, or explode. */
+export interface GradWarning {
+  kind: 'vanishing' | 'exploding';
+  ids: string[];
+  epoch: number;
+  value?: number | null;
+  text: string;
 }
 
 /** Stage 20 — one picture of the gallery: pixels as base64 bytes (channels last). */
@@ -358,7 +404,6 @@ export interface DrawResult {
   note?: string | null;
 }
 
-/** Stage 16 — the final test: a run's weights on the rows used for nothing else. */
 /** Stage 25 — try a trained run on one input: a row / a picture's values (`input`), or a picture to make
  * like the training ones first (`image`: brightness 0…255 as rows, or three colour planes). */
 export interface PredictRequest {
@@ -389,6 +434,97 @@ export interface PredictResult {
   note?: string | null;
 }
 
+/** Stage 26 — what a run gets right and wrong on the held-out rows (`pair`: [right, answer] — one cell's mistakes). */
+export interface InspectRequest {
+  spec: GraphSpec;
+  run_id: string;
+  pair?: number[] | null;
+  limit?: number;
+}
+
+export interface ClassStat {
+  index: number;
+  label: string;
+  count: number;
+  correct: number;
+  accuracy: number | null;
+  precision: number | null;
+  confused_with: number | null;
+  confused_count: number;
+}
+
+export interface Mistake {
+  /** its place among the measured rows (Activations takes it) */
+  index: number;
+  true: number;
+  answer: number;
+  prob: number;
+  true_prob: number;
+  image?: GalleryImage | null;
+}
+
+/** Stage 26 — the confusion matrix (rows: the right class; columns: the answer), each class, the surest mistakes. */
+export interface InspectResult {
+  ok: boolean;
+  run_id: string;
+  part: 'validation' | 'training';
+  samples: number;
+  accuracy: number;
+  labels: string[];
+  confusion: number[][];
+  classes: ClassStat[];
+  mistakes: Mistake[];
+  mistakes_total: number;
+  pair?: number[] | null;
+  same_split?: boolean | null;
+  note?: string | null;
+  warnings?: string[];
+}
+
+/** Stage 26 — what the convolutions see in one example: a held-out row (`index`) or an input of your own. */
+export interface ActivationsRequest {
+  spec: GraphSpec;
+  run_id: string;
+  index?: number | null;
+  input?: unknown[];
+  image?: unknown[];
+  invert?: 'auto' | 'yes' | 'no';
+  channels?: number;
+}
+
+export interface FeatureMaps {
+  id: string;
+  type: string;
+  shape: number[];
+  channels: number[];
+  maps: GalleryImage[];
+  total: number;
+}
+
+export interface FilterSet {
+  id: string;
+  shape: number[];
+  images: GalleryImage[];
+  total: number;
+}
+
+export interface ActivationsResult {
+  ok: boolean;
+  run_id: string;
+  index?: number | null;
+  true?: number | null;
+  label?: string | null;
+  prediction: number;
+  answer: string;
+  confidence: number;
+  input?: GalleryImage | null;
+  layers: FeatureMaps[];
+  filters?: FilterSet | null;
+  note?: string | null;
+  samples: number;
+}
+
+/** Stage 16 — the final test: a run's weights on the rows used for nothing else. */
 export interface TestResult {
   ok: boolean;
   run_id: string;

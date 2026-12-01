@@ -24,6 +24,10 @@ import {
   ProjectSummary,
   SuggestResult,
   PredictRequest,
+  InspectRequest,
+  InspectResult,
+  ActivationsRequest,
+  ActivationsResult,
   PredictResult,
   TestResult,
   TrainEvent,
@@ -111,6 +115,16 @@ export class ApiService {
   /** Stage 25: what a trained run makes of one input — every class's probability. */
   predict(req: PredictRequest): Observable<PredictResult> {
     return this.http.post<PredictResult>(`${API_BASE}/predict`, req);
+  }
+
+  /** Stage 26: the confusion matrix, each class's numbers and the surest mistakes on the held-out rows. */
+  inspect(req: InspectRequest): Observable<InspectResult> {
+    return this.http.post<InspectResult>(`${API_BASE}/inspect`, req);
+  }
+
+  /** Stage 26: what every convolution sees in one example, and the first convolution's filters. */
+  activations(req: ActivationsRequest): Observable<ActivationsResult> {
+    return this.http.post<ActivationsResult>(`${API_BASE}/activations`, req);
   }
 
   /** Load a weights file (.pt, base64) into the graph; the server keeps it as a run. */

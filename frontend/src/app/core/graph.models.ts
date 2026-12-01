@@ -23,6 +23,8 @@ export interface LayerInfo {
   label: string;
   doc: string;
   params: ParamDef[];
+  /** Stage 23 — the names of a several-input layer's inputs (empty: one input; a merge takes any number). */
+  inputs?: string[];
 }
 
 /** A node as held by the editor (adds canvas position). */
@@ -32,6 +34,8 @@ export interface EditorNode {
   x: number;
   y: number;
   params: Record<string, unknown>;
+  /** Stage 23 — switched off (bypassed): the backend never sees it, its input passes straight through. */
+  disabled?: boolean;
 }
 
 export interface EditorEdge {
@@ -482,6 +486,8 @@ export interface ProjectNode {
   params: Record<string, unknown>;
   /** Where the node sits on the canvas; null/absent = lay it out automatically. */
   position?: { x: number; y: number } | null;
+  /** Stage 23 — switched off in the editor (bypassed). */
+  disabled?: boolean;
 }
 
 export interface ProjectView {

@@ -98,6 +98,16 @@ describe('project file <-> editor state', () => {
     expect(toProjectFile(reopened)).toEqual(file);
   });
 
+  it('keeps a switched-off layer off, and writes the mark only when it is set (Stage 23)', () => {
+    const off: EditorSnapshot = { ...SNAP, nodes: SNAP.nodes.map((n) => (n.id === 'conv2d_2' ? { ...n, disabled: true } : n)) };
+    const file = toProjectFile(off);
+    expect(file.graph.nodes[1].disabled).toBe(true);
+    expect('disabled' in file.graph.nodes[0]).toBe(false); // older files look exactly as before
+    const reopened = fromProjectFile(readCurrentFormat(JSON.parse(JSON.stringify(file)))!);
+    expect(reopened).toEqual(off);
+    expect(fingerprint(file)).not.toBe(fingerprint(toProjectFile(SNAP))); // switching off is an unsaved change
+  });
+
   it('keeps nested params independent of the file object', () => {
     const file = toProjectFile(SNAP);
     const reopened = fromProjectFile(file);

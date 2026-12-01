@@ -83,7 +83,13 @@ export function toProjectFile(s: EditorSnapshot): ProjectFile {
     created_at: s.createdAt,
     updated_at: null,
     graph: {
-      nodes: s.nodes.map((n) => ({ id: n.id, type: n.type, params: n.params, position: { x: n.x, y: n.y } })),
+      nodes: s.nodes.map((n) => ({
+        id: n.id,
+        type: n.type,
+        params: n.params,
+        position: { x: n.x, y: n.y },
+        ...(n.disabled ? { disabled: true } : {}), // Stage 23: only when switched off (older files stay as they were)
+      })),
       edges: s.edges.map((e) => [e.source, e.target]),
       edge_settings: edgeSettings(s.edges),
     },
@@ -102,11 +108,13 @@ export function fromProjectFile(p: ProjectFile): EditorSnapshot {
   const laid = layoutGraph(specNodes, specEdges);
   const placed = specNodes.filter((n) => isPoint(n.position));
   const shiftX = placed.length ? Math.max(...placed.map((n) => n.position!.x)) + 240 : 0;
-  const nodes: EditorNode[] = specNodes.map((n, i) =>
-    isPoint(n.position)
+  const nodes: EditorNode[] = specNodes.map((n, i) => {
+    const node: EditorNode = isPoint(n.position)
       ? { id: n.id, type: n.type, x: n.position!.x, y: n.position!.y, params: structuredClone(n.params ?? {}) }
-      : { ...laid[i], x: laid[i].x + shiftX },
-  );
+      : { ...laid[i], x: laid[i].x + shiftX };
+    if (n.disabled === true) node.disabled = true; // Stage 23: a switched-off layer stays off
+    return node;
+  });
   const train: Record<string, unknown> = {};
   const trainExtra: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(p.train ?? {})) {

@@ -13,6 +13,7 @@ from typing import Callable, Sequence
 import torch
 import torch.nn as nn
 
+from .i18n import tr
 from .layers.base import LayerNode
 from .shapes import Shape
 
@@ -49,7 +50,7 @@ class Block(nn.Module):
         super().__init__()
         if repeat < 1:
             from .shapes import GraphError
-            raise GraphError(f"repeat must be at least 1, got {repeat}", code="param_range")
+            raise GraphError(tr("repeat must be at least 1, got {repeat}", repeat=repeat), code="param_range")
         from .assembly import build_chain  # local import avoids an import cycle
 
         modules: list[nn.Module] = []

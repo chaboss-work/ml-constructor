@@ -24,6 +24,7 @@ from typing import Any, Callable
 
 from pydantic import ValidationError
 
+from .i18n import tr
 from .connections import AUTO, TRANSFORMS
 from .datasets import canonical_dataset_id
 from .registry import LAYER_REGISTRY
@@ -93,15 +94,15 @@ _MIGRATIONS: dict[int, Callable[[dict], dict]] = {0: _v0_to_v1, 1: _v1_to_v2}
 
 def detect_version(raw: Any) -> int:
     if not isinstance(raw, dict):
-        raise ValueError("not an ML Constructor project: expected a JSON object")
+        raise ValueError(tr("not an ML Constructor project: expected a JSON object"))
     if raw.get("format") == PROJECT_FORMAT:
         version = raw.get("version")
         if not isinstance(version, int) or isinstance(version, bool) or version < 1:
-            raise ValueError(f"project file has an invalid format version: {version!r}")
+            raise ValueError(tr("project file has an invalid format version: {version!r}", version=version))
         return version
     if "nodes" in raw:  # a bare graph spec
         return 0
-    raise ValueError("not an ML Constructor project or graph (it has neither 'format' nor 'nodes')")
+    raise ValueError(tr("not an ML Constructor project or graph (it has neither 'format' nor 'nodes')"))
 
 
 def migrate(raw: Any) -> tuple[dict, int | None]:
@@ -110,8 +111,7 @@ def migrate(raw: Any) -> tuple[dict, int | None]:
     version = detect_version(raw)
     if version > PROJECT_FORMAT_VERSION:
         raise ValueError(
-            f"this project was saved by a newer version of ML Constructor (format {version}); "
-            f"this one reads up to format {PROJECT_FORMAT_VERSION} — please update"
+            tr("this project was saved by a newer version of ML Constructor (format {version}); this one reads up to format {PROJECT_FORMAT_VERSION} — please update", version=version, PROJECT_FORMAT_VERSION=PROJECT_FORMAT_VERSION)
         )
     source = version
     while version < PROJECT_FORMAT_VERSION:
@@ -133,7 +133,7 @@ def normalize_project(raw: Any) -> ProjectLoadResult:
     except ValidationError as exc:
         first = exc.errors()[0]
         where = ".".join(str(p) for p in first.get("loc", ())) or "(root)"
-        raise ValueError(f"invalid project file at {where}: {first.get('msg')}") from None
+        raise ValueError(tr("invalid project file at {where}: {v}", where=where, v=first.get('msg'))) from None
 
     # The legacy default "synthetic" means blobs: name it the way the dataset picker does.
     project.train.dataset = canonical_dataset_id(project.train.dataset)
@@ -142,21 +142,21 @@ def normalize_project(raw: Any) -> ProjectLoadResult:
     if source is not None:
         warnings.append(ProjectWarning(
             code="migrated",
-            message=f"Opened a format-{source} file and upgraded it to format {PROJECT_FORMAT_VERSION}.",
+            message=tr("Opened a format-{source} file and upgraded it to format {PROJECT_FORMAT_VERSION}.", source=source, PROJECT_FORMAT_VERSION=PROJECT_FORMAT_VERSION),
         ))
 
     nodes = project.graph.nodes
     if len(nodes) > MAX_NODES:
-        raise ValueError(f"project has {len(nodes)} nodes; the limit is {MAX_NODES}")
+        raise ValueError(tr("project has {nodes} nodes; the limit is {MAX_NODES}", nodes=len(nodes), MAX_NODES=MAX_NODES))
     duplicates = sorted(i for i, n in Counter(n.id for n in nodes).items() if n > 1)
     if duplicates:
-        raise ValueError(f"project has duplicate node ids: {', '.join(duplicates)}")
+        raise ValueError(tr("project has duplicate node ids: {duplicates}", duplicates=', '.join(duplicates)))
 
     for node in nodes:
         if node.type not in LAYER_REGISTRY:
             warnings.append(ProjectWarning(
                 code="unknown_layer",
-                message=f"Node {node.id!r} has an unknown layer type {node.type!r}; it is kept but will not build.",
+                message=tr("Node {id!r} has an unknown layer type {type!r}; it is kept but will not build.", id=node.id, type=node.type),
                 node_id=node.id,
             ))
 
@@ -168,7 +168,7 @@ def normalize_project(raw: Any) -> ProjectLoadResult:
         else:
             warnings.append(ProjectWarning(
                 code="dangling_edge",
-                message=f"Dropped the edge {edge[0]!r} → {edge[1]!r}: it points at a missing node.",
+                message=tr("Dropped the edge {edge!r} → {edge2!r}: it points at a missing node.", edge=edge[0], edge2=edge[1]),
             ))
     project.graph.edges = kept
 
@@ -178,14 +178,13 @@ def normalize_project(raw: Any) -> ProjectLoadResult:
         if (s.source, s.target) not in edge_set:
             warnings.append(ProjectWarning(
                 code="dangling_setting",
-                message=f"Dropped the settings of the connection {s.source!r} → {s.target!r}: there is no such connection.",
+                message=tr("Dropped the settings of the connection {source!r} → {target!r}: there is no such connection.", source=s.source, target=s.target),
             ))
         elif s.transform != AUTO and s.transform not in TRANSFORMS:
             warnings.append(ProjectWarning(
                 code="unknown_transform",
                 message=(
-                    f"The connection {s.source!r} → {s.target!r} uses an unknown transform "
-                    f"{s.transform!r}; it is set back to Auto."
+                    tr("The connection {source!r} → {target!r} uses an unknown transform {transform!r}; it is set back to Auto.", source=s.source, target=s.target, transform=s.transform)
                 ),
             ))
         else:
@@ -195,7 +194,7 @@ def normalize_project(raw: Any) -> ProjectLoadResult:
     if nodes and any(n.position is None for n in nodes):
         warnings.append(ProjectWarning(
             code="missing_positions",
-            message="Some nodes have no position; they are laid out automatically.",
+            message=tr("Some nodes have no position; they are laid out automatically."),
         ))
     return ProjectLoadResult(ok=True, project=project, migrated_from=source, warnings=warnings)
 
@@ -212,13 +211,12 @@ def slugify(name: str) -> str:
 def _slug_path(slug: str, root: str | None = None) -> str:
     if not isinstance(slug, str) or not _SLUG.match(slug):
         raise ValueError(
-            "invalid project name: use 1–64 lowercase letters, digits, '-' or '_', "
-            "starting with a letter or a digit"
+            tr("invalid project name: use 1–64 lowercase letters, digits, '-' or '_', starting with a letter or a digit")
         )
     base = os.path.realpath(root or _PROJECTS_DIR)
     path = os.path.realpath(os.path.join(base, slug + _SUFFIX))
     if os.path.dirname(path) != base:  # belt and braces: the slug regex already forbids this
-        raise ValueError("invalid project name")
+        raise ValueError(tr("invalid project name"))
     return path
 
 
@@ -229,14 +227,14 @@ def save_project(slug: str, project: ProjectFile, root: str | None = None) -> Pr
     if not os.path.exists(path):
         count = sum(1 for f in os.listdir(base) if f.endswith(_SUFFIX))
         if count >= MAX_PROJECTS:
-            raise ValueError(f"the server already holds {count} projects (limit {MAX_PROJECTS}); delete some first")
+            raise ValueError(tr("the server already holds {count} projects (limit {MAX_PROJECTS}); delete some first", count=count, MAX_PROJECTS=MAX_PROJECTS))
     now = _now()
     project = project.model_copy(update={"updated_at": now, "created_at": project.created_at or now})
     data = project.model_dump_json(indent=1)
     size = len(data.encode("utf-8"))
     if size > MAX_PROJECT_BYTES:
         raise ValueError(
-            f"project is too large to store ({size // 1024} KB; the limit is {MAX_PROJECT_BYTES // 2**20} MB)"
+            tr("project is too large to store ({v} KB; the limit is {v2} MB)", v=size // 1024, v2=MAX_PROJECT_BYTES // 2**20)
         )
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
@@ -292,7 +290,7 @@ def list_projects(root: str | None = None) -> list[ProjectSummary]:
 def load_project(slug: str, root: str | None = None) -> ProjectLoadResult:
     path = _slug_path(slug, root)
     if not os.path.exists(path):
-        raise KeyError(f"no project named {slug!r} on the server")
+        raise KeyError(tr("no project named {slug!r} on the server", slug=slug))
     with open(path, encoding="utf-8") as f:
         raw = json.load(f)
     return normalize_project(raw)
@@ -301,5 +299,5 @@ def load_project(slug: str, root: str | None = None) -> ProjectLoadResult:
 def delete_project(slug: str, root: str | None = None) -> None:
     path = _slug_path(slug, root)
     if not os.path.exists(path):
-        raise KeyError(f"no project named {slug!r} on the server")
+        raise KeyError(tr("no project named {slug!r} on the server", slug=slug))
     os.remove(path)

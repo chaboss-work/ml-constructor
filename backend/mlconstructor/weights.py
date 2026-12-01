@@ -31,6 +31,7 @@ from datetime import datetime, timezone
 import torch
 import torch.nn as nn
 
+from .i18n import tr
 from .datasets import canonical_dataset_id
 from .schema import TrainSpec
 from .shapes import GraphError, Shape
@@ -116,31 +117,29 @@ def read_weights(raw: bytes) -> dict:
     ``weights_only=True`` lets through tensors and plain values only, so a file that
     tries to run code on loading is refused before anything in it runs."""
     if len(raw) > MAX_WEIGHTS_BYTES:
-        raise GraphError(f"the weights file is over {MAX_WEIGHTS_BYTES // 2**20} MB", code="weights_file")
+        raise GraphError(tr("the weights file is over {v} MB", v=MAX_WEIGHTS_BYTES // 2**20), code="weights_file")
     if not (raw[:4] == b"PK\x03\x04" or raw[:1] == b"\x80"):  # a torch.save zip, or the legacy pickle format
-        raise GraphError("this is not a PyTorch weights file (.pt): load a file saved by Save weights or torch.save",
+        raise GraphError(tr("this is not a PyTorch weights file (.pt): load a file saved by Save weights or torch.save"),
                          code="weights_file")
     try:
         obj = torch.load(io.BytesIO(raw), map_location="cpu", weights_only=True)
     except Exception as exc:  # broken, or holding more than tensors and plain values
         if "weights only" in str(exc).lower() or "weights_only" in str(exc):
             raise GraphError(
-                "this file holds more than weights (Python objects, possibly code), and the app only opens files "
-                "with plain tensors, for safety: nothing in it was run. Save the weights alone (a state_dict) and "
-                "load that",
+                tr("this file holds more than weights (Python objects, possibly code), and the app only opens files with plain tensors, for safety: nothing in it was run. Save the weights alone (a state_dict) and load that"),
                 code="weights_unsafe",
             ) from None
-        raise GraphError("this PyTorch file is damaged or incomplete: save the weights again", code="weights_file") from None
+        raise GraphError(tr("this PyTorch file is damaged or incomplete: save the weights again"), code="weights_file") from None
     if isinstance(obj, dict) and obj.get("format") == WEIGHTS_FORMAT:
         if int(obj.get("version") or 0) > WEIGHTS_VERSION:
-            raise GraphError("this weights file comes from a newer version of the app", code="weights_newer")
+            raise GraphError(tr("this weights file comes from a newer version of the app"), code="weights_newer")
         sd, bare = obj.get("state_dict"), False
     else:
         sd, bare = obj, True
     if not isinstance(sd, dict) or not sd:
-        raise GraphError("the file holds no weights (expected tensor names mapped to tensors)", code="weights_file")
+        raise GraphError(tr("the file holds no weights (expected tensor names mapped to tensors)"), code="weights_file")
     if not all(isinstance(k, str) and isinstance(v, torch.Tensor) for k, v in sd.items()):
-        raise GraphError("the file holds something other than weights (every entry must be a named tensor)",
+        raise GraphError(tr("the file holds something other than weights (every entry must be a named tensor)"),
                          code="weights_file")
     meta = obj if not bare else {}
     data = meta.get("data")
@@ -167,12 +166,11 @@ def fit_state_dict(model: nn.Module, sd: dict) -> tuple[dict, str]:
         if not bad:
             return {k: sd[k] for k in target}, "names"
         shown = "; ".join(
-            f"{_pretty(k)} is {list(sd[k].shape)} in the file but {list(target[k].shape)} here" for k in bad[:3]
+            tr("{k} is {shape} in the file but {shape2} here", k=_pretty(k), shape=list(sd[k].shape), shape2=list(target[k].shape)) for k in bad[:3]
         )
-        more = f" (and {len(bad) - 3} more)" if len(bad) > 3 else ""
+        more = tr(" (and {n} more)", n=len(bad) - 3) if len(bad) > 3 else ""
         raise GraphError(
-            f"these weights do not fit this graph: {shown}{more}. A layer's size was changed since they were "
-            "saved — set it back, or train again",
+            tr("these weights do not fit this graph: {shown}{more}. A layer's size was changed since they were saved — set it back, or train again", shown=shown, more=more),
             code="weights_mismatch",
             facts={"sizes": [[_pretty(k), list(sd[k].shape), list(target[k].shape)] for k in bad]},
         )
@@ -181,9 +179,7 @@ def fit_state_dict(model: nn.Module, sd: dict) -> tuple[dict, str]:
     n_file = sum(int(t.numel()) for t in sd.values())
     n_here = sum(int(t.numel()) for t in target.values())
     raise GraphError(
-        f"these weights belong to a different network: the file has {len(sd)} tensors ({n_file:,} values), "
-        f"this graph needs {len(target)} ({n_here:,}). Load weights saved from this same graph "
-        "(same layers, same sizes)",
+        tr("these weights belong to a different network: the file has {sd} tensors ({n_file:,} values), this graph needs {target} ({n_here:,}). Load weights saved from this same graph (same layers, same sizes)", sd=len(sd), n_file=n_file, target=len(target), n_here=n_here),
         code="weights_mismatch",
     )
 
@@ -194,12 +190,11 @@ def fit_state_dict(model: nn.Module, sd: dict) -> tuple[dict, str]:
 def run_path(run_id: str) -> str:
     """The file of a run; :class:`RunNotFound` when there is none."""
     if not isinstance(run_id, str) or not _RUN_ID.match(run_id):
-        raise RunNotFound(f"no saved weights with the id {run_id!r}")
+        raise RunNotFound(tr("no saved weights with the id {run_id!r}", run_id=run_id))
     path = os.path.join(runs_dir(), run_id + ".pt")
     if not os.path.isfile(path):
         raise RunNotFound(
-            f"the weights {run_id} are no longer on the server (it keeps the last {MAX_RUNS} runs) — "
-            "train again, or load the saved .pt file"
+            tr("the weights {run_id} are no longer on the server (it keeps the last {MAX_RUNS} runs) — train again, or load the saved .pt file", run_id=run_id, MAX_RUNS=MAX_RUNS)
         )
     return path
 

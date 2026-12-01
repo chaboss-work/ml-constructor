@@ -16,6 +16,8 @@ no video memory is taken (the tests check it at the driver level).
 
 from __future__ import annotations
 
+from .i18n import tr
+
 import logging
 import os
 import re
@@ -67,6 +69,5 @@ def cuda_available() -> bool:
 def hidden_message() -> str:
     """Why a "cuda" device is refused on a backend started with every GPU hidden."""
     return (
-        "GPU (CUDA) training was requested, but this backend was started with every GPU hidden "
-        f"(CUDA_VISIBLE_DEVICES={HIDDEN_BY!r}); restart it without that variable to train on the GPU"
+        tr("GPU (CUDA) training was requested, but this backend was started with every GPU hidden (CUDA_VISIBLE_DEVICES={HIDDEN_BY!r}); restart it without that variable to train on the GPU", HIDDEN_BY=HIDDEN_BY)
     )

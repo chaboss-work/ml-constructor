@@ -26,6 +26,7 @@ from math import prod
 from . import fixes as fx
 from .builder import _UnknownNode, build_model, connection_options, plan_graph
 from .error_codes import CATALOG, CATEGORIES, GLOSSARY, entry, terms_in
+from .i18n import plural, tr
 from .connections import AUTO, MAX_AUTO_PARAMS, projection_params, resolve_single
 from .datasets import canonical_dataset_id, check_dataset, get_dataset
 from .generative import resolve_task
@@ -142,11 +143,11 @@ class _Ctx:
         if found is None:
             return []
         nid, param = found
-        return [fx.set_param(nid, param, int(k), f"Give “{nid}” {k} outputs ({why})")]
+        return [fx.set_param(nid, param, int(k), tr("Give “{nid}” {k} outputs ({why})", nid=nid, k=k, why=why))]
 
 
 def _plural(n: int, word: str) -> str:
-    return f"{n} {word}{'' if n == 1 else 's'}"
+    return plural(n, word)  # Stage 24: 2 ноды, 5 нод
 
 
 def _key(exc: GraphError) -> tuple:
@@ -185,7 +186,7 @@ def _fix_no_input(exc, c: _Ctx) -> list[dict]:
     ops = [fx.op_add_node(nid, "Input", {"shape": shape}, near=root)]
     if root:
         ops.append(fx.op_add_edge(nid, root))
-    return [fx.fix(f"Add an Input ({fmt(shape)})" + (f" before “{root}”" if root else ""), *ops)]
+    return [fx.fix(tr("Add an Input ({shape})", shape=fmt(shape)) + (tr(" before “{root}”", root=root) if root else ""), *ops)]
 
 
 def _branch_of(c: _Ctx, end: str, ends: list[str]) -> list[str]:
@@ -218,12 +219,12 @@ def _fix_several_outputs(exc, c: _Ctx) -> list[dict]:
     else:
         oid = c.new_id("Output", {cid})
         ops += [fx.op_add_node(oid, "Output", {}, near=cid), fx.op_add_edge(cid, oid)]
-    join = fx.fix("Join the ends with a Concat into one Output", *ops)
+    join = fx.fix(tr("Join the ends with a Concat into one Output"), *ops)
     removals = []
     for e in reversed(ends):
         branch = _branch_of(c, e, ends)
         if branch:
-            removals.append(fx.fix(f"Remove the branch ending at “{e}” ({_plural(len(branch), 'node')})",
+            removals.append(fx.fix(tr("Remove the branch ending at “{e}” ({plural})", e=e, plural=_plural(len(branch), 'node')),
                                    *[fx.op_remove_node(b) for b in branch]))
     # two Outputs: one of them is most likely a leftover; loose ends without an Output: join them
     return removals[:2] + [join] if len(outputs) >= 2 else [join] + removals[:2]
@@ -238,9 +239,9 @@ def _fix_no_connection(exc, c: _Ctx) -> list[dict]:
             and not c.is_source(n.id)]
     inputs = [i for i in c.inputs() if i not in below]
     candidates = list(reversed(ends)) + [i for i in inputs if i not in ends]
-    out = [fx.fix(f"Connect “{a}” → “{x}”", fx.op_add_edge(a, x)) for a in candidates[:3]]
+    out = [fx.fix(tr("Connect “{a}” → “{x}”", a=a, x=x), fx.op_add_edge(a, x)) for a in candidates[:3]]
     if not c.succs(x) and c.type(x) != "Output":  # a lone layer, connected to nothing: most likely left over
-        out.insert(0, fx.fix(f"Delete “{x}”", fx.op_remove_node(x)))
+        out.insert(0, fx.fix(tr("Delete “{x}”", x=x), fx.op_remove_node(x)))
     return out
 
 
@@ -250,14 +251,14 @@ def _fix_too_many_inputs(exc, c: _Ctx) -> list[dict]:
     if len(ps) < 2:
         return []
     out = []
-    for merge, how in (("Add", "sum them"), ("Concat", "put them side by side")):
+    for merge, how in (("Add", tr("sum them")), ("Concat", tr("put them side by side"))):  # types stay types
         mid = c.new_id(merge)
         ops = [fx.op_add_node(mid, merge, {}, near=x)]
         for p in ps:
             ops += [fx.op_remove_edge(p, x), fx.op_add_edge(p, mid)]
         ops.append(fx.op_add_edge(mid, x))
-        out.append(fx.fix(f"Join them with {merge} ({how}), then into “{x}”", *ops))
-    out.append(fx.fix(f"Keep only “{ps[0]}” → “{x}”", *[fx.op_remove_edge(p, x) for p in ps[1:]]))
+        out.append(fx.fix(tr("Join them with {merge} ({how}), then into “{x}”", merge=merge, how=how, x=x), *ops))
+    out.append(fx.fix(tr("Keep only “{ps}” → “{x}”", ps=ps[0], x=x), *[fx.op_remove_edge(p, x) for p in ps[1:]]))
     return out
 
 
@@ -267,15 +268,15 @@ def _fix_merge_needs_two(exc, c: _Ctx) -> list[dict]:
     if not m or m not in c.by_id:
         return []
     if not ps:
-        return [fx.fix(f"Delete “{m}”", fx.op_remove_node(m))]
+        return [fx.fix(tr("Delete “{m}”", m=m), fx.op_remove_node(m))]
     p = ps[0]
     below = c.descendants(m) | {m}
     out = []
     back = [q for q in c.preds(p) if q not in below]
     if back:  # one step back: the classic skip connection around "p"
-        out.append(fx.fix(f"Connect “{back[0]}” into “{m}” too (a skip connection around “{p}”)",
+        out.append(fx.fix(tr("Connect “{back}” into “{m}” too (a skip connection around “{p}”)", back=back[0], m=m, p=p),
                           fx.op_add_edge(back[0], m)))
-    out.append(fx.fix(f"Remove “{m}” and connect “{p}” straight on", fx.op_remove_node(m, bridge=True)))
+    out.append(fx.fix(tr("Remove “{m}” and connect “{p}” straight on", m=m, p=p), fx.op_remove_node(m, bridge=True)))
     return out
 
 
@@ -308,8 +309,7 @@ def _fix_ports(exc, c: _Ctx) -> list[dict]:
         return []
     if len(ps) > len(ports):
         extra = ps[len(ports):]
-        return [fx.fix(f"Remove the extra connection{'s' if len(extra) > 1 else ''} from "
-                       + ", ".join(f"“{e}”" for e in extra), *[fx.op_remove_edge(e, x) for e in extra])]
+        return [fx.fix((tr("Remove the extra connections from ") if len(extra) > 1 else tr("Remove the extra connection from ")) + ", ".join(f"“{e}”" for e in extra), *[fx.op_remove_edge(e, x) for e in extra])]
     below = c.descendants(x) | {x}
     loose = [i for i in c.inputs() if not c.succs(i) and i not in below]
     ops: list[dict] = []
@@ -319,7 +319,7 @@ def _fix_ports(exc, c: _Ctx) -> list[dict]:
         if loose:
             src = loose.pop(0)
             ops.append(fx.op_add_edge(src, x))
-            names.append(f"“{src}” as “{port}”")
+            names.append(tr("“{src}” as “{port}”", src=src, port=port))
             continue
         shape = _port_shape(c, x, len(ps) + k)
         if shape is None:
@@ -327,8 +327,8 @@ def _fix_ports(exc, c: _Ctx) -> list[dict]:
         nid = c.new_id("Input", taken)
         taken.add(nid)
         ops += [fx.op_add_node(nid, "Input", {"shape": shape, "name": port}, near=x), fx.op_add_edge(nid, x)]
-        names.append(f"a new Input for “{port}” ({fmt(shape)})")
-    return [fx.fix("Connect " + ", ".join(names), *ops)] if ops else []
+        names.append(tr("a new Input for “{port}” ({shape})", port=port, shape=fmt(shape)))
+    return [fx.fix(tr("Connect ") + ", ".join(names), *ops)] if ops else []
 
 
 def _preset_text(params: dict) -> str:
@@ -356,7 +356,7 @@ def _edge_options(c: _Ctx, s: str, t: str, limit: int = 3) -> list[dict]:
                 tuple(opts.in_shape), tuple(params["shape"])) > MAX_AUTO_PARAMS:
             continue  # a learnable projection the size of a model is no fix
         extra = _preset_text(params)
-        out.append(fx.fix(f"Set the connection {s} → {t} to “{o.label}”" + (f" ({extra})" if extra else ""),
+        out.append(fx.fix(tr("Set the connection {s} → {t} to “{label}”", s=s, t=t, label=o.label) + (f" ({extra})" if extra else ""),
                           fx.op_set_transform(s, t, o.transform, params)))
     return out[:limit]
 
@@ -381,7 +381,7 @@ def _fix_port_order(c: _Ctx, x: str) -> list[dict]:
             node.out_shape_ports(shapes)
         except (GraphError, ValueError, TypeError, IndexError):
             continue
-        return [fx.fix("Reconnect its inputs in this order: " + " → ".join(f"{p} as “{port}”" for p, port in
+        return [fx.fix(tr("Reconnect its inputs in this order: ") + " → ".join(tr("{p} as “{port}”", p=p, port=port) for p, port in
                                                                           zip(order, ports)),
                        fx.op_reorder_inputs(x, list(order)))]
     return []
@@ -401,7 +401,7 @@ def _fix_shape(exc, c: _Ctx) -> list[dict]:
         out += _edge_options(c, c.preds(x)[0], x)
     if exc.inner is not None and exc.code == "wrong_rank":
         i = exc.inner
-        out.append(fx.fix(f"Insert a Flatten inside the block, before layer {i + 1}", fx.op_add_inner(x, "Flatten", {}, i)))
+        out.append(fx.fix(tr("Insert a Flatten inside the block, before layer {v}", v=i + 1), fx.op_add_inner(x, "Flatten", {}, i)))
     return out
 
 
@@ -416,16 +416,16 @@ def _fix_merge_shapes(exc, c: _Ctx) -> list[dict]:
             if tuple(shapes[p]) == tuple(ref):
                 continue
             if prod(shapes[p]) == prod(ref):
-                out.append(fx.fix(f"Reshape “{p}” to {fmt(ref)} on its way into “{m}”",
+                out.append(fx.fix(tr("Reshape “{p}” to {ref} on its way into “{m}”", p=p, ref=fmt(ref), m=m),
                                   fx.op_set_transform(p, m, "reshape", {"shape": list(ref)})))
             elif projection_params(tuple(shapes[p]), tuple(ref)) <= MAX_AUTO_PARAMS:
-                out.append(fx.fix(f"Project “{p}” to {fmt(ref)} on its way into “{m}” (learns a Linear)",
+                out.append(fx.fix(tr("Project “{p}” to {ref} on its way into “{m}” (learns a Linear)", p=p, ref=fmt(ref), m=m),
                                   fx.op_set_transform(p, m, "project", {"shape": list(ref)})))
         # sums need equal shapes; side by side, anything goes
         cid = c.new_id("Concat")
         ops = [fx.op_add_node(cid, "Concat", {}, near=m)] + [fx.op_add_edge(p, cid) for p in ps]
         ops += [fx.op_add_edge(cid, s) for s in c.succs(m)] + [fx.op_remove_node(m)]
-        out.append(fx.fix(f"Use a Concat instead of “{m}” (put the branches side by side)", *ops))
+        out.append(fx.fix(tr("Use a Concat instead of “{m}” (put the branches side by side)", m=m), *ops))
     for p in ps:
         out += [f for f in _edge_options(c, p, m, limit=2) if not _too_big_projection(f, shapes.get(p))][:1]
     return out
@@ -445,7 +445,7 @@ def _fix_too_small(exc, c: _Ctx) -> list[dict]:
     x = exc.node_id
     if not x or exc.inner is not None or len(c.preds(x)) != 1 or not c.succs(x):
         return []
-    return [fx.fix(f"Delete “{x}” (connect straight through)", fx.op_remove_node(x, bridge=True))]
+    return [fx.fix(tr("Delete “{x}” (connect straight through)", x=x), fx.op_remove_node(x, bridge=True))]
 
 
 def _fix_output_not_classes(exc, c: _Ctx) -> list[dict]:
@@ -456,7 +456,7 @@ def _fix_output_not_classes(exc, c: _Ctx) -> list[dict]:
     k = get_dataset(c.spec.train.dataset).fixed_classes or 10
     fid = c.new_id("Flatten")
     lid = c.new_id("Linear", {fid})
-    return [fx.fix(f"End with a Flatten and a Linear of {k} outputs",
+    return [fx.fix(tr("End with a Flatten and a Linear of {k} outputs", k=k),
                    fx.op_insert_node(ps[0], out_id, fid, "Flatten"),
                    fx.op_insert_node(fid, out_id, lid, "Linear", {"out_features": k}))]
 
@@ -468,7 +468,7 @@ def _fix_reset(exc, c: _Ctx) -> list[dict]:
         return []
     current = c.params(x)
     ops = [fx.op_set_param(x, k, v) for k, v in c.defaults(x).items() if current.get(k) != v]
-    return [fx.fix(f"Reset “{x}” to its default settings", *ops)] if ops else []
+    return [fx.fix(tr("Reset “{x}” to its default settings", x=x), *ops)] if ops else []
 
 
 def _fix_block_empty(exc, c: _Ctx) -> list[dict]:
@@ -482,10 +482,10 @@ def _fix_block_empty(exc, c: _Ctx) -> list[dict]:
         layers = [("LayerNorm", {}), ("GELU", {})]
     else:
         layers = [("Linear", {"out_features": int(shape[0]) if shape else 64}), ("ReLU", {})]
-    out = [fx.fix(f"Put {' + '.join(t for t, _ in layers)} inside the block",
+    out = [fx.fix(tr("Put {v} inside the block", v=' + '.join(t for t, _ in layers)),
                   *[fx.op_add_inner(b, t, p) for t, p in layers])]
     if len(ps) == 1:
-        out.append(fx.fix(f"Delete the block “{b}” (connect straight through)", fx.op_remove_node(b, bridge=True)))
+        out.append(fx.fix(tr("Delete the block “{b}” (connect straight through)", b=b), fx.op_remove_node(b, bridge=True)))
     return out
 
 
@@ -499,24 +499,24 @@ def _fix_dataset_shape(exc, c: _Ctx) -> list[dict]:
     out = []
     if want and inp:
         out.append(fx.set_param(inp, "shape", list(want),
-                                f"Set the Input to {fmt(want)}, as {exc.facts.get('dataset', 'the data')} needs"))
-    out.append(fx.set_train("dataset", "blobs", "Use Gaussian blobs instead (they fit any shape)"))
+                                tr("Set the Input to {want}, as {v} needs", want=fmt(want), v=exc.facts.get('dataset', 'the data'))))
+    out.append(fx.set_train("dataset", "blobs", tr("Use Gaussian blobs instead (they fit any shape)")))
     return out
 
 
 def _fix_dataset_classes(exc, c: _Ctx) -> list[dict]:
     k = int(exc.facts.get("classes") or 10)
-    return c.width_fixes(k, "one per class")
+    return c.width_fixes(k, tr("one per class"))
 
 
 def _fix_needs_tokens(exc, c: _Ctx) -> list[dict]:
-    return [fx.ui("open_library", "Take a language model from the library"),
-            fx.set_train("dataset", "blobs", "Use Gaussian blobs instead (they fit this network)")]
+    return [fx.ui("open_library", tr("Take a language model from the library")),
+            fx.set_train("dataset", "blobs", tr("Use Gaussian blobs instead (they fit this network)"))]
 
 
 def _fix_tokens_short(exc, c: _Ctx) -> list[dict]:
     inp = _single_input(c)
-    return [fx.set_param(inp, "shape", [16], "Make the Input 16 tokens long")] if inp else []
+    return [fx.set_param(inp, "shape", [16], tr("Make the Input 16 tokens long"))] if inp else []
 
 
 def _fix_text_short(exc, c: _Ctx) -> list[dict]:
@@ -524,30 +524,30 @@ def _fix_text_short(exc, c: _Ctx) -> list[dict]:
     chars = int(exc.facts.get("chars") or 0)
     length = max(3, chars // 8 - 1)
     if inp and length < int(exc.facts.get("length") or 0):
-        return [fx.set_param(inp, "shape", [length], f"Make the Input {length} characters long")]
+        return [fx.set_param(inp, "shape", [length], tr("Make the Input {length} characters long", length=length))]
     return []
 
 
 def _fix_row_length(exc, c: _Ctx) -> list[dict]:
     rf, inp = exc.facts.get("row_features"), _single_input(c)
     if rf and inp:
-        return [fx.set_param(inp, "shape", [int(rf)], f"Set the Input to {rf} features, as your rows have")]
+        return [fx.set_param(inp, "shape", [int(rf)], tr("Set the Input to {rf} features, as your rows have", rf=rf))]
     return []
 
 
 def _fix_label_range(exc, c: _Ctx) -> list[dict]:
     need = int(exc.facts.get("needed") or 0)
-    return c.width_fixes(need, "one per class in your rows") if need else []
+    return c.width_fixes(need, tr("one per class in your rows")) if need else []
 
 
 def _fix_unknown_dataset(exc, c: _Ctx) -> list[dict]:
-    return [fx.set_train("dataset", "blobs", "Use Gaussian blobs")]
+    return [fx.set_train("dataset", "blobs", tr("Use Gaussian blobs"))]
 
 
 def _fix_every_position(exc, c: _Ctx) -> list[dict]:
     out_id = c.output_node()
-    out = [fx.set_param(out_id, "per_token", False, "Switch the Output's “Every position” off")] if out_id else []
-    return out + [fx.set_train("dataset", "text", "Train on Your text instead")]
+    out = [fx.set_param(out_id, "per_token", False, tr("Switch the Output's “Every position” off"))] if out_id else []
+    return out + [fx.set_train("dataset", "text", tr("Train on Your text instead"))]
 
 
 def _fix_class_rows(exc, c: _Ctx) -> list[dict]:
@@ -556,7 +556,7 @@ def _fix_class_rows(exc, c: _Ctx) -> list[dict]:
     emb = next((d for s, d in c.spec.edges if s == inp and c.type(d) == "Embedding"), None)
     if not emb or not k:
         return []
-    return [fx.set_param(emb, "num_embeddings", k + 1, f"Give “{emb}” {k + 1} rows (one per class, plus “no class”)")]
+    return [fx.set_param(emb, "num_embeddings", k + 1, tr("Give “{emb}” {v} rows (one per class, plus “no class”)", emb=emb, v=k + 1))]
 
 
 def _fix_task(exc, c: _Ctx) -> list[dict]:
@@ -564,13 +564,13 @@ def _fix_task(exc, c: _Ctx) -> list[dict]:
     if not out_id:
         return []
     if exc.code == "task_needs_any_shape":
-        return [fx.set_param(out_id, "any_shape", True, "Switch the Output's “Any shape” on")]
-    return [fx.set_param(out_id, "any_shape", False, "Switch the Output's “Any shape” off (classify)")]
+        return [fx.set_param(out_id, "any_shape", True, tr("Switch the Output's “Any shape” on"))]
+    return [fx.set_param(out_id, "any_shape", False, tr("Switch the Output's “Any shape” off (classify)"))]
 
 
 def _fix_few_rows(exc, c: _Ctx) -> list[dict]:
     n = min(100_000, max(int(c.spec.train.samples) * 2, 1024))
-    return [fx.set_train("samples", n, f"Use {n:,} rows")]
+    return [fx.set_train("samples", n, tr("Use {n:,} rows", n=n))]
 
 
 def _fix_weights_mismatch(exc, c: _Ctx) -> list[dict]:
@@ -584,7 +584,7 @@ def _fix_weights_mismatch(exc, c: _Ctx) -> list[dict]:
             ops.append(fx.op_set_param(node, "out_features", int(in_file[0])))
         elif t == "Conv2d" and len(in_file) == 4 and in_file[1:] == here[1:]:
             ops.append(fx.op_set_param(node, "out_channels", int(in_file[0])))
-    return [fx.fix("Set the layers back to the sizes in the file", *ops)] if ops else []
+    return [fx.fix(tr("Set the layers back to the sizes in the file"), *ops)] if ops else []
 
 
 _FIXERS = {
@@ -698,7 +698,7 @@ def _terms(*texts: str) -> dict[str, str]:
     for t in texts:
         for w in terms_in(t):
             if w in GLOSSARY:
-                out[w] = GLOSSARY[w]
+                out[w] = tr(GLOSSARY[w])
     return out
 
 
@@ -729,16 +729,16 @@ def _problem(exc: Exception, spec: GraphSpec | None = None, plan=None, severity:
         code=e.code,
         severity=sev,
         category=e.category,
-        title=e.title,
+        title=tr(e.title),  # Stage 24: the catalogue's words in the request's language
         message=str(exc) if not isinstance(exc, KeyError) else str(exc.args[0] if exc.args else exc),
-        why=e.why,
-        todo=todo,
-        terms=_terms(e.why, todo),
+        why=tr(e.why),
+        todo=tr(todo),
+        terms=_terms(tr(e.why), tr(todo)),
         node_id=getattr(exc, "node_id", None),
         edge=list(exc.edge) if getattr(exc, "edge", None) else None,
         inner=getattr(exc, "inner", None),
         param=getattr(exc, "param", None),
-        fixes=[FixInfo(label=f["label"], ops=f["ops"]) for f in fixes],
+        fixes=[FixInfo(label=tr(f["label"]), ops=f["ops"]) for f in fixes],
     )
 
 
@@ -794,8 +794,7 @@ def _data_errors(spec: GraphSpec, build, task_plan) -> list[GraphError]:
             errs.append(exc)
         if per_token and d.id != "text" and not errs:
             errs.append(GraphError(
-                "the network scores every position, but this dataset gives one label per row: switch the Output's "
-                "\"Every position\" off, or train on Your text", code="every_position",
+                tr("the network scores every position, but this dataset gives one label per row: switch the Output's \"Every position\" off, or train on Your text"), code="every_position",
                 node_id=out_node.id if out_node is not None else None))
         return errs
     # generative: the pictures come from the dataset, with its own classes
@@ -813,8 +812,7 @@ def _data_errors(spec: GraphSpec, build, task_plan) -> list[GraphError]:
         emb = next((dd for s, dd in spec.edges if s == task_plan.class_input
                     and next((n.type for n in spec.nodes if n.id == dd), "") == "Embedding"), None)
         errs.append(GraphError(
-            f"the class embedding has {task_plan.class_rows} rows, but the data has {k} classes: give it at least {k} "
-            f"(one more, {k + 1}, lets it also draw without a class, which makes the pictures sharper)",
+            tr("the class embedding has {class_rows} rows, but the data has {k} classes: give it at least {k} (one more, {v}, lets it also draw without a class, which makes the pictures sharper)", class_rows=task_plan.class_rows, k=k, v=k + 1),
             code="class_rows", node_id=emb, facts={"classes": k, "input": task_plan.class_input}))
     return errs
 
@@ -836,7 +834,7 @@ def _lint(spec: GraphSpec, plan=None, build=None, task: str | None = None) -> li
                 continue
             v = n.params.get(param)
             if isinstance(v, (int, float)) and not isinstance(v, bool) and 0.7 <= float(v) < 1.0 + 1e-9:
-                warn("dropout_high", f"“{n.id}” drops {float(v):.0%} of its numbers at every training step", n.id,
+                warn("dropout_high", tr("“{id}” drops {v:.0%} of its numbers at every training step", id=n.id, v=float(v)), n.id,
                      [fx.set_param(n.id, param, 0.5 if param == "p" else 0.1),
                       fx.set_param(n.id, param, 0.2 if param == "p" else 0.0)], param)
 
@@ -855,8 +853,7 @@ def _lint(spec: GraphSpec, plan=None, build=None, task: str | None = None) -> li
             width = n.params.get("out_features")
             if isinstance(width, int) and width < min(classes, 8) and any(
                     c.type(d) in ("Linear", "LMHead") for d in c.descendants(n.id)):
-                warn("tiny_hidden", f"“{n.id}” squeezes everything into {width} number{'s' if width != 1 else ''}, "
-                     f"fewer than the {classes} classes the network must tell apart", n.id,
+                warn("tiny_hidden", tr("“{id}” squeezes everything into {numbers}, fewer than the {classes} classes the network must tell apart", id=n.id, numbers=plural(width, "number"), classes=classes), n.id,
                      [fx.set_param(n.id, "out_features", 64), fx.set_param(n.id, "out_features", max(16, classes * 2))],
                      "out_features")
 
@@ -875,56 +872,52 @@ def _lint(spec: GraphSpec, plan=None, build=None, task: str | None = None) -> li
                 for f in c.succs(o):
                     ops += [fx.op_remove_edge(o, f), fx.op_add_edge(ps[0], f)]
                 ops += [fx.op_remove_edge(ps[0], o), fx.op_add_edge(ends[0], o)]
-                fixes.append(fx.fix(f"Move the Output to the end (after “{ends[0]}”)", *ops))
-        fixes.append(fx.fix(f"Remove the {_plural(len(after), 'node')} after the Output",
+                fixes.append(fx.fix(tr("Move the Output to the end (after “{ends}”)", ends=ends[0]), *ops))
+        fixes.append(fx.fix(tr("Remove the {plural} after the Output", plural=_plural(len(after), 'node')),
                             *[fx.op_remove_node(d) for d in after]))
-        warn("after_output", f"the Output “{o}” is followed by {_plural(len(after), 'more node')}: "
-             + ", ".join(f"“{d}”" for d in sorted(after)), o, fixes)
+        warn("after_output", tr("the Output “{o}” is followed by {plural}: ", o=o, plural=_plural(len(after), 'more node')) + ", ".join(f"“{d}”" for d in sorted(after)), o, fixes)
 
     # branches that never reach the end (while the graph has errors, a cut-off branch is their consequence)
     if plan is not None and plan.output_id and not plan.errors:
         feeds = c.ancestors(plan.output_id) | {plan.output_id}
         loose = [n.id for n in spec.nodes if n.id not in feeds and not (outs and n.id in c.descendants(outs[0]))]
         if loose and len(loose) < len(spec.nodes):
-            warn("unused_branch", f"{_plural(len(loose), 'node')} never reach the Output: "
-                 + ", ".join(f"“{n}”" for n in loose), loose[0],
-                 [fx.fix(f"Remove the unused {'node' if len(loose) == 1 else 'branch'} ("
-                         + ", ".join(loose) + ")", *[fx.op_remove_node(n) for n in loose])])
+            warn("unused_branch", tr("{plural} never reach the Output: ", plural=_plural(len(loose), 'node')) + ", ".join(f"“{n}”" for n in loose), loose[0],
+                 [fx.fix((tr("Remove the unused node (") if len(loose) == 1 else tr("Remove the unused branch (")) + ", ".join(loose) + ")", *[fx.op_remove_node(n) for n in loose])])
 
     # Softmax right before the Output of a classifier
     if out_id and task == "classification":
         for p in c.preds(out_id):
             if c.type(p) == "Softmax" and len(c.preds(p)) == 1:
-                warn("softmax_before_loss", f"“{p}” turns the class scores into probabilities, and training does it "
-                     "again inside its loss", p, [fx.fix(f"Remove “{p}”", fx.op_remove_node(p, bridge=True))])
+                warn("softmax_before_loss", tr("“{p}” turns the class scores into probabilities, and training does it again inside its loss", p=p), p, [fx.fix(tr("Remove “{p}”", p=p), fx.op_remove_node(p, bridge=True))])
 
     # two Linear layers in a row
     for s, d in spec.edges:
         if c.type(s) == "Linear" and c.type(d) == "Linear" and c.succs(s) == [d] and c.preds(d) == [s]:
             rid = c.new_id("ReLU")
-            warn("linear_linear", f"“{s}” feeds “{d}” directly: two Linear layers in a row act as one", d,
-                 [fx.fix(f"Insert a ReLU between “{s}” and “{d}”", fx.op_insert_node(s, d, rid, "ReLU"))], edge=(s, d))
+            warn("linear_linear", tr("“{s}” feeds “{d}” directly: two Linear layers in a row act as one", s=s, d=d), d,
+                 [fx.fix(tr("Insert a ReLU between “{s}” and “{d}”", s=s, d=d), fx.op_insert_node(s, d, rid, "ReLU"))], edge=(s, d))
 
     # no Output node
     if not outs and plan is not None and plan.output_id and not plan.errors:
         oid = c.new_id("Output")
         shape = c.shape(plan.output_id)
         params = {} if shape is not None and len(shape) == 1 else {"any_shape": True}
-        warn("no_output_node", f"the network ends at “{plan.output_id}”, with no Output node", plan.output_id,
-             [fx.fix(f"Add an Output after “{plan.output_id}”", fx.op_add_node(oid, "Output", params, near=plan.output_id),
+        warn("no_output_node", tr("the network ends at “{output_id}”, with no Output node", output_id=plan.output_id), plan.output_id,
+             [fx.fix(tr("Add an Output after “{output_id}”", output_id=plan.output_id), fx.op_add_node(oid, "Output", params, near=plan.output_id),
                      fx.op_add_edge(plan.output_id, oid))])
 
     # training settings
     t = spec.train
     if t.lr > 0.1 or t.lr < 1e-5:
         good = 0.001 if t.optimizer == "adam" else 0.01
-        warn("lr_extreme", f"the learning rate is {t.lr:g}", None,
-             [fx.set_train("lr", good, f"Set the learning rate to {good:g}")])
+        warn("lr_extreme", tr("the learning rate is {lr:g}", lr=t.lr), None,
+             [fx.set_train("lr", good, tr("Set the learning rate to {good:g}", good=good))])
     train_rows = int(t.samples * (1 - float(t.val_fraction) - float(t.test_fraction)))
     if task is not None and t.batch_size > train_rows > 0:
         good = max(1, min(64, train_rows))
-        warn("batch_too_big", f"the batch of {t.batch_size} is bigger than the {train_rows:,} training rows", None,
-             [fx.set_train("batch_size", good, f"Use batches of {good}")])
+        warn("batch_too_big", tr("the batch of {batch_size} is bigger than the {train_rows:,} training rows", batch_size=t.batch_size, train_rows=train_rows), None,
+             [fx.set_train("batch_size", good, tr("Use batches of {good}", good=good))])
     return out
 
 
@@ -977,12 +970,13 @@ def lint(spec: GraphSpec) -> list[Problem]:
 def error_catalog() -> ErrorCatalog:
     """``GET /errors``: every code with its words and its always-applicable fixes."""
     entries = [
-        CatalogEntryInfo(code=e.code, category=e.category, severity=e.severity, title=e.title, why=e.why,
-                         todo=e.todo, terms=terms_in(e.why + " " + e.todo),
-                         fixes=[FixInfo(label=f["label"], ops=f["ops"]) for f in e.fixes])
+        CatalogEntryInfo(code=e.code, category=e.category, severity=e.severity, title=tr(e.title), why=tr(e.why),
+                         todo=tr(e.todo), terms=terms_in(tr(e.why) + " " + tr(e.todo)),
+                         fixes=[FixInfo(label=tr(f["label"]), ops=f["ops"]) for f in e.fixes])
         for e in CATALOG.values()
     ]
-    return ErrorCatalog(entries=entries, glossary=dict(GLOSSARY), categories=dict(CATEGORIES))
+    return ErrorCatalog(entries=entries, glossary={k: tr(v) for k, v in GLOSSARY.items()},
+                        categories={k: tr(v) for k, v in CATEGORIES.items()})
 
 
 __all__ = ["diagnose", "describe_error", "error_catalog", "lint", "_UnknownNode"]

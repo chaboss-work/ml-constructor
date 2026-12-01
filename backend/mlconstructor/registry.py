@@ -9,8 +9,10 @@ list to edit.
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Callable
 
+from .i18n import tr, tr_opt
 from .schema import LayerInfo
 
 if TYPE_CHECKING:  # avoid an import cycle at runtime (base imports this module)
@@ -37,7 +39,15 @@ def get_layer_cls(type_name: str) -> "type[LayerNode]":
         return LAYER_REGISTRY[type_name]
     except KeyError:
         known = ", ".join(sorted(LAYER_REGISTRY)) or "(none loaded)"
-        raise KeyError(f"unknown layer type {type_name!r}; known: {known}") from None
+        raise KeyError(tr("unknown layer type {type_name!r}; known: {known}", type_name=type_name, known=known)) from None
+
+
+def summary(doc: str | None) -> str:
+    """A layer's one-line description: the first sentence of its docstring, whole (the docstring may
+    wrap it over several lines)."""
+    para = " ".join(ln.strip() for ln in (doc or "").strip().split("\n\n")[0].split("\n"))
+    m = re.search(r"(?<!\be\.g)(?<!\bi\.e)\.(?=\s|$)", para)
+    return para[: m.end()] if m else para
 
 
 def catalog() -> list[LayerInfo]:
@@ -48,9 +58,9 @@ def catalog() -> list[LayerInfo]:
             LayerInfo(
                 type=name,
                 category=cls.category,
-                label=cls.label or name,
-                doc=(cls.__doc__ or "").strip().split("\n")[0],
-                params=cls.param_defs(),
+                label=tr(cls.label) if cls.label else name,  # a descriptive label is translated, a type name stays
+                doc=tr(summary(cls.__doc__)),  # Stage 24: the first sentence, whole, in the request's language
+                params=[p.model_copy(update={"label": tr_opt(p.label), "help": tr_opt(p.help)}) for p in cls.param_defs()],
                 inputs=list(cls.ports),  # Stage 23: a several-input layer's inputs
             )
         )

@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 import torch
 import torch.nn.functional as F
 
+from .i18n import tr
 from .registry import get_layer_cls
 
 #: The tasks training knows; "auto" picks one from the graph.
@@ -122,17 +123,13 @@ def resolve_task(spec, build) -> TaskPlan:
         if in_shapes[inputs[0].id] == out_shape:
             return TaskPlan("reconstruction", image_input=inputs[0].id, vae=_has_sampler(spec), **plan)
         return TaskPlan(None, code="task_output_shape", reason=(
-            f"This network's output is {_shape(out_shape)} — a picture, a latent or points, not one score per class. "
-            f"To learn to reconstruct its input, the output must have the input's shape ({_shape(in_shapes[inputs[0].id])})."
-            " As it is, it builds, runs once on random inputs (Run once) and exports."), **plan)
+            tr("This network's output is {out_shape} — a picture, a latent or points, not one score per class. To learn to reconstruct its input, the output must have the input's shape ({shape}). As it is, it builds, runs once on random inputs (Run once) and exports.", out_shape=_shape(out_shape), shape=_shape(in_shapes[inputs[0].id]))), **plan)
     if len(inputs) == 1:
         if want == "reconstruction":
             return TaskPlan(None, code="task_needs_any_shape",
-                            reason="To learn to reconstruct its input, set the Output to “Any shape” and give it the "
-                                   "input's shape.", **plan)
+                            reason=tr("To learn to reconstruct its input, set the Output to “Any shape” and give it the input's shape."), **plan)
         return TaskPlan(None, code="task_any_shape_on",
-                        reason="Classification needs one score per class: switch the Output's “Any shape” off "
-                               "(or let the task be chosen automatically).", **plan)
+                        reason=tr("Classification needs one score per class: switch the Output's “Any shape” off (or let the task be chosen automatically)."), **plan)
 
     # several inputs: diffusion is the only way to train them here
     roles = input_roles(spec, build)
@@ -141,20 +138,19 @@ def resolve_task(spec, build) -> TaskPlan:
     images = [i for i in inputs if in_shapes[i.id] == out_shape and i not in times and i not in classes]
     problem = None
     if want not in ("auto", "diffusion"):
-        problem = f"the task is set to {want}, which takes one input"
+        problem = tr("the task is set to {want}, which takes one input", want=want)
     elif not any_shape:
-        problem = "its Output is not “Any shape” (it should give a picture: the noise it sees)"
+        problem = tr("its Output is not “Any shape” (it should give a picture: the noise it sees)")
     elif len(times) != 1:
-        problem = "none of its inputs is a timestep (an Input [1] into a Timestep embedding or a U-Net's “timestep”)" \
-            if not times else "it has more than one timestep input"
+        problem = (tr("none of its inputs is a timestep (an Input [1] into a Timestep embedding or a U-Net's “timestep”)") if not times else tr("it has more than one timestep input"))
     elif not images:
-        problem = f"none of its inputs has the output's shape {_shape(out_shape)} (the noisy picture)"
+        problem = tr("none of its inputs has the output's shape {out_shape} (the noisy picture)", out_shape=_shape(out_shape))
     elif len(classes) > 1:
-        problem = "it has more than one class input"
+        problem = tr("it has more than one class input")
     else:
         others = [i for i in inputs if i is not images[0] and i not in times and i not in classes]
         if others:
-            problem = f"it also takes {', '.join(i.name or i.id for i in others)}, which diffusion training here cannot fill"
+            problem = tr("it also takes {v}, which diffusion training here cannot fill", v=', '.join(i.name or i.id for i in others))
     if problem is None:
         rows = 0
         if classes:
@@ -164,9 +160,7 @@ def resolve_task(spec, build) -> TaskPlan:
         return TaskPlan("diffusion", image_input=images[0].id, timestep_input=times[0].id,
                         class_input=classes[0].id if classes else None, class_rows=rows, **plan)
     return TaskPlan(None, code="task_inputs", reason=(
-        f"This network takes {len(inputs)} inputs ({names}). Training here learns from one input (to classify it or to "
-        "reconstruct it), or learns to generate by diffusion — a noisy picture, a timestep and maybe a class in, a "
-        f"picture of the same shape out — but {problem}. It builds, runs once on random inputs (Run once) and exports."
+        tr("This network takes {inputs} inputs ({names}). Training here learns from one input (to classify it or to reconstruct it), or learns to generate by diffusion — a noisy picture, a timestep and maybe a class in, a picture of the same shape out — but {problem}. It builds, runs once on random inputs (Run once) and exports.", inputs=len(inputs), names=names, problem=problem)
     ), **plan)
 
 

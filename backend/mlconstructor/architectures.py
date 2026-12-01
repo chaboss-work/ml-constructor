@@ -33,6 +33,7 @@ from .vision_flagships import VISION_FLAGSHIPS
 from .vision_flagships import hf_url as vision_hf_url
 from .vision_flagships import mini_spec as vision_mini_spec
 from .vision_flagships import real_spec as vision_real_spec
+from .i18n import tr
 from .schema import ArchitectureInfo, GraphSpec
 
 Spec = dict[str, Any]
@@ -366,8 +367,8 @@ def list_architectures() -> list[ArchitectureInfo]:
         infos.append(
             ArchitectureInfo(
                 id=a.id,
-                name=a.name,
-                description=a.description,
+                name=tr(a.name),  # Stage 24
+                description=tr(a.description),
                 category=a.category,
                 tags=list(a.tags),
                 input_shape=in_shape,
@@ -386,7 +387,7 @@ def architecture_info(arch_id: str) -> ArchitectureInfo:
     """The catalogue entry for one id — including a real-size flagship, which the
     library list leaves out (it is reached from its mini entry)."""
     if arch_id not in _BY_ID:
-        raise KeyError(f"unknown architecture {arch_id!r}")
+        raise KeyError(tr("unknown architecture {arch_id!r}", arch_id=arch_id))
     a = _BY_ID[arch_id]
     spec = GraphSpec.model_validate(a.build())
     in_node = next((n for n in spec.nodes if n.type == "Input"), None)
@@ -405,5 +406,5 @@ def get_architecture(arch_id: str) -> GraphSpec:
         arch = _BY_ID[arch_id]
     except KeyError:
         known = ", ".join(sorted(_BY_ID)) or "(none)"
-        raise KeyError(f"unknown architecture {arch_id!r}; known: {known}") from None
+        raise KeyError(tr("unknown architecture {arch_id!r}; known: {known}", arch_id=arch_id, known=known)) from None
     return GraphSpec.model_validate(arch.build())

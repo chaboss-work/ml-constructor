@@ -25,6 +25,7 @@ import torch
 from torch.overrides import TorchFunctionMode
 from torch.utils._device import _device_constructors
 
+from .i18n import plural, tr, tr_opt
 from . import fixes as fx
 from .blocks import GraphModule
 from .connections import AUTO, Resolved, resolve_merge, resolve_single
@@ -47,9 +48,9 @@ class _UnknownNode(LayerNode):
 
     def _unknown(self):
         raise GraphError(
-            f"“{self.id}” is a layer of type {self.wanted!r}, which this version of the app does not have",
+            tr("“{id}” is a layer of type {wanted!r}, which this version of the app does not have", id=self.id, wanted=self.wanted),
             code="unknown_layer", node_id=self.id,
-            fixes=[fx.fix(f"Delete “{self.id}” (keep its connections flowing)", fx.op_remove_node(self.id, bridge=True))],
+            fixes=[fx.fix(tr("Delete “{id}” (keep its connections flowing)", id=self.id), fx.op_remove_node(self.id, bridge=True))],
         )
 
     def out_shape(self, in_shape):
@@ -110,8 +111,8 @@ def topology(spec: GraphSpec):
         dup_type = [n.type for n in spec.nodes if n.id == dup][-1]
         new_id = fx.fresh_id(ids, dup_type)
         raise GraphError(
-            f"two nodes are called “{dup}”", code="duplicate_id", node_id=dup,
-            fixes=[fx.fix(f"Rename the second “{dup}” to “{new_id}”", fx.op_rename_node(dup, 1, new_id))],
+            tr("two nodes are called “{dup}”", dup=dup), code="duplicate_id", node_id=dup,
+            fixes=[fx.fix(tr("Rename the second “{dup}” to “{new_id}”", dup=dup, new_id=new_id), fx.op_rename_node(dup, 1, new_id))],
         )
 
     indeg = {i: 0 for i in ids}
@@ -122,9 +123,9 @@ def topology(spec: GraphSpec):
         if src not in idset or dst not in idset:
             missing = src if src not in idset else dst
             raise GraphError(
-                f"the connection {src} → {dst} leads to “{missing}”, which is not in the graph",
+                tr("the connection {src} → {dst} leads to “{missing}”, which is not in the graph", src=src, dst=dst, missing=missing),
                 code="unknown_node", edge=(src, dst), node_id=dst if dst in idset else (src if src in idset else None),
-                fixes=[fx.fix(f"Remove the connection {src} → {dst}", fx.op_remove_edge(src, dst))],
+                fixes=[fx.fix(tr("Remove the connection {src} → {dst}", src=src, dst=dst), fx.op_remove_edge(src, dst))],
             )
         succ[src].append(dst)
         preds[dst].append(src)
@@ -145,9 +146,9 @@ def topology(spec: GraphSpec):
         names = " → ".join([s for s, _ in loop] + [loop[0][0]]) if loop else ""
         s, d = loop[-1] if loop else (None, None)
         raise GraphError(
-            f"the connections go round in a circle: {names}" if names else "the graph has a cycle",
+            (tr("the connections go round in a circle: {names}", names=names) if names else tr("the graph has a cycle")),
             code="cycle", edge=(s, d) if loop else None, node_id=d,
-            fixes=[fx.fix(f"Remove the connection {s} → {d}", fx.op_remove_edge(s, d))] if loop else [],
+            fixes=[fx.fix(tr("Remove the connection {s} → {d}", s=s, d=d), fx.op_remove_edge(s, d))] if loop else [],
         )
     return order, preds, succ
 
@@ -223,9 +224,9 @@ def plan_graph(spec: GraphSpec, tolerant: bool = False) -> GraphPlan:
         plan.input_id = source_ids[0]
     else:
         fail(ShapeError(
-            "the graph has no Input node",
+            tr("the graph has no Input node"),
             code="no_input",
-            hint="Add an Input node — it declares the shape of one example.",
+            hint=tr("Add an Input node — it declares the shape of one example."),
         ))
     sinks = [i for i in nodes if len(succ[i]) == 0]
     outputs = [i for i in sinks if nodes[i].type_name == "Output"] or sinks
@@ -234,11 +235,10 @@ def plan_graph(spec: GraphSpec, tolerant: bool = False) -> GraphPlan:
     else:
         ends = ", ".join(f"“{i}”" for i in outputs)
         fail(ShapeError(
-            f"the graph must end in one Output, but it has {len(outputs)} ends: {ends}" if outputs else
-            "the graph has no end",
+            (tr("the graph must end in one Output, but it has {outputs} ends: {ends}", outputs=len(outputs), ends=ends) if outputs else tr("the graph has no end")),
             code="several_outputs",
             node_id=outputs[-1] if outputs else None,
-            hint="Connect every branch onward so that the graph ends in a single Output node.",
+            hint=tr("Connect every branch onward so that the graph ends in a single Output node."),
             facts={"ends": outputs},
         ))
 
@@ -251,11 +251,9 @@ def plan_graph(spec: GraphSpec, tolerant: bool = False) -> GraphPlan:
             if not node.needs_input:  # Input / source
                 if ps:
                     raise ShapeError(
-                        f"“{nid}” is an {node.type_name} — where the data enters — but "
-                        f"{_count(len(ps), 'connection goes', 'connections go')} into it",
+                        (tr("“{nid}” is an {type_name} — where the data enters — but {n} connection goes into it", nid=nid, type_name=node.type_name, n=len(ps)) if len(ps) == 1 else tr("“{nid}” is an {type_name} — where the data enters — but {connections} go into it", nid=nid, type_name=node.type_name, connections=plural(len(ps), "connection"))),
                         code="input_has_input",
-                        fixes=[fx.fix("Remove the connection into the Input" if len(ps) == 1 else
-                                      "Remove the connections into the Input",
+                        fixes=[fx.fix((tr("Remove the connection into the Input") if len(ps) == 1 else tr("Remove the connections into the Input")),
                                       *[fx.op_remove_edge(p, nid) for p in ps])],
                     )
                 plan.out_shapes[nid] = node.out_shape(None)
@@ -264,10 +262,9 @@ def plan_graph(spec: GraphSpec, tolerant: bool = False) -> GraphPlan:
                 ports = node.input_ports()
                 if len(ps) != len(ports):
                     raise ShapeError(
-                        f"{nid} ({node.type_name}) takes {len(ports)} inputs — {_ports_text(ports)} — but "
-                        f"{len(ps)} {'is' if len(ps) == 1 else 'are'} connected",
+                        (tr("{nid} ({type_name}) takes {inputs} — {names} — but {ps} is connected", nid=nid, type_name=node.type_name, inputs=plural(len(ports), "input"), names=_ports_text(ports), ps=len(ps)) if len(ps) == 1 else tr("{nid} ({type_name}) takes {inputs} — {names} — but {ps} are connected", nid=nid, type_name=node.type_name, inputs=plural(len(ports), "input"), names=_ports_text(ports), ps=len(ps))),
                         code="block_needs_input" if node.type_name == "Repeat" else "ports_count",
-                        hint=f"Connect them in this order: {' → '.join(ports)} (the first connection feeds “{ports[0]}”).",
+                        hint=tr("Connect them in this order: {ports} (the first connection feeds “{ports2}”).", ports=' → '.join(ports), ports2=ports[0]),
                         facts={"ports": list(ports), "connected": list(ps)},
                     )
                 if any(p not in plan.out_shapes for p in ps):
@@ -286,10 +283,9 @@ def plan_graph(spec: GraphSpec, tolerant: bool = False) -> GraphPlan:
             elif node.is_merge:  # Add / Concat
                 if len(ps) < 2:
                     raise ShapeError(
-                        f"{nid} ({node.type_name}) combines several branches, but only {len(ps)} "
-                        f"{'is' if len(ps) == 1 else 'are'} connected",
+                        (tr("{nid} ({type_name}) combines several branches, but only {ps} is connected", nid=nid, type_name=node.type_name, ps=len(ps)) if len(ps) == 1 else tr("{nid} ({type_name}) combines several branches, but only {ps} are connected", nid=nid, type_name=node.type_name, ps=len(ps))),
                         code="merge_needs_two",
-                        hint="Connect at least two branches into it.",
+                        hint=tr("Connect at least two branches into it."),
                     )
                 if any(p not in plan.out_shapes for p in ps):
                     continue  # an input is broken upstream (tolerant mode)
@@ -306,15 +302,15 @@ def plan_graph(spec: GraphSpec, tolerant: bool = False) -> GraphPlan:
             else:  # ordinary single-input layer
                 if not ps:
                     raise ShapeError(
-                        f"{nid} ({node.type_name}) has no input",
+                        tr("{nid} ({type_name}) has no input", nid=nid, type_name=node.type_name),
                         code="no_connection",
-                        hint="Connect a layer to it: click that layer's bottom port, then this layer's top port.",
+                        hint=tr("Connect a layer to it: click that layer's bottom port, then this layer's top port."),
                     )
                 if len(ps) > 1:
                     raise ShapeError(
-                        f"{nid} ({node.type_name}) takes one input, but {len(ps)} are connected",
+                        tr("{nid} ({type_name}) takes one input, but {ps} are connected", nid=nid, type_name=node.type_name, ps=len(ps)),
                         code="too_many_inputs",
-                        hint="To combine branches, connect them into an Add or Concat node, and that node into this layer.",
+                        hint=tr("To combine branches, connect them into an Add or Concat node, and that node into this layer."),
                     )
                 if ps[0] not in plan.out_shapes:
                     continue  # its input is broken upstream (tolerant mode)
@@ -326,7 +322,7 @@ def plan_graph(spec: GraphSpec, tolerant: bool = False) -> GraphPlan:
         except GraphError as exc:
             fail(_at(exc, nid))
         except (ValueError, TypeError) as exc:  # a setting the layer cannot read at all (e.g. a word for a number)
-            fail(GraphError(f"{nid} ({node.type_name}): a setting is not valid — {exc}", code="param_range",
+            fail(GraphError(tr("{nid} ({type_name}): a setting is not valid — {exc}", nid=nid, type_name=node.type_name, exc=exc), code="param_range",
                             node_id=nid))
     return plan
 
@@ -399,12 +395,12 @@ def _tie_heads(plan: GraphPlan, modules: dict[str, object], summaries: list[Laye
         return tied
     emb_id = next((nid for nid in plan.order if plan.nodes[nid].type_name == "Embedding"), None)
     for nid in heads:
-        untie = fx.set_param(nid, "tie_embedding", False, "Switch off “Tie to the Embedding”")
+        untie = fx.set_param(nid, "tie_embedding", False, tr("Switch off “Tie to the Embedding”"))
         if emb_id is None:
             raise ShapeError(
-                f"LM head {nid!r} is tied to the Embedding, but the graph has no Embedding",
+                tr("LM head {nid!r} is tied to the Embedding, but the graph has no Embedding", nid=nid),
                 code="tie_no_embedding", param="tie_embedding", fixes=[untie],
-                node_id=nid, hint="Add an Embedding at the start of the network, or switch off \"Tie to the Embedding\".",
+                node_id=nid, hint=tr("Add an Embedding at the start of the network, or switch off \"Tie to the Embedding\"."),
             )
         table = modules[emb_id].emb.weight
         head = modules[nid]
@@ -412,13 +408,11 @@ def _tie_heads(plan: GraphPlan, modules: dict[str, object], summaries: list[Laye
             fixes = [untie]
             if table.shape[1] == head.weight.shape[1]:  # only the vocabulary differs: give the head the table's
                 fixes.insert(0, fx.set_param(nid, "vocab", int(table.shape[0]),
-                                             f"Set the head's vocabulary to {int(table.shape[0])}, as the embedding's"))
+                                             tr("Set the head's vocabulary to {int}, as the embedding's", int=int(table.shape[0]))))
             raise ShapeError(
-                f"LM head {nid!r} is tied to the Embedding {emb_id!r}, but their sizes differ: the embedding is "
-                f"{table.shape[0]} x {table.shape[1]} (vocabulary x size) and the head needs "
-                f"{head.weight.shape[0]} x {head.weight.shape[1]}",
+                tr("LM head {nid!r} is tied to the Embedding {emb_id!r}, but their sizes differ: the embedding is {v} x {v2} (vocabulary x size) and the head needs {v3} x {v4}", nid=nid, emb_id=emb_id, v=table.shape[0], v2=table.shape[1], v3=head.weight.shape[0], v4=head.weight.shape[1]),
                 code="tie_size", param="vocab", fixes=fixes,
-                node_id=nid, hint="Give the head the embedding's vocabulary size, or untie it.",
+                node_id=nid, hint=tr("Give the head the embedding's vocabulary size, or untie it."),
             )
         head.weight = table  # the very same parameter: no copy, no extra values
         tied.append((nid, emb_id))
@@ -525,7 +519,7 @@ def connection_options(spec: GraphSpec, source: str, target: str):
     from .schema import ConnectionOption, ConnectionOptions
 
     if [source, target] not in [list(e) for e in spec.edges]:
-        raise ValueError(f"there is no connection {source} → {target} in this graph")
+        raise ValueError(tr("there is no connection {source} → {target} in this graph", source=source, target=target))
     plan = plan_graph(spec, tolerant=True)
     settings = edge_settings_map(spec)
     kind, params = settings.get((source, target), (AUTO, {}))
@@ -534,7 +528,7 @@ def connection_options(spec: GraphSpec, source: str, target: str):
     res.problem = str(problems[0]) if problems else None
     in_shape = plan.out_shapes.get(source)
     if in_shape is None:
-        res.problem = res.problem or "the shape arriving here is unknown until the layers before it work"
+        res.problem = res.problem or tr("the shape arriving here is unknown until the layers before it work")
         return res
     res.in_shape = list(in_shape)
     node = plan.nodes[target]
@@ -613,10 +607,11 @@ def connection_options(spec: GraphSpec, source: str, target: str):
         res.options.append(
             ConnectionOption(
                 transform=cls.kind,
-                label=cls.label,
-                description=cls.description,
+                label=tr(cls.label),  # Stage 24: in the request's language
+                description=tr(cls.description),
                 learnable=cls.learnable,
-                params=cls.param_defs(in_shape),
+                params=[p.model_copy(update={"label": tr_opt(p.label), "help": tr_opt(p.help)})
+                        for p in cls.param_defs(in_shape)],
                 presets=ordered,
                 fits=ok,
                 out_shape=out,

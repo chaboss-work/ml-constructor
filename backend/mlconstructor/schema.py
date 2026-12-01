@@ -17,6 +17,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_serializer, model_validator
 
+from .i18n import tr
+
 
 # --------------------------------------------------------------------------- #
 # Graph specification (request to /build and /train)
@@ -82,8 +84,7 @@ class TrainSpec(BaseModel):
         held = self.val_fraction + self.test_fraction
         if held > 0.7 + 1e-9:
             raise ValueError(
-                f"validation ({self.val_fraction:.0%}) + test ({self.test_fraction:.0%}) would hold out "
-                f"{held:.0%} of the rows; leave at least 30 % for training"
+                tr("validation ({val_fraction:.0%}) + test ({test_fraction:.0%}) would hold out {held:.0%} of the rows; leave at least 30 % for training", val_fraction=self.val_fraction, test_fraction=self.test_fraction, held=held)
             )
         return self
 
@@ -116,7 +117,7 @@ class GraphSpec(BaseModel):
     def _check_edges(cls, edges: list[list[str]]) -> list[list[str]]:
         for e in edges:
             if len(e) != 2:
-                raise ValueError(f"edge must be [source_id, target_id], got {e!r}")
+                raise ValueError(tr("edge must be [source_id, target_id], got {e!r}", e=e))
         return edges
 
 
@@ -414,6 +415,8 @@ class TestResult(BaseModel):
     #: (uploaded weights that carry no record of their training data).
     same_split: bool | None = None
     note: str | None = None
+    #: Stage 24 — the test agrees with validation (the note says so in words, in the request's language)
+    confirmed: bool = False
     warnings: list[str] = Field(default_factory=list)
     #: Stage 20 — a generative network is tested by its error (loss), not accuracy
     task: str = "classification"
@@ -679,7 +682,7 @@ class ProjectGraph(BaseModel):
     def _check_edges(cls, edges: list[list[str]]) -> list[list[str]]:
         for e in edges:
             if len(e) != 2:
-                raise ValueError(f"edge must be [source_id, target_id], got {e!r}")
+                raise ValueError(tr("edge must be [source_id, target_id], got {e!r}", e=e))
         return edges
 
 

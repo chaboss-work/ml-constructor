@@ -29,6 +29,7 @@ from typing import Callable
 import numpy as np
 import torch
 
+from .i18n import tr
 from .schema import DatasetInfo, TrainSpec
 from .shapes import GraphError, Shape, numel
 from .text import text_vocab, text_windows
@@ -114,13 +115,12 @@ def _tokens(in_shape: Shape, num_classes: int, spec: TrainSpec, device) -> tuple
 def _check_tokens(in_shape: Shape) -> int:
     if len(in_shape) != 1:
         raise GraphError(
-            f"the 'next token' dataset needs an Input of token ids, shape [L]; your graph's input is "
-            f"{list(in_shape)} — put an Embedding after a 1-D Input",
+            tr("the 'next token' dataset needs an Input of token ids, shape [L]; your graph's input is {in_shape} — put an Embedding after a 1-D Input", in_shape=list(in_shape)),
             code="dataset_needs_tokens", facts={"dataset": "tokens"},
         )
     length = int(in_shape[0])
     if length < 3:
-        raise GraphError("the 'next token' dataset needs sequences of at least 3 tokens (Input [L] with L >= 3)",
+        raise GraphError(tr("the 'next token' dataset needs sequences of at least 3 tokens (Input [L] with L >= 3)"),
                          code="tokens_too_short", facts={"length": length})
     return length
 
@@ -129,19 +129,17 @@ def _check_text(in_shape: Shape, spec: TrainSpec) -> int:
     text = spec.text or ""
     if len(in_shape) != 1:
         raise GraphError(
-            f"'Your text' needs an Input of token ids, shape [L]; your graph's input is {list(in_shape)}. "
-            "Take a language model from the library (e.g. Your GPT, or a flagship's mini version)",
+            tr("'Your text' needs an Input of token ids, shape [L]; your graph's input is {in_shape}. Take a language model from the library (e.g. Your GPT, or a flagship's mini version)", in_shape=list(in_shape)),
             code="dataset_needs_tokens", facts={"dataset": "text"},
         )
     length = int(in_shape[0])
     if not text.strip():
-        raise GraphError("'Your text' has no text yet: open Data, paste or upload a text (or use the example), Apply",
+        raise GraphError(tr("'Your text' has no text yet: open Data, paste or upload a text (or use the example), Apply"),
                          code="text_missing")
     need = 8 * (length + 1)
     if len(text) < need:
         raise GraphError(
-            f"the text is too short: {len(text):,} characters, and windows of {length} need at least {need:,}. "
-            "Paste more text, or make the Input shorter",
+            tr("the text is too short: {text2:,} characters, and windows of {length} need at least {need:,}. Paste more text, or make the Input shorter", text2=len(text), length=length, need=need),
             code="text_too_short", facts={"chars": len(text), "length": length},
         )
     return length
@@ -191,35 +189,33 @@ def _check_custom(in_shape: Shape, num_classes: int, spec: TrainSpec) -> list:
     rows = spec.custom_rows or []
     if not rows:
         raise GraphError(
-            "the 'custom' dataset needs rows — paste or upload training examples "
-            "(each row = the features, then a whole-number class label)",
+            tr("the 'custom' dataset needs rows — paste or upload training examples (each row = the features, then a whole-number class label)"),
             code="custom_missing",
         )
     if len(rows) > _MAX_CUSTOM_ROWS:
-        raise GraphError(f"too many custom rows ({len(rows)}); the limit is {_MAX_CUSTOM_ROWS}", code="custom_too_many")
+        raise GraphError(tr("too many custom rows ({rows}); the limit is {MAX_CUSTOM_ROWS}", rows=len(rows), MAX_CUSTOM_ROWS=_MAX_CUSTOM_ROWS), code="custom_too_many")
     feat = numel(in_shape)
     for i, row in enumerate(rows):
         if len(row) != feat + 1:
             lengths = {len(r) for r in rows}
             raise GraphError(
-                f"custom row {i + 1}: expected {feat} feature(s) + 1 label = {feat + 1} values, got {len(row)}",
+                tr("custom row {v}: expected {feat} feature(s) + 1 label = {v2} values, got {row}", v=i + 1, feat=feat, v2=feat + 1, row=len(row)),
                 code="custom_row_length",
                 # every row agrees with the others: the Input is what is off
                 facts={"row": i + 1, "features": feat, "row_features": lengths.pop() - 1 if len(lengths) == 1 else None},
             )
         if any(not math.isfinite(float(v)) for v in row):
-            raise GraphError(f"custom row {i + 1}: contains a non-finite value (NaN/inf)", code="custom_value",
+            raise GraphError(tr("custom row {v}: contains a non-finite value (NaN/inf)", v=i + 1), code="custom_value",
                              facts={"row": i + 1})
         if int(row[-1]) != row[-1]:
-            raise GraphError(f"custom row {i + 1}: label {row[-1]} must be a whole number", code="custom_label",
+            raise GraphError(tr("custom row {v}: label {row} must be a whole number", v=i + 1, row=row[-1]), code="custom_label",
                              facts={"row": i + 1})
         label = int(row[-1])
         if not (0 <= label < num_classes):
             labels = [_whole(r[-1]) for r in rows if len(r) == feat + 1]
             top = max([v for v in labels if v is not None] or [label])
             raise GraphError(
-                f"custom row {i + 1}: label {label} out of range [0, {num_classes}) — "
-                f"the network's output layer has {num_classes} classes",
+                tr("custom row {v}: label {label} out of range [0, {num_classes}) — the network's output layer has {num_classes} classes", v=i + 1, label=label, num_classes=num_classes),
                 code="custom_label_range", facts={"row": i + 1, "classes": num_classes, "needed": top + 1},
             )
     return rows
@@ -249,7 +245,7 @@ def check_dataset(name: str, in_shape: Shape, num_classes: int, spec: TrainSpec)
 def _download(url: str, dest: str) -> str:
     host = (urllib.parse.urlparse(url).hostname or "").lower()
     if host not in _OFFICIAL_HOSTS:
-        raise ValueError(f"refusing to download a dataset from a non-official host: {host!r}")
+        raise ValueError(tr("refusing to download a dataset from a non-official host: {host!r}", host=host))
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     if not os.path.exists(dest):
         req = urllib.request.Request(url, headers={"User-Agent": "ml-constructor"})
@@ -309,11 +305,11 @@ def _subsample(imgs: np.ndarray, lbls: np.ndarray, spec: TrainSpec, device):
 
 def _check_fixed(name: str, want: tuple[int, ...], in_shape: Shape, num_classes: int):
     if tuple(int(x) for x in in_shape) != want:
-        raise GraphError(f"{name} needs an Input of shape {list(want)}; your graph's input is {list(in_shape)}",
+        raise GraphError(tr("{name} needs an Input of shape {want}; your graph's input is {in_shape}", name=name, want=list(want), in_shape=list(in_shape)),
                          code="dataset_shape", facts={"want": list(want), "dataset": name})
     if num_classes < 10:
         raise GraphError(
-            f"{name} has 10 classes; your network outputs {num_classes} — make the last layer output at least 10",
+            tr("{name} has 10 classes; your network outputs {num_classes} — make the last layer output at least 10", name=name, num_classes=num_classes),
             code="dataset_classes", facts={"classes": 10, "got": num_classes},
         )
 
@@ -410,7 +406,7 @@ def get_dataset(name: str) -> DatasetDef:
     except KeyError:
         known = ", ".join(sorted(_BY_ID))
         raise GraphError(
-            f"unknown dataset {name!r}; known: {known} (alias 'synthetic' = blobs)",
+            tr("unknown dataset {name!r}; known: {known} (alias 'synthetic' = blobs)", name=name, known=known),
             code="unknown_dataset",
         ) from None
 
@@ -530,8 +526,8 @@ def list_datasets() -> list[DatasetInfo]:
     return [
         DatasetInfo(
             id=d.id,
-            name=d.name,
-            description=d.description,
+            name=tr(d.name),  # Stage 24
+            description=tr(d.description),
             kind=d.kind,
             input_shape=(list(d.fixed_shape) if d.fixed_shape else None),
         )

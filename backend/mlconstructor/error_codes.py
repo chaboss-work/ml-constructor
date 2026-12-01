@@ -391,6 +391,7 @@ def terms_in(text: str) -> list[str]:
         start = rest.index("[[") + 2
         end = rest.index("]]", start)
         word = rest[start:end]
+        word = word.split("|", 1)[1] if "|" in word else word  # Stage 24: [[the words shown|its key]]
         base = word[:-1] if word.endswith("s") and word[:-1] in GLOSSARY else word
         if base not in out:
             out.append(base)

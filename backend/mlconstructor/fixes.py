@@ -28,6 +28,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .i18n import noun, tr
+
 #: every op an edit may have (the editor implements the same set)
 OPS = (
     "set_param", "set_inner_param", "add_inner", "remove_inner", "set_transform", "insert_node", "add_node",
@@ -43,7 +45,7 @@ def fix(label: str, *ops: dict) -> dict:
 
 def _show(value: Any) -> str:
     if isinstance(value, bool):
-        return "on" if value else "off"
+        return tr("on") if value else tr("off")
     if isinstance(value, (list, tuple)):
         return "×".join(str(v) for v in value)
     return str(value)
@@ -111,11 +113,11 @@ def op_ui(action: str) -> dict:
 
 # --- common fixes ---------------------------------------------------------------- #
 def set_param(node: str, name: str, value: Any, label: str | None = None) -> dict:
-    return fix(label or f"Set {name} to {_show(value)}", op_set_param(node, name, value))
+    return fix(label or tr("Set {name} to {value}", name=name, value=_show(value)), op_set_param(node, name, value))
 
 
 def set_inner_param(node: str, index: int, name: str, value: Any, label: str | None = None) -> dict:
-    return fix(label or f"Set {name} to {_show(value)} (layer {index + 1} of the block)",
+    return fix(label or tr("Set {name} to {value} (layer {n} of the block)", name=name, value=_show(value), n=index + 1),
                op_set_inner_param(node, index, name, value))
 
 
@@ -151,12 +153,22 @@ def _singular(what: str) -> str:
     return " ".join(words)
 
 
-def divisor_fixes(node: str, param: str, n: int, k: int, what: str = "", also: int | None = None) -> list[dict]:
+def _count(q: int, what: "tuple[str, str] | str") -> str:
+    """"6 numbers per head": ``what`` is (the noun, the rest) — the noun takes the number's form."""
+    if isinstance(what, tuple):
+        word, tail = what
+        return f"{q} {noun(q, word)}{tr(tail)}"
+    return f"{q}{what if q != 1 else _singular(what)}" if what else str(q)
+
+
+def divisor_fixes(node: str, param: str, n: int, k: int, what: "tuple[str, str] | str" = "",
+                  also: int | None = None) -> list[dict]:
     """"Set heads to 5 (30 ÷ 5 = 6 numbers per head)" — the nearest values of ``param`` that divide ``n``."""
     out = []
     for d in nearest_divisors(n, k, also):
         q = n // d
-        out.append(set_param(node, param, d, f"Set {param} to {d} ({n} ÷ {d} = {q}{what if q != 1 else _singular(what)})"))
+        out.append(set_param(node, param, d, tr("Set {param} to {d} ({n} ÷ {d} = {count})", param=param, d=d, n=n,
+                                                count=_count(q, what))))
     return out
 
 
@@ -195,7 +207,7 @@ def apply_ops(spec, ops: list[dict]):
         for n in nodes:
             if n.id == nid:
                 return n
-        raise ValueError(f"the fix names a node that is not in the graph: {nid!r}")
+        raise ValueError(tr("the fix names a node that is not in the graph: {nid!r}", nid=nid))
 
     def inner_layers(nid: str) -> list:
         n = node(nid)
@@ -226,14 +238,14 @@ def apply_ops(spec, ops: list[dict]):
         elif kind == "insert_node":
             s, t, new = o["source"], o["target"], o["id"]
             if any(n.id == new for n in nodes):
-                raise ValueError(f"the fix adds a node whose id is taken: {new!r}")
+                raise ValueError(tr("the fix adds a node whose id is taken: {new!r}", new=new))
             nodes.append(NodeSpec(id=new, type=o["type"], params=_copy(o.get("params") or {})))
             at = edges.index([s, t])  # the new connection into the target keeps the old one's place (its port)
             edges[at:at + 1] = [[s, new], [new, t]]
             settings.pop((s, t), None)
         elif kind == "add_node":
             if any(n.id == o["id"] for n in nodes):
-                raise ValueError(f"the fix adds a node whose id is taken: {o['id']!r}")
+                raise ValueError(tr("the fix adds a node whose id is taken: {o!r}", o=o['id']))
             nodes.append(NodeSpec(id=o["id"], type=o["type"], params=_copy(o.get("params") or {})))
         elif kind == "remove_node":
             nid = o["node"]
@@ -261,7 +273,7 @@ def apply_ops(spec, ops: list[dict]):
             nid, order = o["node"], list(o["sources"])
             current = [s for s, d in edges if d == nid]
             if sorted(current) != sorted(order):
-                raise ValueError(f"the fix reorders inputs {nid!r} does not have: {order}")
+                raise ValueError(tr("the fix reorders inputs {nid!r} does not have: {order}", nid=nid, order=order))
             slots = iter(order)  # the same places in the list, the sources in the new order
             edges = [[next(slots), d] if d == nid else [s, d] for s, d in edges]
         elif kind == "rename_node":
@@ -277,7 +289,7 @@ def apply_ops(spec, ops: list[dict]):
         elif kind == "ui":
             pass
         else:
-            raise ValueError(f"unknown fix edit {kind!r}")
+            raise ValueError(tr("unknown fix edit {kind!r}", kind=kind))
 
     return GraphSpec(
         nodes=nodes,

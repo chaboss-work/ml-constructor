@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from math import prod
 
+from .i18n import tr
 from .builder import plan_graph
 from .layers.base import LayerNode
 from .schema import AdapterProposal, GraphSpec, NodeSpec
@@ -37,10 +38,9 @@ _CANDIDATES = [_flatten_candidate]
 def _reason(adapter_type: str, target_type: str, in_shape: Shape, out_shape: Shape) -> str:
     if adapter_type == "Flatten":
         return (
-            f"{target_type} expects a 1-D input, but receives {tuple(in_shape)} — "
-            f"Flatten collapses it to a {out_shape[0]}-feature vector"
+            tr("{target_type} expects a 1-D input, but receives {in_shape} — Flatten collapses it to a {out_shape}-feature vector", target_type=target_type, in_shape=tuple(in_shape), out_shape=out_shape[0])
         )
-    return f"Insert {adapter_type} to reconcile shapes {tuple(in_shape)} → {tuple(out_shape)}"
+    return tr("Insert {adapter_type} to reconcile shapes {in_shape} → {out_shape}", adapter_type=adapter_type, in_shape=tuple(in_shape), out_shape=tuple(out_shape))
 
 
 def _first_fixing_adapter(src_shape: Shape, target: LayerNode):
@@ -118,7 +118,7 @@ def apply_adapter(spec: GraphSpec, proposal: AdapterProposal) -> GraphSpec:
         else:
             edges.append([src, dst])
     if not replaced:
-        raise ValueError(f"edge {proposal.source_id!r} -> {proposal.target_id!r} not found in the graph")
+        raise ValueError(tr("edge {source_id!r} -> {target_id!r} not found in the graph", source_id=proposal.source_id, target_id=proposal.target_id))
     # the replaced edge's own setting goes with it; every other connection keeps its setting
     settings = [
         s for s in spec.edge_settings if not (s.source == proposal.source_id and s.target == proposal.target_id)

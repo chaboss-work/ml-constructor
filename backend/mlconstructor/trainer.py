@@ -35,6 +35,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from .i18n import N_, current_lang, plural, tr
 from .builder import build_model
 from .datasets import canonical_dataset_id, get_dataset, make_rows, split_rows, text_stats
 from .generative import (
@@ -89,10 +90,13 @@ MAX_TRAIN_PARAMS = 25_000_000
 
 
 def _human(n: int) -> str:
-    for size, word in ((10**12, "trillion"), (10**9, "billion"), (10**6, "million"), (10**3, "thousand")):
+    """1.5 billion / 1,5 млрд (Stage 24: in the request's language)."""
+    ru = current_lang() == "ru"
+    words = (("trillion", "трлн"), ("billion", "млрд"), ("million", "млн"), ("thousand", "тыс."))
+    for size, (en, ru_word) in zip((10**12, 10**9, 10**6, 10**3), words):
         if n >= size:
-            v = n / size
-            return f"{v:.1f} {word}".replace(".0 ", " ")
+            v = f"{n / size:.1f}".removesuffix(".0")
+            return f"{v.replace('.', ',')} {ru_word}" if ru else f"{v} {en}"
     return str(n)
 
 
@@ -109,16 +113,14 @@ def train_block_reason(spec: GraphSpec, build) -> str | None:
     return resolve_task(spec, build).reason
 
 
-def check_trainable(spec: GraphSpec, what: str = "train") -> int:
+def check_trainable(spec: GraphSpec, what: str = N_("train")) -> int:
     """Refuse a network too big for this server before a single weight is made —
     and (Stage 19) one that cannot be trained here, to train or test it."""
     build = build_model(spec, meta=True)[1]
     n = build.total_params
     if n > MAX_TRAIN_PARAMS:
         raise GraphError(
-            f"this network has {n:,} parameters ({_human(n)}), far too big to {what} on this server (the limit is "
-            f"{_human(MAX_TRAIN_PARAMS)}). It is here to inspect: every layer and shape of the real model. The "
-            "flagships in the library come with a mini version that trains here; or shrink the layers",
+            tr("this network has {n:,} parameters ({n2}), far too big to {what} on this server (the limit is {MAX_TRAIN_PARAMS}). It is here to inspect: every layer and shape of the real model. The flagships in the library come with a mini version that trains here; or shrink the layers", n=n, n2=_human(n), what=tr(what), MAX_TRAIN_PARAMS=_human(MAX_TRAIN_PARAMS)),
             code="too_big", facts={"params": n, "limit": MAX_TRAIN_PARAMS},
         )
     if what in ("train", "test"):
@@ -129,7 +131,7 @@ def check_trainable(spec: GraphSpec, what: str = "train") -> int:
 
 
 def _plural(n: int, word: str, many: str | None = None) -> str:
-    return f"{n} {word if n == 1 else (many or word + 's')}"
+    return plural(n, word)  # Stage 24: the noun's form in the request's language
 
 
 def _split_warnings(spec: TrainSpec, n_rows: int, n_val: int, n_test: int, y: torch.Tensor) -> list[str]:
@@ -137,25 +139,20 @@ def _split_warnings(spec: TrainSpec, n_rows: int, n_val: int, n_test: int, y: to
     out: list[str] = []
     if not spec.val_fraction:
         out.append(
-            "Validation is off (0 %): accuracy is measured on the rows the network trained on, so it "
-            "shows how well it memorised them, not how it does on new data."
+            tr("Validation is off (0 %): accuracy is measured on the rows the network trained on, so it shows how well it memorised them, not how it does on new data.")
         )
     elif n_val == 0:
         classes = int(torch.unique(y).numel())
         out.append(
-            f"Too few rows to hold any out for validation ({_plural(n_rows, 'row')}, "
-            f"{_plural(classes, 'class', 'classes')}; every class needs a row to train on), so accuracy is "
-            "measured on the training rows themselves. Add more rows to see how it does on new data."
+            tr("Too few rows to hold any out for validation ({plural}, {plural2}; every class needs a row to train on), so accuracy is measured on the training rows themselves. Add more rows to see how it does on new data.", plural=_plural(n_rows, 'row'), plural2=_plural(classes, 'class', 'classes'))
         )
     elif n_val < _SMALL_VAL:
         out.append(
-            f"Only {_plural(n_val, 'row')} held out for validation, so each one moves validation accuracy "
-            f"by {100 / n_val:.0f} %: too coarse to tell whether it generalises. Add rows for a reliable verdict."
+            tr("Only {plural} held out for validation, so each one moves validation accuracy by {v:.0f} %: too coarse to tell whether it generalises. Add rows for a reliable verdict.", plural=_plural(n_val, 'row'), v=100 / n_val)
         )
     if spec.test_fraction and n_test == 0:
         out.append(
-            "Too few rows to keep a test part aside as well, so Test has nothing to measure. Add rows, or set "
-            "Final test to Off."
+            tr("Too few rows to keep a test part aside as well, so Test has nothing to measure. Add rows, or set Final test to Off.")
         )
     return out
 
@@ -168,9 +165,7 @@ def _text_warnings(spec: TrainSpec, num_classes: int) -> list[str]:
     if distinct <= num_classes:
         return []
     return [
-        f"Your text uses {distinct} different characters, but the network scores {num_classes}: the "
-        f"{distinct - num_classes + 1} rarest read as one \"unknown\" character. Press \"Fit vocabulary\" in Data to "
-        "give every character a token of its own."
+        tr("Your text uses {distinct} different characters, but the network scores {num_classes}: the {v} rarest read as one \"unknown\" character. Press \"Fit vocabulary\" in Data to give every character a token of its own.", distinct=distinct, num_classes=num_classes, v=distinct - num_classes + 1)
     ]
 
 
@@ -181,18 +176,14 @@ def _fit_verdict(train_acc: float, val_acc: float | None, n_val: int) -> tuple[s
     t, v = round(100 * train_acc), round(100 * val_acc)
     if train_acc - val_acc > _OVERFIT_GAP:
         return "overfits", (
-            f"Overfitting: {t}% on the rows it trained on, but {v}% on rows it never saw. It memorises "
-            "its training rows instead of learning the rule: try fewer epochs, a Dropout layer or more samples."
+            tr("Overfitting: {t}% on the rows it trained on, but {v}% on rows it never saw. It memorises its training rows instead of learning the rule: try fewer epochs, a Dropout layer or more samples.", t=t, v=v)
         )
     if val_acc >= _GOOD_VAL:
         return "generalises", (
-            f"Generalises: {v}% on rows it never saw, close to the {t}% on its training rows. "
-            "It learned the rule, not just the rows."
+            tr("Generalises: {v}% on rows it never saw, close to the {t}% on its training rows. It learned the rule, not just the rows.", v=v, t=t)
         )
     return "underfits", (
-        f"Not learned yet: {t}% on its training rows, {v}% on new ones. More epochs, a higher learning "
-        "rate or a bigger network may help, unless the data itself mixes the classes (identical inputs "
-        "with different labels), which no network can fully separate."
+        tr("Not learned yet: {t}% on its training rows, {v}% on new ones. More epochs, a higher learning rate or a bigger network may help, unless the data itself mixes the classes (identical inputs with different labels), which no network can fully separate.", t=t, v=v)
     )
 
 
@@ -206,9 +197,7 @@ def _infer_num_classes(model: nn.Module, in_shape: Shape) -> int:
         model.train()
     if probe.dim() not in (2, 3):
         raise ShapeError(
-            f"network output must be 2-D (batch, classes) for the v1 classification "
-            f"task; got {tuple(probe.shape)} — add a Flatten + Linear so the last "
-            f"layer outputs class logits",
+            tr("network output must be 2-D (batch, classes) for the v1 classification task; got {shape} — add a Flatten + Linear so the last layer outputs class logits", shape=tuple(probe.shape)),
             code="output_not_classes", facts={"got": list(probe.shape[1:])},
         )
     return int(probe.shape[-1])  # Stage 18: (batch, L, vocab) scores every position
@@ -221,8 +210,7 @@ def _fit_labels(out: torch.Tensor, y: torch.Tensor) -> tuple[torch.Tensor, torch
     if out.dim() == 3:
         if y.dim() != 2:
             raise GraphError(
-                "the network scores every position, but this dataset gives one label per row: switch the "
-                "Output's \"Every position\" off, or train on Your text",
+                tr("the network scores every position, but this dataset gives one label per row: switch the Output's \"Every position\" off, or train on Your text"),
                 code="every_position",
             )
         return out.reshape(-1, out.shape[-1]), y.reshape(-1)
@@ -236,13 +224,12 @@ def _input_shape(build) -> Shape:
     if len(inputs) > 1:  # Stage 19
         names = ", ".join(i.name or i.id for i in inputs)
         raise GraphError(
-            f"this network takes {len(inputs)} inputs ({names}); the data, training and the test work with one input "
-            "so far. Run once feeds it random inputs",
+            tr("this network takes {inputs} inputs ({names}); the data, training and the test work with one input so far. Run once feeds it random inputs", inputs=len(inputs), names=names),
             code="task_inputs",
         )
     first = build.layers[0]
     if not build.layers or first.out_shape is None:
-        raise ShapeError("graph has no Input node to take a shape from", code="no_input")
+        raise ShapeError(tr("graph has no Input node to take a shape from"), code="no_input")
     return tuple(int(d) for d in first.out_shape)
 
 
@@ -267,7 +254,7 @@ def _device(want: str = "cpu") -> "torch.device":
             raise GraphError(hidden_message(), code="no_gpu")
         if not cuda_available():
             raise GraphError(
-                "GPU (CUDA) training was requested, but no CUDA device is available on this backend",
+                tr("GPU (CUDA) training was requested, but no CUDA device is available on this backend"),
                 code="no_gpu",
             )
         return torch.device("cuda")
@@ -549,8 +536,7 @@ def save_trained(model: nn.Module, in_shape: Shape, spec: TrainSpec, result: Tra
         result.run_id = save_run(raw)
     except OSError as exc:
         result.warnings.append(
-            f"The trained weights could not be kept on the server ({exc.strerror or exc}), so Save weights "
-            "and Test are unavailable for this run."
+            tr("The trained weights could not be kept on the server ({v}), so Save weights and Test are unavailable for this run.", v=exc.strerror or exc)
         )
     return result
 
@@ -571,37 +557,31 @@ def _test_reading(test_acc: float, val_acc: float | None, n_test: int, same: boo
     warnings: list[str] = []
     if same is False:
         warnings.append(
-            "These weights were trained on other data or another split, so some of the test rows may have been "
-            "among their training rows: this test is not a fair check. Train again with the current settings, "
-            "then test."
+            tr("These weights were trained on other data or another split, so some of the test rows may have been among their training rows: this test is not a fair check. Train again with the current settings, then test.")
         )
     elif same is None:
         warnings.append(
-            "These weights carry no record of the data they were trained on, so there is no telling whether the "
-            "test rows were among it."
+            tr("These weights carry no record of the data they were trained on, so there is no telling whether the test rows were among it.")
         )
     if n_test < _SMALL_VAL:
         warnings.append(
-            f"Only {_plural(n_test, 'row')} in the test part, so each one moves test accuracy by "
-            f"{100 / n_test:.0f} %: too coarse for a reading. Add rows for a reliable test."
+            tr("Only {plural} in the test part, so each one moves test accuracy by {v:.0f} %: too coarse for a reading. Add rows for a reliable test.", plural=_plural(n_test, 'row'), v=100 / n_test)
         )
         return warnings, None
     t = round(100 * test_acc)
     if val_acc is None:
-        return warnings, f"{t}% on the test rows: rows used neither for training nor for judging the epochs."
+        return warnings, tr("{t}% on the test rows: rows used neither for training nor for judging the epochs.", t=t)
     v = round(100 * val_acc)
     if test_acc < val_acc - _TEST_GAP:
         return warnings, (
-            f"Lower than on validation ({t}% vs {v}%): the settings may have been tuned to the validation rows. "
-            "Trust the test number: it is the honest one."
+            tr("Lower than on validation ({t}% vs {v}%): the settings may have been tuned to the validation rows. Trust the test number: it is the honest one.", t=t, v=v)
         )
     if test_acc > val_acc + _TEST_GAP:
         return warnings, (
-            f"{t}% on the test rows vs {v}% on validation: small parts vary by chance, so neither number is exact."
+            tr("{t}% on the test rows vs {v}% on validation: small parts vary by chance, so neither number is exact.", t=t, v=v)
         )
     return warnings, (
-        f"Confirmed: {t}% on the test rows, in line with {v}% on validation. The numbers hold on rows used for "
-        "nothing else."
+        tr("Confirmed: {t}% on the test rows, in line with {v}% on validation. The numbers hold on rows used for nothing else.", t=t, v=v)
     )
 
 
@@ -610,7 +590,7 @@ def test_run(spec: GraphSpec, run_id: str) -> TestResult:
     comparison, on its validation and training rows). Says whether the weights
     were trained on this very split — only then is it a fair check."""
     payload = load_run(run_id)  # a stale id is "not found", whatever the graph
-    check_trainable(spec, "test")
+    check_trainable(spec, N_("test"))
     model, build = build_model(spec)
     if model.task_plan.task in ("reconstruction", "diffusion"):  # Stage 20
         return _generative_test(spec, run_id, payload, model)
@@ -621,13 +601,10 @@ def test_run(spec: GraphSpec, run_id: str) -> TestResult:
     num_classes = _infer_num_classes(model, in_shape)
     t = spec.train
     X, y, groups = make_rows(t.dataset, in_shape, num_classes, t, torch.device("cpu"))
-    tr, va, te = split_rows(y, groups, t.val_fraction, t.test_fraction, t.seed)
+    tr_rows, va, te = split_rows(y, groups, t.val_fraction, t.test_fraction, t.seed)
     if not te.numel():
         raise GraphError(
-            "there is no test part to measure: set Final test to 10 % or more and train again (the test rows "
-            "have to be kept out of training), then press Test"
-            if not t.test_fraction else
-            "too few rows to keep a test part aside: add rows (every class needs a row to train on first)",
+            (tr("there is no test part to measure: set Final test to 10 % or more and train again (the test rows have to be kept out of training), then press Test") if not t.test_fraction else tr("too few rows to keep a test part aside: add rows (every class needs a row to train on first)")),
             code="no_test_part" if not t.test_fraction else "few_rows",
         )
     loss_fn = nn.CrossEntropyLoss()
@@ -639,9 +616,10 @@ def test_run(spec: GraphSpec, run_id: str) -> TestResult:
 
     test_loss, test_acc = evaluate(te)
     val_acc = evaluate(va)[1] if va.numel() else None
-    train_acc = evaluate(tr)[1] if tr.numel() else None
+    train_acc = evaluate(tr_rows)[1] if tr_rows.numel() else None
     same = None if payload["data"] is None else payload["data"] == data_key(t, in_shape, num_classes)
     warnings, note = _test_reading(test_acc, val_acc, int(te.numel()), same)
+    confirmed = val_acc is not None and int(te.numel()) >= _SMALL_VAL and abs(test_acc - val_acc) <= _TEST_GAP
     return TestResult(
         run_id=run_id,
         accuracy=test_acc,
@@ -650,9 +628,10 @@ def test_run(spec: GraphSpec, run_id: str) -> TestResult:
         val_accuracy=val_acc,
         train_accuracy=train_acc,
         val_samples=int(va.numel()),
-        train_samples=int(tr.numel()),
+        train_samples=int(tr_rows.numel()),
         same_split=same,
         note=note,
+        confirmed=bool(confirmed),
         warnings=warnings,
     )
 
@@ -660,7 +639,7 @@ def test_run(spec: GraphSpec, run_id: str) -> TestResult:
 def adopt_weights(spec: GraphSpec, raw: bytes) -> WeightsInfo:
     """Load a weights file into this graph (it must fit), keep it as a run and
     say how it matched and whether it knows its training data."""
-    check_trainable(spec, "load weights into")  # a real-scale graph is refused before the file is read
+    check_trainable(spec, N_("load weights into"))  # a real-scale graph is refused before the file is read
     payload = read_weights(raw)
     model, build = build_model(spec)
     in_shape = _input_shape(build)
@@ -671,15 +650,12 @@ def adopt_weights(spec: GraphSpec, raw: bytes) -> WeightsInfo:
     same = None if data is None else data == data_key(spec.train, in_shape, num_classes)
     run_id = save_run(weights_bytes(mapped, data=data, metrics=payload["metrics"]))
     note = (
-        f"Weights loaded: all {len(mapped)} tensors match this graph by name."
-        if how == "names" else
-        f"Weights loaded by position: the names differ (as in a file saved by the exported script), "
-        f"but all {len(mapped)} shapes match."
+        (tr("Weights loaded: all {mapped} tensors match this graph by name.", mapped=len(mapped)) if how == "names" else tr("Weights loaded by position: the names differ (as in a file saved by the exported script), but all {mapped} shapes match.", mapped=len(mapped)))
     )
     if same is False:
-        note += " They were trained on other data or another split, so Test will not be a fair check."
+        note += tr(" They were trained on other data or another split, so Test will not be a fair check.")
     elif same is None:
-        note += " The file does not say which data it was trained on."
+        note += tr(" The file does not say which data it was trained on.")
     return WeightsInfo(
         run_id=run_id,
         tensors=len(mapped),
@@ -722,21 +698,19 @@ class _Gen:
             if plan.class_input:
                 if plan.class_rows < self.classes:
                     raise GraphError(
-                        f"the class embedding has {plan.class_rows} rows, but the data has {self.classes} classes: give "
-                        f"it at least {self.classes} (one more, {self.classes + 1}, lets it also draw without a class, "
-                        "which makes the pictures sharper)",
+                        tr("the class embedding has {class_rows} rows, but the data has {classes} classes: give it at least {classes} (one more, {v}, lets it also draw without a class, which makes the pictures sharper)", class_rows=plan.class_rows, classes=self.classes, v=self.classes + 1),
                         code="class_rows", facts={"classes": self.classes, "input": plan.class_input},
                     )
                 if plan.class_rows > self.classes:
                     self.null = plan.class_rows - 1  # the spare row: "no class"
             self.kind = "mse"
-            self.loss_name = "error in seeing the noise (mean squared)"
+            self.loss_name = tr("error in seeing the noise (mean squared)")
         else:
             want = spec.recon_loss
             self.kind = want if want != "auto" else ("bce" if plan.sigmoid_out and self.unit else "mse")
             self.per_example = max(1, math.prod(plan.out_shape))
-            what = "cross-entropy" if self.kind == "bce" else "mean squared error"
-            self.loss_name = f"reconstruction error ({what})" + (" + KL" if plan.vae else "")
+            what = (tr("cross-entropy") if self.kind == "bce" else tr("mean squared error"))
+            self.loss_name = tr("reconstruction error ({what})", what=what) + (" + KL" if plan.vae else "")
 
     # -- signal <-> picture
     def signal(self, x: torch.Tensor) -> torch.Tensor:
@@ -868,10 +842,8 @@ def _gen_fit(train_loss: float, val_loss: float | None, n_val: int) -> tuple[str
         return "unknown", None
     gap = (val_loss - train_loss) / max(abs(train_loss), 1e-8)
     if gap > 0.15:
-        return "overfits", (f"Its error on new pictures ({val_loss:.4f}) is {gap:.0%} higher than on the training ones "
-                            f"({train_loss:.4f}): it is starting to learn them by heart.")
-    return "generalises", (f"Its error on new pictures ({val_loss:.4f}) is about the same as on the training ones "
-                           f"({train_loss:.4f}): it learned what such pictures look like, not the pictures themselves.")
+        return "overfits", (tr("Its error on new pictures ({val_loss:.4f}) is {gap:.0%} higher than on the training ones ({train_loss:.4f}): it is starting to learn them by heart.", val_loss=val_loss, gap=gap, train_loss=train_loss))
+    return "generalises", (tr("Its error on new pictures ({val_loss:.4f}) is about the same as on the training ones ({train_loss:.4f}): it learned what such pictures look like, not the pictures themselves.", val_loss=val_loss, train_loss=train_loss))
 
 
 def _generative_iter(model: nn.Module, plan, spec: TrainSpec) -> Iterator[dict]:
@@ -1014,24 +986,22 @@ def _generative_test(spec: GraphSpec, run_id: str, payload: dict, model: nn.Modu
     model.eval()
     t = spec.train
     g = _Gen(model, model.task_plan, t, torch.device("cpu"))
-    tr, va, te = split_rows(g.y, g.groups, t.val_fraction, t.test_fraction, t.seed)
+    tr_rows, va, te = split_rows(g.y, g.groups, t.val_fraction, t.test_fraction, t.seed)
     if not te.numel():
         raise GraphError(
-            "there is no test part to measure: set Final test to 10 % or more and train again (the test rows have to be "
-            "kept out of training), then press Test",
+            tr("there is no test part to measure: set Final test to 10 % or more and train again (the test rows have to be kept out of training), then press Test"),
             code="no_test_part",
         )
     test_loss = g.evaluate(g.X[te], g.y[te])[0]
     val_loss = g.evaluate(g.X[va], g.y[va])[0] if va.numel() else None
-    train_loss = g.evaluate(g.X[tr], g.y[tr])[0] if tr.numel() else None
+    train_loss = g.evaluate(g.X[tr_rows], g.y[tr_rows])[0] if tr_rows.numel() else None
     shape = model.task_plan.in_shapes[model.task_plan.image_input]
     same = None if payload["data"] is None else payload["data"] == data_key(t, shape, int(t.num_classes))
-    note = (f"Error on pictures it never saw: {test_loss:.4f}"
-            + (f" (new data while training: {val_loss:.4f})" if val_loss is not None else "") + ".")
+    note = (tr("Error on pictures it never saw: {test_loss:.4f}", test_loss=test_loss) + (tr(" (new data while training: {val_loss:.4f})", val_loss=val_loss) if val_loss is not None else "") + ".")
     warnings = [] if same is not False else [
-        "These weights were trained on other data or another split: some test pictures may have been trained on."]
+        tr("These weights were trained on other data or another split: some test pictures may have been trained on.")]
     return TestResult(run_id=run_id, accuracy=0.0, loss=test_loss, samples=int(te.numel()), val_accuracy=None,
-                      train_accuracy=None, val_samples=int(va.numel()), train_samples=int(tr.numel()), same_split=same,
+                      train_accuracy=None, val_samples=int(va.numel()), train_samples=int(tr_rows.numel()), same_split=same,
                       note=note, warnings=warnings, task=model.task_plan.task, val_loss=val_loss, train_loss=train_loss)
 
 
@@ -1041,11 +1011,11 @@ def draw(spec: GraphSpec, run_id: str, count: int = 10, label: int | None = None
     step (for one class, or one of each); a VAE decodes random codes; a plain
     autoencoder can only reconstruct, so it shows originals and reconstructions."""
     payload = load_run(run_id)
-    check_trainable(spec, "run")
+    check_trainable(spec, N_("run"))
     model, _build = build_model(spec)
     plan = model.task_plan
     if plan.task not in ("reconstruction", "diffusion"):
-        raise GraphError("Draw needs a network that learned to generate: a VAE (reconstruction) or a diffusion model",
+        raise GraphError(tr("Draw needs a network that learned to generate: a VAE (reconstruction) or a diffusion model"),
                          code="draw_needs_generative")
     mapped, _how = fit_state_dict(model, payload["state_dict"])
     model.load_state_dict(mapped)
@@ -1058,7 +1028,7 @@ def draw(spec: GraphSpec, run_id: str, count: int = 10, label: int | None = None
         if plan.class_input and g.classes:
             if label is not None:
                 if not 0 <= int(label) < g.classes:
-                    raise GraphError(f"the class must be between 0 and {g.classes - 1}", code="draw_class")
+                    raise GraphError(tr("the class must be between 0 and {v}", v=g.classes - 1), code="draw_class")
                 labels = torch.full((count,), int(label))
             else:
                 labels = torch.arange(count) % g.classes
@@ -1074,8 +1044,7 @@ def draw(spec: GraphSpec, run_id: str, count: int = 10, label: int | None = None
         with torch.no_grad():
             rec = model(src)
         items = image_items(g.picture(src), ["original"] * len(src)) + image_items(g.picture(rec), ["reconstruction"] * len(src))
-        note = ("A plain autoencoder only gives back what it is shown: add a VAE sampling layer between its encoder and "
-                "decoder to draw new pictures from noise.")
+        note = (tr("A plain autoencoder only gives back what it is shown: add a VAE sampling layer between its encoder and decoder to draw new pictures from noise."))
     return DrawResult(run_id=run_id, task=plan.task, images=[GalleryImage(**it) for it in items],
                       ms=round((time.perf_counter() - start) * 1000.0, 1), note=note)
 
@@ -1085,7 +1054,7 @@ def run_once(spec: GraphSpec) -> RunResult:
     seed), with the weights the network starts from: the proof that it really runs,
     what comes out and how long it takes. Works for a network with several inputs;
     a real-scale flagship is refused (too big to run here)."""
-    check_trainable(spec, "run")
+    check_trainable(spec, N_("run"))
     model, build = build_model(spec, seed=spec.train.seed)
     model.eval()
     g = torch.Generator().manual_seed(int(spec.train.seed))
@@ -1131,14 +1100,14 @@ def generate(spec: GraphSpec, run_id: str, prompt: str = "", length: int = 200, 
     t = spec.train
     if canonical_dataset_id(t.dataset) != "text" or not (t.text or "").strip():
         raise GraphError(
-            "Generate continues text: choose \"Your text\" as the dataset, add a text in Data, train, then generate",
+            tr("Generate continues text: choose \"Your text\" as the dataset, add a text in Data, train, then generate"),
             code="generate_needs_text",
         )
-    check_trainable(spec, "run")
+    check_trainable(spec, N_("run"))
     model, build = build_model(spec)
     in_shape = _input_shape(build)
     if len(in_shape) != 1:
-        raise GraphError("Generate needs a language model: Input [L] -> Embedding -> ... -> LM head",
+        raise GraphError(tr("Generate needs a language model: Input [L] -> Embedding -> ... -> LM head"),
                          code="generate_needs_lm")
     mapped, _how = fit_state_dict(model, payload["state_dict"])
     model.load_state_dict(mapped)

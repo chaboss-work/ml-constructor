@@ -8,6 +8,8 @@ source node before the graph's ``Input`` provides one.
 
 from __future__ import annotations
 
+from .i18n import N_, plural, tr
+
 from math import prod as _prod
 
 Shape = tuple[int, ...]
@@ -83,11 +85,11 @@ class ShapeError(GraphError):
 
 
 #: what a layer reads, by the number of axes of one example (Stage 21: plain words)
-RANK_WORDS = {
-    1: "a vector (one row of numbers)",
-    2: "a sequence (L steps × D numbers each)",
-    3: "a picture (C×H×W: channels × height × width)",
-    4: "a volume (C×D×H×W)",
+RANK_WORDS = {  # Stage 24: translated where they are shown
+    1: N_("a vector (one row of numbers)"),
+    2: N_("a sequence (L steps × D numbers each)"),
+    3: N_("a picture (C×H×W: channels × height × width)"),
+    4: N_("a volume (C×D×H×W)"),
 }
 
 
@@ -98,15 +100,17 @@ def fmt(shape: Shape | list | None) -> str:
 def describe_shape(shape: Shape | list | None) -> str:
     """One example's shape in plain words: "a picture 16×14×14", "a vector of 784 numbers"."""
     if shape is None:
-        return "nothing"
+        return tr("nothing")
     shape = tuple(int(d) for d in shape)
     if len(shape) == 1:
-        return f"a vector of {shape[0]:,} number{'' if shape[0] == 1 else 's'}"
+        return tr("a vector of {numbers}", numbers=plural(shape[0], "number", grouped=True))
     if len(shape) == 2:
-        return f"a sequence {fmt(shape)} ({shape[0]:,} steps × {shape[1]:,} numbers)"
+        return tr("a sequence {shape} ({steps} × {numbers})", shape=fmt(shape),
+                  steps=plural(shape[0], "step", grouped=True), numbers=plural(shape[1], "number", grouped=True))
     if len(shape) == 3:
-        return f"a picture {fmt(shape)} ({shape[0]:,} channel{'' if shape[0] == 1 else 's'}, {shape[1]}×{shape[2]} pixels)"
-    return f"a {len(shape)}-axis block {fmt(shape)}"
+        return tr("a picture {shape} ({channels}, {h}×{w} pixels)", shape=fmt(shape),
+                  channels=plural(shape[0], "channel", grouped=True), h=shape[1], w=shape[2])
+    return tr("a {n}-axis block {shape}", n=len(shape), shape=fmt(shape))
 
 
 def numel(shape: Shape | None) -> int:

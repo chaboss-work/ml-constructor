@@ -22,6 +22,7 @@ from typing import Any, ClassVar, Iterable
 import torch
 import torch.nn as nn
 
+from .i18n import tr
 from .schema import ParamDef
 from . import fixes as fx
 from .shapes import Shape, ShapeError
@@ -131,7 +132,7 @@ class Transform(ABC):
         try:
             return int(self.params.get(name, default))
         except (TypeError, ValueError):
-            raise ShapeError(f"parameter {name!r} of “{self.label}” must be a whole number", code="transform_param") from None
+            raise ShapeError(tr("parameter {name!r} of “{label}” must be a whole number", name=name, label=tr(self.label)), code="transform_param") from None
 
 
 class Direct(Transform):
@@ -160,7 +161,7 @@ class Flatten(Transform):
 
     def out_shape(self, in_shape: Shape) -> Shape:
         if len(in_shape) < 2:
-            raise ShapeError("it is already a flat vector", code="transform_param")
+            raise ShapeError(tr("it is already a flat vector"), code="transform_param")
         return (int(prod(in_shape)),)
 
     def build(self, in_shape: Shape) -> nn.Module:
@@ -190,12 +191,12 @@ class GlobalPool(Transform):
     def _mode(self) -> str:
         mode = str(self.params.get("mode", "avg"))
         if mode not in ("avg", "max"):
-            raise ShapeError(f"pooling mode must be 'avg' or 'max', got {mode!r}", code="transform_param")
+            raise ShapeError(tr("pooling mode must be 'avg' or 'max', got {mode!r}", mode=mode), code="transform_param")
         return mode
 
     def out_shape(self, in_shape: Shape) -> Shape:
         if len(in_shape) != 3:
-            raise ShapeError("it needs an image (C×H×W)", code="transform_param")
+            raise ShapeError(tr("it needs an image (C×H×W)"), code="transform_param")
         self._mode()
         return (int(in_shape[0]),)
 
@@ -232,12 +233,12 @@ class SequenceToVector(Transform):
     def _mode(self) -> str:
         mode = str(self.params.get("mode", "last"))
         if mode not in ("last", "first", "mean", "max"):
-            raise ShapeError(f"mode must be last, first, mean or max, got {mode!r}", code="transform_param")
+            raise ShapeError(tr("mode must be last, first, mean or max, got {mode!r}", mode=mode), code="transform_param")
         return mode
 
     def out_shape(self, in_shape: Shape) -> Shape:
         if len(in_shape) != 2:
-            raise ShapeError("it needs a sequence (L×F)", code="transform_param")
+            raise ShapeError(tr("it needs a sequence (L×F)"), code="transform_param")
         self._mode()
         return (int(in_shape[1]),)
 
@@ -303,7 +304,7 @@ class ToImage(Transform):
         c, h, w = self._dims(in_shape)
         n = int(prod(in_shape))
         if min(c, h, w) < 1 or c * h * w != n:
-            raise ShapeError(f"C×H×W must multiply to {n} (the number of values arriving); {c}×{h}×{w} = {c * h * w}", code="transform_param")
+            raise ShapeError(tr("C×H×W must multiply to {n} (the number of values arriving); {c}×{h}×{w} = {v}", n=n, c=c, h=h, w=w, v=c * h * w), code="transform_param")
         return (c, h, w)
 
     def build(self, in_shape: Shape) -> nn.Module:
@@ -349,11 +350,11 @@ class ToSequence(Transform):
 
     def out_shape(self, in_shape: Shape) -> Shape:
         if len(in_shape) != 1:
-            raise ShapeError("it needs a flat vector", code="transform_param")
+            raise ShapeError(tr("it needs a flat vector"), code="transform_param")
         n = int(in_shape[0])
         length = self._int("length", 1)
         if length < 1 or n % length:
-            raise ShapeError(f"the number of steps must divide {n}; {length} does not", code="transform_param")
+            raise ShapeError(tr("the number of steps must divide {n}; {length} does not", n=n, length=length), code="transform_param")
         return (length, n // length)
 
     def build(self, in_shape: Shape) -> nn.Module:
@@ -398,12 +399,12 @@ class ImageToSequence(Transform):
     def _mode(self) -> str:
         mode = str(self.params.get("mode", "rows"))
         if mode not in ("rows", "columns", "pixels", "patches"):
-            raise ShapeError(f"read-by must be rows, columns, pixels or patches, got {mode!r}", code="transform_param")
+            raise ShapeError(tr("read-by must be rows, columns, pixels or patches, got {mode!r}", mode=mode), code="transform_param")
         return mode
 
     def out_shape(self, in_shape: Shape) -> Shape:
         if len(in_shape) != 3:
-            raise ShapeError("it needs an image (C×H×W)", code="transform_param")
+            raise ShapeError(tr("it needs an image (C×H×W)"), code="transform_param")
         c, h, w = (int(d) for d in in_shape)
         mode = self._mode()
         if mode == "rows":
@@ -414,7 +415,7 @@ class ImageToSequence(Transform):
             return (h * w, c)
         p = self._int("patch", 4)
         if p < 1 or h % p or w % p:
-            raise ShapeError(f"the patch size must divide the image height {h} and width {w}; {p} does not", code="transform_param")
+            raise ShapeError(tr("the patch size must divide the image height {h} and width {w}; {p} does not", h=h, w=w, p=p), code="transform_param")
         return ((h // p) * (w // p), c * p * p)
 
     def build(self, in_shape: Shape) -> nn.Module:
@@ -439,9 +440,9 @@ def _target_shape(params: dict, name: str = "shape") -> Shape:
     try:
         shape = tuple(int(d) for d in (raw or []))
     except (TypeError, ValueError):
-        raise ShapeError("the target shape must be whole numbers, e.g. 64 or 1, 8, 8", code="transform_param") from None
+        raise ShapeError(tr("the target shape must be whole numbers, e.g. 64 or 1, 8, 8"), code="transform_param") from None
     if not shape or any(d < 1 for d in shape) or len(shape) > 3:
-        raise ShapeError("the target shape must be 1 to 3 positive numbers, e.g. 64 or 1, 8, 8", code="transform_param")
+        raise ShapeError(tr("the target shape must be 1 to 3 positive numbers, e.g. 64 or 1, 8, 8"), code="transform_param")
     return shape
 
 
@@ -462,7 +463,7 @@ class Reshape(Transform):
         shape = _target_shape(self.params) if self.params.get("shape") else (int(prod(in_shape)),)
         if prod(shape) != prod(in_shape):
             raise ShapeError(
-                f"the new shape must hold the same {int(prod(in_shape))} values; {fmt_shape(shape)} holds {int(prod(shape))}",
+                tr("the new shape must hold the same {int} values; {shape} holds {int2}", int=int(prod(in_shape)), shape=fmt_shape(shape), int2=int(prod(shape))),
                 code="transform_param",
             )
         return shape
@@ -555,7 +556,7 @@ def make_transform(kind: str, params: dict | None = None) -> Transform:
         return TRANSFORMS[kind](params)
     except KeyError:
         known = ", ".join([AUTO, *TRANSFORMS])
-        raise ShapeError(f"unknown connection transform {kind!r}; known: {known}", code="bad_transform") from None
+        raise ShapeError(tr("unknown connection transform {kind!r}; known: {known}", kind=kind, known=known), code="bad_transform") from None
 
 
 # --------------------------------------------------------------------------- #
@@ -596,7 +597,7 @@ def _auto_plan(in_shape: Shape):
 
 def _why(exc: Exception) -> str:
     """The layer's own reason for refusing."""
-    return str(exc) or "it does not fit"
+    return str(exc) or tr("it does not fit")
 
 
 def _settings_error(exc: ShapeError, dst: str) -> ShapeError:
@@ -620,14 +621,14 @@ def _make(kind: str, params: dict, edge: tuple[str, str]) -> Transform:
 
 
 def _auto_fix(src: str, dst: str) -> dict:
-    return fx.fix(f"Set the connection {src} → {dst} back to Auto", fx.op_set_transform(src, dst, AUTO))
+    return fx.fix(tr("Set the connection {src} → {dst} back to Auto", src=src, dst=dst), fx.op_set_transform(src, dst, AUTO))
 
 
 def _pinned(message: str, edge: tuple[str, str], in_shape: Shape, kind: str) -> ShapeError:
     src, dst = edge
     return ShapeError(
         message, code="pinned_transform", edge=edge, node_id=dst,
-        hint="Pick another transform for this connection, or set it back to Auto.",
+        hint=tr("Pick another transform for this connection, or set it back to Auto."),
         fixes=[_auto_fix(src, dst)], facts={"in_shape": list(in_shape), "transform": kind},
     )
 
@@ -642,7 +643,7 @@ def resolve_single(kind: str, params: dict, in_shape: Shape, target, edge: tuple
             adapted = t.out_shape(in_shape)
         except ShapeError as exc:
             raise _pinned(
-                f"the connection {src} → {dst} is set to “{t.label}”, which cannot take {fmt_shape(in_shape)}: {_why(exc)}",
+                tr("the connection {src} → {dst} is set to “{label}”, which cannot take {in_shape}: {exc}", src=src, dst=dst, label=tr(t.label), in_shape=fmt_shape(in_shape), exc=_why(exc)),
                 edge, in_shape, kind,
             ) from None
         try:
@@ -651,8 +652,7 @@ def resolve_single(kind: str, params: dict, in_shape: Shape, target, edge: tuple
             if getattr(exc, "settings", False):  # the layer's own settings clash: not the connection's fault
                 raise _settings_error(exc, dst) from None
             raise _pinned(
-                f"the connection {src} → {dst} is set to “{t.label}”, which gives {fmt_shape(adapted)}, "
-                f"but {dst} ({target.type_name}) cannot take that: {_why(exc)}",
+                tr("the connection {src} → {dst} is set to “{label}”, which gives {adapted}, but {dst} ({type_name}) cannot take that: {exc}", src=src, dst=dst, label=tr(t.label), adapted=fmt_shape(adapted), type_name=target.type_name, exc=_why(exc)),
                 edge, in_shape, kind,
             ) from None
         return Resolved(t, tuple(in_shape), tuple(adapted), auto=False)
@@ -679,12 +679,11 @@ def resolve_single(kind: str, params: dict, in_shape: Shape, target, edge: tuple
             first_error.node_id = dst
         raise first_error
     raise ShapeError(
-        f"{dst} ({target.type_name}) cannot take what {src} sends ({fmt_shape(in_shape)}), "
-        f"and no automatic transform fits: {_why(first_error) if first_error else 'no transform applies'}",
+        tr("{dst} ({type_name}) cannot take what {src} sends ({in_shape}), and no automatic transform fits: {v}", dst=dst, type_name=target.type_name, src=src, in_shape=fmt_shape(in_shape), v=_why(first_error) if first_error else tr("no transform applies")),
         code="no_auto_transform",
         edge=edge,
         node_id=dst,
-        hint="Change the layer's settings, or connect it to a layer with a fitting output.",
+        hint=tr("Change the layer's settings, or connect it to a layer with a fitting output."),
         # the layer's own fixes for what arrived, as it is or as auto would fold it (checked by the diagnosis)
         fixes=tried_fixes,
         param=first_error.param if first_error is not None else None,
@@ -701,8 +700,7 @@ def _add_auto(in_shape: Shape, ref: Shape) -> Transform:
     if projection_params(in_shape, ref) <= MAX_AUTO_PARAMS:
         return make_transform("project", {"shape": list(ref)})
     raise ShapeError(
-        f"a learnable projection {fmt_shape(in_shape)} → {fmt_shape(ref)} would need "
-        f"{projection_params(in_shape, ref):,} weights — too many to add automatically",
+        tr("a learnable projection {in_shape} → {ref} would need {projection_params:,} weights — too many to add automatically", in_shape=fmt_shape(in_shape), ref=fmt_shape(ref), projection_params=projection_params(in_shape, ref)),
         code="no_auto_transform",
     )
 
@@ -724,8 +722,7 @@ def resolve_merge(
                 adapted = t.out_shape(in_shapes[i])
             except ShapeError as exc:
                 raise _pinned(
-                    f"the connection {sources[i]} → {dst} is set to “{t.label}”, which cannot take "
-                    f"{fmt_shape(in_shapes[i])}: {_why(exc)}",
+                    tr("the connection {sources} → {dst} is set to “{label}”, which cannot take {fmt_shape}: {exc}", sources=sources[i], dst=dst, label=tr(t.label), fmt_shape=fmt_shape(in_shapes[i]), exc=_why(exc)),
                     (sources[i], dst), in_shapes[i], kind,
                 ) from None
             chosen[i] = Resolved(t, tuple(in_shapes[i]), tuple(adapted), auto=False)
@@ -770,10 +767,9 @@ def resolve_merge(
             first_error = exc
     shapes = ", ".join(fmt_shape(s) for s in in_shapes)
     raise ShapeError(
-        f"{dst} ({node.type_name}) cannot combine its inputs ({shapes}), and no automatic transform fits: "
-        f"{_why(first_error)}",
+        tr("{dst} ({type_name}) cannot combine its inputs ({shapes}), and no automatic transform fits: {first_error}", dst=dst, type_name=node.type_name, shapes=shapes, first_error=_why(first_error)),
         code="merge_shapes",
         node_id=dst,
-        hint="Set a transform on one of the connections into it, or change the layers that feed it.",
+        hint=tr("Set a transform on one of the connections into it, or change the layers that feed it."),
         facts={"sources": list(sources), "shapes": [list(x) for x in in_shapes]},
     )

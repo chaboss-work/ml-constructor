@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 
 import torch.nn as nn
 
+from .i18n import tr
 from .layers.base import LayerNode
 from .schema import LayerSummary
 from .shapes import Shape, as_list
@@ -54,7 +55,7 @@ def build_chain(
             if missing:
                 from .shapes import ShapeError
                 raise ShapeError(
-                    f"{node.id} ({node.type_name}) needs the input(s) {', '.join(missing)}, which this chain does not get",
+                    tr("{id} ({type_name}) needs the input(s) {missing}, which this chain does not get", id=node.id, type_name=node.type_name, missing=', '.join(missing)),
                     node_id=node.id,
                     code="block_needs_input",
                 )

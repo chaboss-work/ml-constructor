@@ -305,6 +305,16 @@ _ENTRIES = [
        "The network learned the classes 0 to one less than their number; this one is not among them.",
        "Pick a class from the list.",
        fixes=[fx.ui("draw_each", "Draw one of each class")]),
+    _e("predict_needs_classifier", "training", "Try it needs a classifier",
+       "Try it shows how sure a network is of each class. This one gives back pictures or writes text instead, "
+       "so it has no classes to rate.",
+       "Use Draw for a generative network, Write for a language model — or train a classifier.",
+       fixes=[fx.ui("open_library", "Take a classifier from the library")]),
+    _e("predict_input", "data", "This input does not fit the network",
+       "The network reads one example of a fixed [[shape]]: as many numbers as its Input holds, or a picture it "
+       "can be brought to.",
+       "Enter as many numbers as the Input holds — or draw or upload a picture for a network that reads pictures.",
+       fixes=[fx.ui("try_clear", "Clear Try it and start again")]),
     _e("generate_needs_text", "training", "Generate continues text",
        "Generate writes like the text the network learned — so it needs a network trained on Your text.",
        "Choose Your text as the dataset, add a text in Data, train, then generate.",

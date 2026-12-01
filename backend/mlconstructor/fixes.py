@@ -36,7 +36,7 @@ OPS = (
     "remove_node", "add_edge", "remove_edge", "reorder_inputs", "rename_node", "set_train", "ui",
 )
 #: what a "ui" edit may ask the editor to do
-UI_ACTIONS = ("open_data", "use_example_text", "open_library", "open_weights", "train", "run_once", "draw_each")
+UI_ACTIONS = ("open_data", "use_example_text", "open_library", "open_weights", "train", "run_once", "draw_each", "try_clear")
 
 
 def fix(label: str, *ops: dict) -> dict:

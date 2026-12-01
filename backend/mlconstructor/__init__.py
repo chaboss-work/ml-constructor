@@ -35,6 +35,7 @@ from .projects import (
     slugify,
 )
 from .registry import LAYER_REGISTRY, catalog, get_layer_cls
+from .predict import predict  # Stage 25: try the model
 from .trainer import (
     MAX_TRAIN_PARAMS,
     adopt_weights,
@@ -56,7 +57,7 @@ from .weights import MAX_WEIGHTS_BYTES, RunNotFound, read_weights, run_path, wei
 __version__ = "0.1.0"
 #: The latest stage whose HTTP contract this backend serves (``GET /health`` reports
 #: it), so the editor can tell when the server runs an older backend than the page.
-API_LEVEL = 24
+API_LEVEL = 25
 
 __all__ = [
     "build_model",
@@ -92,6 +93,7 @@ __all__ = [
     "save_trained",
     "start_from_run",
     "test_run",
+    "predict",
     "adopt_weights",
     "read_weights",
     "weights_bytes",

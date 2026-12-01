@@ -486,6 +486,43 @@ class RunResult(BaseModel):
     total_params: int
 
 
+class PredictRequest(BaseModel):
+    """Stage 25 — try a trained run on one input: a row of numbers / a picture's values in
+    the Input's shape (``input``), or a picture to bring to that shape first (``image``:
+    brightness 0…255 as rows, H × W — or C × H × W for colour; a drawn digit is made the way
+    the MNIST digits were)."""
+
+    spec: GraphSpec
+    run_id: str
+    input: list[Any] | None = None
+    image: list[Any] | None = None
+    #: white strokes on black is how MNIST looks; "auto" turns a dark-on-light picture around
+    invert: Literal["auto", "yes", "no"] = "auto"
+
+
+class PredictClass(BaseModel):
+    index: int
+    label: str
+    prob: float
+
+
+class PredictResult(BaseModel):
+    """Stage 25 — what the network makes of the input: every class's probability (the
+    softmax of its scores), the three most likely, its guess and how sure it is."""
+
+    ok: bool = True
+    run_id: str
+    probs: list[float]
+    #: each class's name: CIFAR-10's (in the request's language), else its number
+    labels: list[str]
+    top: list[PredictClass]
+    prediction: int
+    confidence: float
+    #: the input as the network saw it (a picture after it was made MNIST-like or resized)
+    input_used: list[Any] | None = None
+    note: str | None = None
+
+
 class GenerateResult(BaseModel):
     """The continuation of a prompt, written one character at a time."""
 

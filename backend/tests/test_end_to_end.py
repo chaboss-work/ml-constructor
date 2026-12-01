@@ -1308,13 +1308,14 @@ def test_server_project_store():
     print("[project] server store: create/list/load/overwrite/delete, unique names, traversal refused, limits hold")
 
 
-def _asgi(method: str, path: str, body: bytes = b"", content_length: bool = True) -> tuple[int, object]:
+def _asgi(method: str, path: str, body: bytes = b"", content_length: bool = True,
+          extra_headers: list[tuple[bytes, bytes]] | None = None) -> tuple[int, object]:
     """Call the FastAPI app in-process over raw ASGI (no network, no httpx)."""
     import asyncio
 
     from app import app as asgi_app
 
-    headers = [(b"content-type", b"application/json")]
+    headers = [(b"content-type", b"application/json")] + list(extra_headers or [])
     if content_length:
         headers.append((b"content-length", str(len(body)).encode()))
     scope = {
@@ -2103,7 +2104,7 @@ def test_weights_download_upload_and_test():
 def test_final_test_reports_honestly():
     st, res = _post("/train", RUN_MLP)
     st, test = _post("/test", {"spec": RUN_MLP, "run_id": res["run_id"]})
-    assert test["note"].startswith("Confirmed") and not test["warnings"], test
+    assert test["note"].startswith("Confirmed") and test["confirmed"] is True and not test["warnings"], test
     other = {**RUN_MLP, "train": {**RUN_MLP["train"], "seed": 9}}  # another split: some test rows were trained on
     st, unfair = _post("/test", {"spec": other, "run_id": res["run_id"]})
     assert st == 200 and unfair["same_split"] is False and "not a fair check" in unfair["warnings"][0], unfair
@@ -4008,6 +4009,165 @@ def test_stage23_http():
     print("[stage23] HTTP: /health api 23; /layers names the inputs; projects keep a switched-off layer")
 
 
+# --------------------------------------------------------------------------- #
+# Stage 24 — the backend in English and Russian
+# --------------------------------------------------------------------------- #
+import ast as _ast  # noqa: E402
+import glob as _glob  # noqa: E402
+import re as _re  # noqa: E402
+
+from mlconstructor.i18n import NOUNS, lang_from_header, language, load_table, placeholders, plural  # noqa: E402
+
+_CYR = _re.compile(r"[А-Яа-яЁё]")
+#: an English phrase: three lowercase words in a row (names, codes and quotes are taken out first)
+_EN_PHRASE = _re.compile(r"\b[a-z]{3,} [a-z]{3,} [a-z]{3,}\b")
+#: English words a message might still get from the code (a plural, a verb, a unit…)
+_EN_WORDS = {"the", "and", "or", "of", "to", "in", "on", "at", "by", "for", "with", "from", "into", "per", "as", "is",
+             "are", "be", "it", "its", "this", "that", "not", "but", "only", "more", "node", "nodes", "branch",
+             "branches", "connection", "connections", "goes", "go", "head", "heads", "group", "groups", "side", "level",
+             "narrowest", "million", "billion", "thousand", "trillion", "train", "test", "run", "use", "before",
+             "after", "inputs", "layer", "layers", "number", "numbers", "row", "rows", "class", "classes", "step",
+             "steps", "channel", "channels", "expert", "experts", "picture", "pictures", "vector", "sequence", "error"}
+
+
+def _i18n_msgids() -> set[str]:
+    """Every text the backend shows, as written in English: what tr() and N_() are given in the
+    code, and the catalogues (layers, errors, glossary, library, datasets, connection transforms)."""
+    from mlconstructor import architectures as arch_mod
+    from mlconstructor import datasets as ds_mod
+    from mlconstructor.connections import TRANSFORMS
+    from mlconstructor.error_codes import CATALOG, CATEGORIES, GLOSSARY, OTHER
+    from mlconstructor.registry import summary
+
+    root = os.path.dirname(mlc.__file__)
+    files = _glob.glob(os.path.join(root, "*.py")) + _glob.glob(os.path.join(root, "layers", "*.py"))
+    files.append(os.path.join(os.path.dirname(root), "app.py"))
+    ids: set[str] = set()
+    for path in files:
+        for node in _ast.walk(_ast.parse(open(path, encoding="utf-8").read())):
+            if (isinstance(node, _ast.Call) and isinstance(node.func, _ast.Name) and node.func.id in ("tr", "N_", "tr_opt")
+                    and node.args and isinstance(node.args[0], _ast.Constant) and isinstance(node.args[0].value, str)):
+                ids.add(node.args[0].value)
+    for name, cls in mlc.LAYER_REGISTRY.items():
+        ids.add(summary(cls.__doc__))
+        if cls.label and cls.label != name and " " in cls.label:
+            ids.add(cls.label)
+        for p in cls.param_defs():
+            ids |= {t for t in (p.label, p.help) if t}
+    for e in [*CATALOG.values(), OTHER]:
+        ids |= {e.title, e.why, e.todo} | {f["label"] for f in e.fixes}
+    ids |= set(CATEGORIES.values()) | set(GLOSSARY.values())
+    for a in arch_mod._ARCHITECTURES:
+        ids |= {a.name, a.description}
+    for d in ds_mod._DATASETS:
+        ids |= {d.name, d.description}
+    for cls in TRANSFORMS.values():
+        ids |= {cls.label, cls.description}
+        for p in cls.param_defs((8, 4, 4)):
+            ids |= {t for t in (p.label, p.help) if t}
+    return {t for t in ids if t and _re.search(r"[A-Za-z]{2,}", _re.sub(r"\{[^{}]*\}", "", t))}
+
+
+def _english_left(text: str, ids: set[str] = frozenset()) -> list[str]:
+    """English phrases left in a Russian text (quoted names, code, node ids and glossary keys taken out)."""
+    for nid in sorted(ids, key=len, reverse=True):
+        text = _re.sub(r"(?<![\w\-])" + _re.escape(nid) + r"(?![\w\-])", " ", text)
+    t = _re.sub(r"«[^»]*»|“[^”]*”|\"[^\"]*\"|'[^']*'|`[^`]*`|\[\[[^\]]*\]\]|\([A-Za-z0-9_, ×→.:\-]*\)", " ", text)
+    words = [w for w in _re.findall(r"(?<![\w\-])[a-z]{2,}(?![\w\-])", t) if w in _EN_WORDS]
+    return words + _EN_PHRASE.findall(t)
+
+
+def test_russian_table_is_complete():
+    """Every text the backend shows has a Russian translation — with the same placeholders, the same
+    glossary words, in Russian — and the table holds nothing else (it cannot go stale)."""
+    from mlconstructor.error_codes import GLOSSARY, terms_in
+
+    table, conflicts = load_table("ru")
+    assert not conflicts, conflicts[:5]
+    ids = _i18n_msgids()
+    names = {cls.label for cls in mlc.LAYER_REGISTRY.values() if cls.label}  # a layer's name may stay a name
+    missing = sorted(ids - table.keys())
+    assert not missing, f"{len(missing)} untranslated, e.g. {missing[:8]}"
+    unused = sorted(set(table) - ids)
+    assert not unused, f"{len(unused)} translations of texts the backend no longer has, e.g. {unused[:8]}"
+    bad = []
+    for en in ids:
+        ru = table[en]
+        if placeholders(en) != placeholders(ru):
+            bad.append(("placeholders", en, ru))
+        if terms_in(en) != terms_in(ru) and sorted(terms_in(en)) != sorted(terms_in(ru)):
+            bad.append(("glossary words", en, ru))
+        for inner in _re.findall(r"\[\[([^\]]+)\]\]", ru):
+            if "|" not in inner or inner.split("|", 1)[1] not in GLOSSARY:
+                bad.append(("glossary key", en, ru))
+        if _re.search(r"[A-Za-z]{3,} [a-z]{3,}", en) and not _CYR.search(ru) and en not in names:
+            bad.append(("not Russian", en, ru))
+        if en.startswith(" ") != ru.startswith(" ") or en.endswith(" ") != ru.endswith(" "):
+            bad.append(("edge spaces", en, ru))
+    assert not bad, bad[:6]
+    print(f"[stage24] {len(ids)} texts of the backend, every one translated (placeholders and glossary words kept)")
+
+
+def test_backend_speaks_russian():
+    """In Russian: the palette, the error catalogue, the library — and every problem of the 49 broken
+    graphs, with its fixes, has no English phrase left."""
+    with language("ru"):
+        info = {l.type: l for l in mlc.catalog()}
+        assert _CYR.search(info["Linear"].doc) and _CYR.search(info["Conv2d"].params[0].label or ""), info["Linear"]
+        assert info["Linear"].type == "Linear" and info["ReLU"].label == "ReLU"  # names stay names
+        cat = mlc.error_catalog()
+        assert all(_CYR.search(e.title) and _CYR.search(e.why) for e in cat.entries)
+        assert all(_CYR.search(v) for v in cat.glossary.values()) and set(cat.glossary) >= {"shape", "batch"}
+        assert all(_CYR.search(a.description) for a in list_architectures())
+        # a connection's choices: the selector's labels, descriptions and settings
+        conv = GraphSpec.model_validate(CNN_MLP)
+        opts = mlc.connection_options(conv, conv.edges[0][0] if isinstance(conv.edges[0], (list, tuple)) else conv.edges[0].source,
+                                      conv.edges[0][1] if isinstance(conv.edges[0], (list, tuple)) else conv.edges[0].target)
+        assert opts.options and all(_CYR.search(o.label) and _CYR.search(o.description) for o in opts.options), opts.options
+        assert all(_CYR.search(p.label or "") for o in opts.options for p in o.params), [p.label for o in opts.options for p in o.params]
+        left = []
+        for name in BROKEN_GRAPHS:
+            spec = _broken(name)
+            node_ids = {n.id for n in spec.nodes}
+            d = mlc.diagnose(spec)
+            for p in d.problems + d.warnings:
+                for text in [p.title, p.message, p.why, p.todo, *[f.label for f in p.fixes], *p.terms.values()]:
+                    left += [(name, text, e) for e in _english_left(text or "", node_ids)]
+        assert not left, left[:8]
+    # and English stays English
+    assert not _CYR.search(mlc.diagnose(_broken("port_order")).problems[0].title)
+    print(f"[stage24] Russian: palette, catalogue, library and {len(BROKEN_GRAPHS)} broken graphs, no English left")
+
+
+def test_language_follows_the_request():
+    assert lang_from_header("ru") == "ru" and lang_from_header("ru-RU,ru;q=0.9,en;q=0.8") == "ru"
+    assert lang_from_header("en-US,en;q=0.9,ru;q=0.5") == "en" and lang_from_header("de-DE") == "en"
+    assert lang_from_header(None) == "en" and lang_from_header("") == "en"
+    st, en = _asgi("GET", "/layers")
+    st2, ru = _asgi("GET", "/layers", extra_headers=[(b"accept-language", b"ru")])
+    assert st == 200 and st2 == 200
+    en_lin = next(l for l in en if l["type"] == "Linear")
+    ru_lin = next(l for l in ru if l["type"] == "Linear")
+    assert not _CYR.search(en_lin["doc"]) and _CYR.search(ru_lin["doc"]), (en_lin["doc"], ru_lin["doc"])
+    raw = json.dumps(_broken("no_connection").model_dump()).encode()
+    st3, diag = _asgi("POST", "/diagnose", raw, extra_headers=[(b"accept-language", b"ru-RU,ru;q=0.9")])
+    assert st3 == 200 and diag["problems"] and _CYR.search(diag["problems"][0]["title"]), diag
+    st4, health = _asgi("GET", "/health")
+    assert health["api"] == mlc.API_LEVEL >= 24
+    print("[stage24] HTTP: Accept-Language picks the language of /layers and /diagnose; API 24")
+
+
+def test_numbers_agree_in_russian():
+    with language("ru"):
+        assert [plural(n, "node") for n in (1, 2, 5, 11, 21, 22, 112)] == [
+            "1 нода", "2 ноды", "5 нод", "11 нод", "21 нода", "22 ноды", "112 нод"]
+        assert plural(3, "row") == "3 строки" and plural(1234, "number", grouped=True) == "1,234 числа"
+        assert plural(1235, "number", grouped=True) == "1,235 чисел"
+    assert plural(1, "node") == "1 node" and plural(2, "class") == "2 classes"
+    assert all(len(forms) == 5 for forms in NOUNS.values())
+    print("[stage24] numbers agree with their nouns in Russian (1 нода, 2 ноды, 5 нод)")
+
+
 if __name__ == "__main__":
     test_layer_catalog()
     test_build_summary_shapes()
@@ -4138,8 +4298,12 @@ if __name__ == "__main__":
     test_catalog_names_each_layers_inputs()
     test_switched_off_layer_stays_off_in_a_project()
     test_stage23_http()
+    test_russian_table_is_complete()
+    test_backend_speaks_russian()
+    test_language_follows_the_request()
+    test_numbers_agree_in_russian()
     print(
         "\nALL CHECKS PASSED (v1 + Stage 1 + Stage 2 + Stage 3 + Stage 4 + Stage 5 + Stage 6 "
         "+ Stage 7 + Stage 8 + Stage 9 + Stage 10 offline + Stage 11 + Stage 12 + Stage 13 + Stage 14 "
-        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22 + Stage 23)"
+        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22 + Stage 23 + Stage 24)"
     )

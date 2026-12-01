@@ -214,7 +214,7 @@ the original later stages moved up by seven; the same day the flagships and your
 | 21 | C | Clear errors: plain words, why, what to do, one-click fixes — **done** | Errors you understand without a degree |
 | 22 | C | A new look: design system, themes, live training on the canvas — **done** | Before / after |
 | 23 | C | Interactive editor: drag & drop, multi-select, undo / redo, mini-map — **done** | A ResNet in under a minute |
-| 24 | C | Russian interface (EN / RU) | The app in Russian |
+| 24 | C | Russian interface (EN / RU) — **done** | The app in Russian |
 | 25 | D | Try the model: draw a digit, see the prediction | Draw a digit — it guesses |
 | 26 | D | Inside the model: confusion matrix, activations, early stopping | What is inside a neural network |
 | 27 | E | Datasets as tables: browse, statistics, edit, import | Fix your data like a spreadsheet |
@@ -492,7 +492,7 @@ Training beyond classification: networks that give back what they see, and netwo
 - **Draw:** after training, ask for a digit (or one of each), how many, the sampler's
   steps and the guidance; a VAE decodes random codes.
 - Two library entries: **Digit VAE** (220 thousand parameters; learns MNIST in about 2 minutes on a laptop CPU: its reconstructions are close to the originals and most new digits read) and **Digit
-  diffusion** (a 440-thousand-parameter U-Net that reads the digit by cross-attention;
+  diffusion** (a 369-thousand-parameter U-Net that gets the digit as a vector, together with the timestep;
   after 16 epochs — about a quarter of an hour on a laptop CPU, a minute an epoch — it draws digits you can recognize; 8 epochs give rougher ones. At this size guidance adds little, so it starts at 1).
 - The final test of a generative network measures its error on pictures it never saw.
 - The export trains a VAE or a diffusion model exactly like the app — the same losses,
@@ -667,15 +667,40 @@ Editing that feels like a real tool.
   the tests caught all 39 bugs planted on purpose in the code; checked live in the
   browser.
 
-### Stage 24 — Russian interface (EN / RU) · *planned*
-- A translation layer for the UI with a language switch, remembered per browser.
-- Every UI string, layer description and parameter hint in English and Russian; the
-  backend's layer catalogue and error messages become translatable (stable error codes
-  plus translated text).
+### Stage 24 — Russian interface (EN / RU) · **DONE (2026-12-01)**
+- **A language switch** in the top bar (EN / RU), remembered per browser; a first visit
+  follows the browser's language. Everything changes at once, with no reload.
+- **The whole editor in Russian:** every button, label, tooltip, menu, notice and hint,
+  the cheat sheet, the layer families; numbers and dates as the language writes them
+  (1 234,5 · 3 дек. 2026 г.); Russian nouns agree with their numbers (1 слой, 2 слоя,
+  5 слоёв).
+- **The backend speaks the editor's language:** every request says it
+  (`Accept-Language`), and the answer comes back in it — the layers' descriptions and
+  settings, the 72 errors with their explanations, glossary and one-click fixes, the
+  library, the datasets, the connection transforms, the training verdicts. Codes stay
+  codes: an error's `code`, a layer's `type`, a dataset's `id` never change with the
+  language, so nothing in the editor depends on the words (the final test's verdict is a
+  flag now, `confirmed`, not the first word of a sentence).
+- **Nothing left untranslated, checked:** the dictionaries are typed, so a key missing from
+  the Russian one fails the build; a test finds any word written straight into the page's
+  template; a test checks that all 965 texts the backend shows have a Russian translation
+  (with the same placeholders and glossary words) and that the table holds nothing else;
+  the 50 broken graphs of Stage 21 are explained and repaired in Russian with no English
+  word left.
 - From this stage on, every new string ships in both languages.
-- *Done when:* the whole app works in either language with no untranslated strings (a
-  check fails the build on a missing key).
-- *Video:* the app in Russian, for the Russian-speaking audience.
+- Found on the way: 43 layer descriptions in the palette stopped mid-sentence (the
+  catalogue took a docstring's first line only); they are whole sentences now.
+- *Video:* a chapter of compilation 1 (stages 23–27).
+- **Shipped:** `core/i18n.ts` with `core/i18n/en.ts`, `ru.ts`, `lang.ts`, `plural.ts` and
+  the request interceptor; the language switch; `mlconstructor/i18n.py` (`tr`, the
+  request's language, Russian nouns after numbers) and the Russian table in
+  `mlconstructor/locale/ru/*.json`; API level 24. Tested: the dictionaries (the same keys,
+  nothing untranslated, number agreement), the template holds no words of its own,
+  switching the language live (the page, the stored choice, the backend's words fetched
+  again, the request header) — 182 unit and 39 end-to-end tests in all; 4 new backend
+  tests (133 in all: the table complete and clean, the backend in Russian, the language
+  of the request over HTTP, Russian numbers); the tests caught all 28 bugs planted on
+  purpose in the code; checked live in the browser in both languages.
 
 ### Stage 25 — Try the model · *planned*
 Use the network you have just trained.
@@ -930,7 +955,7 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
 | 21 | C | Понятные ошибки: простыми словами, почему, что делать, исправление в один клик — **готово** | Ошибки, понятные без диплома |
 | 22 | C | Новый облик: дизайн-система, темы, живое обучение на холсте — **готово** | Было / стало |
 | 23 | C | Интерактивный редактор: перетаскивание, мультивыделение, отмена, мини-карта — **готово** | ResNet меньше чем за минуту |
-| 24 | C | Русский интерфейс (EN / RU) | Приложение на русском |
+| 24 | C | Русский интерфейс (EN / RU) — **готово** | Приложение на русском |
 | 25 | D | Проверка модели: нарисуй цифру — увидишь предсказание | Нарисовал цифру — сеть угадала |
 | 26 | D | Внутри модели: матрица ошибок, активации, ранняя остановка | Что внутри у нейросети |
 | 27 | E | Датасеты как таблицы: просмотр, статистика, правка, импорт | Правим данные, как в таблице |
@@ -1210,7 +1235,7 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
 - **Draw:** после обучения можно попросить цифру (или по одной каждой), сколько штук, число
   шагов сэмплера и силу guidance; VAE рисует из случайных кодов.
 - В библиотеке два шаблона: **Digit VAE** (220 тыс. параметров; учится на MNIST примерно за 2 минуты на процессоре ноутбука: восстановления близки к оригиналам, большинство новых цифр читается) и **Digit
-  diffusion** (U-Net на 440 тыс. параметров, читающий цифру перекрёстным вниманием;
+  diffusion** (U-Net на 369 тыс. параметров, которому цифра приходит вектором вместе с шагом;
   за 16 эпох — около четверти часа на процессоре ноутбука, примерно минута на эпоху — рисует узнаваемые цифры; 8 эпох дают более корявые. При таком размере guidance почти ничего не добавляет, поэтому по умолчанию она 1).
 - Финальный тест генеративной сети меряет её ошибку на картинках, которых она не видела.
 - Экспорт учит VAE или диффузионную модель ровно как приложение — те же потери, эпоха за
@@ -1381,15 +1406,37 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
   выключенный слой переживает сохранение и открытие, а остальные файлы остаются как
   были; HTTP); тесты поймали все 39 ошибок, нарочно внесённых в код; вживую в браузере.
 
-#### Этап 24 — Русский интерфейс (EN / RU)
-- Слой переводов интерфейса с переключателем языка (запоминается в браузере).
-- Все строки интерфейса, описания слоёв и подсказки параметров — на английском и русском;
-  каталог слоёв и сообщения об ошибках бэкенда становятся переводимыми (стабильные коды
-  ошибок плюс переведённый текст).
+#### Этап 24 — Русский интерфейс (EN / RU) · ГОТОВО (01.12)
+- **Переключатель языка** на верхней панели (EN / RU) запоминается в браузере; при первом
+  заходе язык берётся из браузера. Всё меняется сразу, без перезагрузки.
+- **Весь редактор по-русски:** каждая кнопка, подпись, подсказка, меню, уведомление,
+  шпаргалка, семейства слоёв; числа и даты — так, как пишут на этом языке (1 234,5 ·
+  3 дек. 2026 г.); существительные согласуются с числами (1 слой, 2 слоя, 5 слоёв).
+- **Бэкенд говорит на языке редактора:** каждый запрос сообщает язык (`Accept-Language`), и
+  ответ приходит на нём — описания и настройки слоёв, 72 ошибки с объяснениями, словарём и
+  исправлениями в один щелчок, библиотека, датасеты, преобразования связей, вердикты
+  обучения. Коды остаются кодами: `code` ошибки, `type` слоя, `id` датасета не меняются с
+  языком, поэтому ничто в редакторе не зависит от слов (вердикт финального теста теперь —
+  флаг `confirmed`, а не первое слово фразы).
+- **Ничего непереведённого — с проверкой:** словари типизированы, и пропущенный в русском
+  ключ роняет сборку; тест находит любое слово, написанное прямо в шаблоне страницы; тест
+  проверяет, что у всех 965 текстов бэкенда есть русский перевод (с теми же
+  плейсхолдерами и словарными словами) и что в таблице нет лишнего; 50 сломанных графов
+  Этапа 21 объясняются и чинятся по-русски без единого английского слова.
 - С этого этапа каждая новая строка — сразу на двух языках.
-- *Готово, когда:* всё приложение работает на любом из языков без непереведённых строк
-  (проверка роняет сборку при пропущенном ключе).
-- *Ролик:* приложение на русском — для русскоязычной аудитории.
+- Найдено по пути: 43 описания слоёв в палитре обрывались на полуслове (каталог брал только
+  первую строку docstring) — теперь это целые предложения.
+- *Ролик:* глава сборника 1 (этапы 23–27).
+- **Сделано:** `core/i18n.ts` с `core/i18n/en.ts`, `ru.ts`, `lang.ts`, `plural.ts` и
+  перехватчиком запросов; переключатель языка; `mlconstructor/i18n.py` (`tr`, язык запроса,
+  согласование русских существительных с числами) и русская таблица
+  `mlconstructor/locale/ru/*.json`; уровень API 24. Проверено: словари (те же ключи, ничего
+  непереведённого, согласование с числами), в шаблоне нет своих слов, переключение языка
+  вживую (страница, запомненный выбор, повторный запрос слов бэкенда, заголовок запроса) —
+  всего 182 юнит-тестов и 39 сквозных; 4 новых теста бэкенда (всего 133: таблица
+  полная и без лишнего, бэкенд по-русски, язык запроса по HTTP, русские числа); тесты
+  поймали все 28 ошибок, нарочно внесённых в код; вживую в браузере на обоих
+  языках.
 
 #### Этап 25 — Проверка модели
 Применить только что обученную сеть.

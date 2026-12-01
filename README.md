@@ -138,7 +138,8 @@ backend and the built frontend together.
 Editing: drag layers from the palette, connect by dragging from a port to a layer, select
 several with Shift (click, or drag a box), copy / paste / duplicate, undo / redo
 (Ctrl+Z / Ctrl+Shift+Z), switch a layer off (Ctrl+B), wrap layers in a Repeat block
-(Ctrl+G), right-click for a menu — and press **?** for every shortcut.
+(Ctrl+G), right-click for a menu — and press **?** for every shortcut. The editor speaks
+English or Russian (EN / RU in the top bar).
 
 ## The graph spec
 
@@ -205,6 +206,11 @@ A model is a JSON graph of `nodes` + directed `edges` + a `train` block:
   (`seconds`).
 * `GET /layers` → the palette the editor renders; a layer that takes several inputs lists
   them (`inputs`), so the editor can show where a dragged wire may go.
+* Every answer comes in the language the request asks for: `Accept-Language: ru` gives
+  Russian (layer descriptions, errors and fixes, the library, datasets, training notes),
+  anything else English; codes (`code`, `type`, `id`) stay the same in both. The Russian
+  texts live in `backend/mlconstructor/locale/ru/`, the editor's words in
+  `frontend/src/app/core/i18n/` — a new text ships in both languages (the tests insist).
 * `edge_settings` (optional) → how a connection reshapes its data; without it every
   connection adapts by itself (flatten, fold into an image, read an image as a
   sequence, …). `POST /connections/options` lists the choices for one connection.

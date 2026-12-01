@@ -240,5 +240,8 @@
  "The network reads one example of a fixed [[shape]]: as many numbers as its Input holds, or a picture it can be brought to.": "Сеть читает один пример фиксированной [[формы|shape]]: столько чисел, сколько вмещает её Input, или картинку, которую можно к ней привести.",
  "Enter as many numbers as the Input holds — or draw or upload a picture for a network that reads pictures.": "Введите столько чисел, сколько вмещает Input, — или нарисуйте либо загрузите картинку, если сеть читает картинки.",
  "Take a classifier from the library": "Взять классификатор из библиотеки",
- "Clear Try it and start again": "Очистить «Попробовать» и начать заново"
+ "Clear Try it and start again": "Очистить «Попробовать» и начать заново",
+ "Inside the model needs a classifier": "«Внутри модели» нужен классификатор",
+ "The confusion matrix, the mistakes and the activation maps compare a classifier's answers with the right classes. This network gives back pictures or writes text, so there is nothing to compare.": "Матрица ошибок, галерея ошибок и карты активаций сравнивают ответы классификатора с правильными классами. Эта сеть возвращает картинки или пишет текст, так что сравнивать нечего.",
+ "Its weights and gradients are in the training result. For the rest, train a classifier.": "Её веса и градиенты — в результате обучения. Для остального обучите классификатор."
 }

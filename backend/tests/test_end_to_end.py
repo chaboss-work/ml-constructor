@@ -3953,6 +3953,61 @@ def test_stage22_http():
     print("[stage22] HTTP: /health api 22; the stream starts with total_steps; results carry seconds")
 
 
+# ----------------------------------------------------------------------------------------------
+# Stage 23 — an interactive editor. The editing itself (undo, copy / paste, drag & drop, the
+# context menu, the shortcuts) is the editor's and is tested there (vitest + the editor's own
+# end-to-end tests); the backend tells it how many inputs each layer takes and keeps a layer
+# switched off in a project file.
+
+
+def test_catalog_names_each_layers_inputs():
+    """A several-input layer lists its inputs, in connection order; the rest list none —
+    the editor uses this to highlight where a wire can go while it is dragged."""
+    info = {l.type: l for l in mlc.catalog()}
+    assert info["Similarity"].inputs == ["image", "text"]
+    assert info["UNet2D"].inputs == ["latent", "timestep", "context"]
+    assert info["CrossAttentionBlock"].inputs == ["tokens", "context"]
+    assert info["Linear"].inputs == [] and info["Add"].inputs == [] and info["Repeat"].inputs == []
+    several = sorted(t for t, l in info.items() if l.inputs)
+    assert len(several) >= 9, several
+    for t in several:  # what the catalogue says is what the layer reads
+        assert tuple(info[t].inputs) == mlc.LAYER_REGISTRY[t].ports, t
+    print(f"[stage23] {len(several)} several-input layers name their inputs: {', '.join(several)}")
+
+
+def test_switched_off_layer_stays_off_in_a_project():
+    raw = _project_from(CNN_MLP)
+    raw["graph"]["nodes"][2]["disabled"] = True
+    first = mlc.normalize_project(raw)
+    assert first.ok and first.warnings == [], first.warnings
+    flags = [n.disabled for n in first.project.graph.nodes]
+    assert flags[2] is True and sum(flags) == 1, flags
+    saved = json.loads(first.project.model_dump_json())
+    assert saved["graph"]["nodes"][2]["disabled"] is True
+    again = mlc.normalize_project(saved)
+    assert again.project == first.project
+    # an older file (no mark) opens with every layer on
+    assert not any(n.disabled for n in mlc.normalize_project(_project_from(CNN_MLP)).project.graph.nodes)
+    # ... and only a switched-off layer carries the mark when saved: other files stay as they were
+    plain = json.loads(mlc.normalize_project(_project_from(CNN_MLP)).project.model_dump_json())
+    assert not any("disabled" in n for n in plain["graph"]["nodes"]), plain["graph"]["nodes"][0]
+    assert sum("disabled" in n for n in saved["graph"]["nodes"]) == 1
+    print("[stage23] a switched-off layer survives save and open; older files open with every layer on")
+
+
+def test_stage23_http():
+    st, health = _asgi("GET", "/health")
+    assert st == 200 and health["api"] == mlc.API_LEVEL >= 23, health
+    st, layers = _asgi("GET", "/layers")
+    by = {l["type"]: l for l in layers}
+    assert st == 200 and by["Similarity"]["inputs"] == ["image", "text"] and by["ReLU"]["inputs"] == [], by["Similarity"]
+    raw = _project_from(CNN_MLP)
+    raw["graph"]["nodes"][1]["disabled"] = True
+    st, res = _post("/projects/normalize", raw)
+    assert st == 200 and res["project"]["graph"]["nodes"][1]["disabled"] is True, res
+    print("[stage23] HTTP: /health api 23; /layers names the inputs; projects keep a switched-off layer")
+
+
 if __name__ == "__main__":
     test_layer_catalog()
     test_build_summary_shapes()
@@ -4080,8 +4135,11 @@ if __name__ == "__main__":
     test_result_says_how_long_training_took()
     test_every_layer_has_a_family_and_a_colour()
     test_stage22_http()
+    test_catalog_names_each_layers_inputs()
+    test_switched_off_layer_stays_off_in_a_project()
+    test_stage23_http()
     print(
         "\nALL CHECKS PASSED (v1 + Stage 1 + Stage 2 + Stage 3 + Stage 4 + Stage 5 + Stage 6 "
         "+ Stage 7 + Stage 8 + Stage 9 + Stage 10 offline + Stage 11 + Stage 12 + Stage 13 + Stage 14 "
-        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22)"
+        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22 + Stage 23)"
     )

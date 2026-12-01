@@ -545,6 +545,26 @@ export const RU: Dict = {
     View: 'Вид',
     Project: 'Проект',
   },
+  tryit: {
+    title: 'Попробовать',
+    drawHint: 'Нарисуйте цифру — белым по чёрному, как в MNIST. Сеть угадывает, когда вы отпускаете кнопку мыши.',
+    pictureHint: 'Нарисуйте или загрузите картинку — она будет приведена к размеру Input.',
+    clear: 'Очистить',
+    upload: 'Загрузить картинку',
+    seen: 'Что видит сеть',
+    row: (n: number) => `Строка из ${n} ${ruForm(n, ['числа', 'чисел', 'чисел'])}`,
+    rowPh: 'например, 0.5, -1.2, 3',
+    guessBtn: 'Угадать',
+    guessing: 'Угадываю…',
+    notNumbers: 'Только числа через запятую или пробел.',
+    compare: 'Сравнить с',
+    compareNone: 'другого запуска нет',
+    runLabel: (n: number, acc: string) => `Запуск ${n}${acc ? ' · ' + acc : ''}`,
+    thisRun: 'Этот запуск',
+    guess: (label: string, pct: string) => `Ответ: ${label} · ${pct}`,
+    top3: 'топ-3',
+    probTitle: (label: string, pct: string) => `Класс ${label}: ${pct}`,
+  },
   // ── sections end ──
 };
 

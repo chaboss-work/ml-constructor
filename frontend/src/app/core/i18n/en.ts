@@ -544,6 +544,26 @@ export const EN = {
     View: 'View',
     Project: 'Project',
   },
+  tryit: {
+    title: 'Try it',
+    drawHint: 'Draw a digit — white on black, as MNIST is. The network guesses as you lift the pen.',
+    pictureHint: 'Draw or upload a picture: it is brought to the Input’s size.',
+    clear: 'Clear',
+    upload: 'Upload a picture',
+    seen: 'What the network sees',
+    row: (n: number) => `A row of ${n} ${enForm(n, 'number', 'numbers')}`,
+    rowPh: 'e.g. 0.5, -1.2, 3',
+    guessBtn: 'Guess',
+    guessing: 'Guessing…',
+    notNumbers: 'Only numbers, separated by commas or spaces.',
+    compare: 'Compare with',
+    compareNone: 'no other run',
+    runLabel: (n: number, acc: string) => `Run ${n}${acc ? ' · ' + acc : ''}`,
+    thisRun: 'This run',
+    guess: (label: string, pct: string) => `Guess: ${label} · ${pct}`,
+    top3: 'top 3',
+    probTitle: (label: string, pct: string) => `Class ${label}: ${pct}`,
+  },
   // ── sections end ──
 };
 

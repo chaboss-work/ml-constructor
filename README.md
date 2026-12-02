@@ -199,7 +199,7 @@ A model is a JSON graph of `nodes` + directed `edges` + a `train` block:
   probably wrong — each with a stable `code`, a title in plain words, why it happens (with
   a small glossary), what to do, where it is (`node_id` / `edge`) and one-click `fixes`:
   short lists of graph edits, each tried on a copy of the graph before it is offered.
-  `GET /errors` lists all 72 codes and the glossary; every 422 (and the 404 of weights
+  `GET /errors` lists all 83 codes and the glossary; every 422 (and the 404 of weights
   that are gone) carries the same explanation in `error`.
 * Live training on the canvas: the stream's first event says how many steps the run takes
   (`total_steps`, `epochs`), and every training result says how long it took on the server
@@ -221,8 +221,20 @@ A model is a JSON graph of `nodes` + directed `edges` + a `train` block:
   statistics over all the rows, a page of the rows training sees (pictures for MNIST and
   CIFAR-10), the split; `POST /data/preview` gives every row's part of your data. Your data
   is a table saved with the project (`data`, project format 3): the editor reads CSV, TSV
-  and JSON, edits, finds, filters, sorts and describes it; training takes every column but
-  the last as the features and the last one as the class.
+  and JSON, edits, finds, filters, sorts and describes it.
+* Your table wired to the network: `train.table` with `train.mapping` —
+  `{inputs: [{column, scale, encode, fill, log}], target, task, loss}` — says which columns
+  feed the Input, in order, how each becomes numbers (min-max / z-score, one-hot / a number
+  for a category, empty cells filled with the mean, median, most frequent value or zero — or
+  their rows dropped, log(1 + x)) and which column is the target. Everything learned from the
+  data (scales, fills) comes from the training rows only. A category target trains classes; a
+  number target trains **regression** (MSE or MAE): the accuracy fields then hold R²
+  (`metric: "r2"`) and the average error is in the target's units (`final_mae`,
+  `final_val_mae`; `/test` gives `mae`). `POST /predict` takes `row` — one value per input
+  column, as in the table — and gives a number's `value`. Without a mapping, Stage 9's rule
+  holds: the last column is the target, the numbers and categories before it the inputs.
+  The editor's Data → Wiring view connects columns by dragging and checks the wiring before
+  training — errors, warnings and notes, most with a one-click fix.
 * Every answer comes in the language the request asks for: `Accept-Language: ru` gives
   Russian (layer descriptions, errors and fixes, the library, datasets, training notes),
   anything else English; codes (`code`, `type`, `id`) stay the same in both. The Russian

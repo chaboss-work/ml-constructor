@@ -835,29 +835,59 @@ A real view of the data instead of a few preview rows.
   10 KB) and opened back; ten thousand rows scroll at the screen's rate (a typical frame
   13 ms, 95 % within 20 ms, even flung 30 rows a frame), and so do all 60 000 MNIST pictures.
 
-### Stage 28 — Column mapper & data warnings · *planned*
-A universal editor that wires table columns to the model.
-- Columns on one side, the model's inputs on the other, connected by dragging; one
-  column is picked as the **target**. The task follows from the target:
-  **classification** (categories) or **regression** (numbers — the trainer gains MSE /
-  MAE losses).
-- Transforms in place: scaling (min-max / z-score), category encoding (one-hot / label),
-  missing-value filling, log transform.
-- A **validator** with errors, warnings and hints — each with a one-click fix where
-  possible:
-  - a model input has no column (not selected);
-  - a column is constant or all zeros (it carries no information);
-  - one column feeds several inputs, or two columns are identical (duplicates);
-  - the selected columns do not match the Input shape;
-  - a non-numeric column without an encoding; missing values, NaN or infinity;
-  - the target column is among the inputs, or an input looks suspiciously like the
-    target (target leakage);
-  - class imbalance or too few rows per class; wildly different feature scales;
-  - for time series, a feature that peeks into the future.
-- The mapping is saved with the project.
-- *Done when:* every warning has a test that triggers it, and a mapped CSV trains end to
-  end in both task types.
-- *Video:* plug any table into a network — the editor warns you before you train.
+### Stage 28 — Your table wired to the network · **DONE (2026-12-02)**
+Any table plugged into a network — and checked before it trains.
+- **The Wiring view** (Data → Wiring): the table's columns on one side, the network's Input
+  and the **target** on the other; a column is dragged where it goes — or sent with its
+  buttons — and the Input takes its columns in order. It starts from Stage 9's rule: the
+  last column is the target, the number and category columns before it feed the Input. A
+  new table with other columns starts the wiring over; one with the same columns keeps it.
+- **The task follows the target:** a category trains **classes** (names numbered in order,
+  whole numbers as they are); a number trains **regression** — with the squared (MSE) or the
+  absolute (MAE) error, on the target scaled by the training rows — and the result tells R²
+  (1 = every value right, 0 = no better than the mean) and the average error in the
+  target's own units; so do the Output's badge and the final test. Try it takes a row of
+  the table's values ("60; 2; Центр; 10; 2010; 8") and gives the number.
+- **How each column becomes numbers:** as it is, 0…1 (min-max) or z-score; a category as
+  one-hot flags or as a number; empty cells refused, or filled with the mean, the median,
+  the most frequent value or zero, or their rows dropped; log(1 + x). Everything learned
+  from the data — scales, fill values, the target's scale — comes from the training rows
+  only.
+- **The checks** before anything trains — errors (training would refuse), warnings and
+  notes, most with a one-click fix: no target, no inputs, a wired column that is gone, the
+  target among the inputs, free text, empty cells, a logarithm of a negative number; the
+  inputs' width against the Input, more classes than the network gives scores, more than
+  one output for a number (these fix the network itself — the Input's shape, the last
+  layer's outputs — and Ctrl+Z undoes them); a constant column, a column wired twice, two
+  identical columns; an input too much like the target (leakage) or one that matches a
+  later row's target (peeking into the future); numbers of very different sizes (years
+  around 2000 next to a count of rooms or one-hot flags); imbalanced classes, classes with
+  few rows, rows that do not train. The live check says the same from the backend
+  (`mapping_*` codes), and Train refuses while an error stands.
+- The wiring is saved with the project (`train.mapping`); a renamed column stays wired.
+- *Video:* a chapter of compilation 2 (stages 28–32).
+- **Shipped:** `mlconstructor/mapping.py` (`wire`, `fit_of`, `row_features`) and
+  `cells.py`; regression in the trainer (R², the average error, a split by the target's
+  quantiles), `/predict` (`row` → `value`), `/test`, `/data/preview` (the task, the
+  features, the classes) and the export; 8 new error codes (83 in all); API level 28. The
+  editor's `core/mapping.ts` (the wiring, its checks and fixes, the network as they see it)
+  and the Wiring view (`editor/data-sheet.ts`). Tested: the backend's wiring cases the
+  editor agrees with (`table-cases.json`), fits from the training rows only, every mistake
+  with its code, both tasks trained end to end, tried and tested, the live check's fixes,
+  the quantile split, preview, export and projects; every check triggered and every fix
+  applied; the window end to end — dragging, each column's settings, the fixes of the
+  network, a new table, regression's results and Try it, in Russian — 244 unit and 66
+  end-to-end tests, 158 backend tests; the tests caught all 70 bugs planted on purpose in
+  the code (the first pass caught 50 of 60, and the tests were strengthened). **Done
+  when**, checked live in the browser: two CSV files as Excel saves them (semicolons,
+  decimal commas, Russian names) trained end to end — 400 customers (will they leave: two
+  classes) to 83.7 % on new data, and 300 flats (the price: regression, 8 empty cells) to
+  R² 0.956 on new data and 0.945 on the final test, off by 378 (thousand ₽) on average;
+  four fixes, one click each; the wiring dragged with the mouse, saved on the server and
+  opened back. The live data also taught the size check: the customers' numbers as they
+  were (up to ~66, next to one-hot flags) trained to 61.3 %, the flats' (years around
+  2000) to R² 0.65 — so it compares magnitudes now, not spreads, and warns from 10 times
+  apart.
 
 ### Stage 29 — Bigger texts: a BPE vocabulary, pdf / docx · *planned*
 Your text (Stage 18) at book scale. Stage 18 already brings the character tokenizer,
@@ -1666,29 +1696,59 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
   частотой экрана (обычный кадр 13 мс, 95 % — до 20 мс, даже рывками по 30 строк за кадр),
   и все 60 000 картинок MNIST — тоже.
 
-#### Этап 28 — Редактор «колонки → входы» и предупреждения
-Универсальный редактор, который подключает колонки таблицы к модели.
-- Колонки — с одной стороны, входы модели — с другой, соединяются перетаскиванием; одна
-  колонка выбирается **целевой**. Тип задачи следует из цели: **классификация**
-  (категории) или **регрессия** (числа — тренер получает функции потерь MSE / MAE).
-- Преобразования на месте: масштабирование (min-max / z-score), кодирование категорий
-  (one-hot / номер), заполнение пропусков, логарифм.
-- **Валидатор** с ошибками, предупреждениями и подсказками — где можно, с исправлением в
-  один клик:
-  - вход модели не получил колонку (не выбран);
-  - колонка константная или целиком из нулей (не несёт информации);
-  - одна колонка подана на несколько входов или две колонки одинаковы (дубликаты);
-  - выбранные колонки не совпадают с формой Input;
-  - нечисловая колонка без кодирования; пропуски, NaN или бесконечность;
-  - целевая колонка оказалась среди входов или вход подозрительно похож на цель (утечка
-    цели);
-  - дисбаланс классов или слишком мало строк на класс; сильно разный масштаб признаков;
-  - для временных рядов — признак, который подглядывает в будущее.
-- Маппинг сохраняется в проект.
-- *Готово, когда:* у каждого предупреждения есть тест, который его вызывает, а размеченный
-  CSV обучается от начала до конца в обоих типах задач.
-- *Ролик:* подключаем любую таблицу к сети — редактор предупреждает об ошибках ещё до
-  обучения.
+#### Этап 28 — Таблица, подключённая к сети · **ГОТОВО (2026-12-02)**
+Любая таблица подключается к сети — и проверяется ещё до обучения.
+- **Вид «Связи»** («Данные» → «Связи»): колонки таблицы — с одной стороны, вход сети и
+  **цель** — с другой; колонка перетаскивается куда нужно — или отправляется своими
+  кнопками, — и вход берёт колонки по порядку. Начальные связи — по правилу Этапа 9:
+  последняя колонка — цель, числовые и категориальные колонки перед ней — на вход. Новая
+  таблица с другими колонками начинает связи заново, с теми же колонками — сохраняет их.
+- **Задача следует из цели:** категория учит **классы** (имена нумеруются по порядку, целые
+  числа берутся как есть), число учит **регрессию** — с квадратичной (MSE) или абсолютной
+  (MAE) ошибкой, на цели, масштабированной по строкам обучения, — и результат показывает R²
+  (1 — каждое значение верно, 0 — не лучше среднего) и среднюю ошибку в единицах самой
+  цели; так же — значок на выходе и финальный тест. «Попробовать» принимает строку значений
+  таблицы («60; 2; Центр; 10; 2010; 8») и отвечает числом.
+- **Как каждая колонка становится числами:** как есть, 0…1 (мин-макс) или z-оценка;
+  категория — флажками (one-hot) или номером; пустые ячейки запрещены, заполняются средним,
+  медианой, самым частым значением или нулём, либо такие строки убираются; log(1 + x). Всё,
+  что берётся из данных, — масштабы, заполнители, масштаб цели — считается только по
+  строкам обучения.
+- **Проверки** до обучения — ошибки (обучение откажет), предупреждения и заметки, у
+  большинства — исправление в один клик: нет цели, нет входов, подключённой колонки больше
+  нет, цель среди входов, свободный текст, пустые ячейки, логарифм отрицательного числа;
+  ширина входов против Input, классов больше, чем оценок у сети, больше одного выхода для
+  числа (эти исправляют саму сеть — форму Input, выходы последнего слоя — и отменяются
+  Ctrl+Z); константная колонка, колонка подключена дважды, две одинаковые колонки; вход
+  подозрительно похож на цель (утечка) или совпадает с целью следующих строк (подглядывает
+  в будущее); числа очень разной величины (годы около 2000 рядом с числом комнат или
+  флажками); дисбаланс классов, мало строк на класс, строки, которые не учатся. Живая
+  проверка говорит то же со стороны бэкенда (коды `mapping_*`), а «Обучить» отказывает,
+  пока есть ошибка.
+- Связи сохраняются с проектом (`train.mapping`); переименованная колонка остаётся
+  подключённой.
+- *Ролик:* глава сборника 2 (этапы 28–32).
+- **Сделано:** `mlconstructor/mapping.py` (`wire`, `fit_of`, `row_features`) и `cells.py`;
+  регрессия в тренере (R², средняя ошибка, разбиение по квантилям цели), `/predict`
+  (`row` → `value`), `/test`, `/data/preview` (задача, признаки, классы) и экспорт; 8 новых
+  кодов ошибок (всего 83); уровень API 28. В редакторе — `core/mapping.ts` (связи, их
+  проверки и исправления, сеть, как её видят проверки) и вид «Связи»
+  (`editor/data-sheet.ts`). Проверено: случаи связей самого бэкенда, с которыми редактор
+  совпадает (`table-cases.json`), подгонка только по строкам обучения, каждая ошибка со
+  своим кодом, обе задачи обучены от начала до конца, «Попробовать» и тест, исправления
+  живой проверки, разбиение по квантилям, предпросмотр, экспорт и проекты; каждая проверка
+  вызвана и каждое исправление применено; окно целиком — перетаскивание, настройки колонок,
+  исправления сети, новая таблица, результаты регрессии и «Попробовать», по-русски — всего
+  244 юнит-теста и 66 сквозных, 158 тестов бэкенда; тесты поймали все 70 ошибок, нарочно
+  внесённых в код (первый проход — 50 из 60, тесты усилены). **Готово, когда** —
+  проверено вживую в браузере: два CSV, как их сохраняет Excel (точка с запятой, десятичная
+  запятая, русские имена), обучились от начала до конца — 400 клиентов (уйдёт ли: два
+  класса) до 83,7 % на новых данных и 300 квартир (цена: регрессия, 8 пустых ячеек) до R²
+  0,956 на новых данных и 0,945 на финальном тесте при средней ошибке 378 тыс. ₽; четыре
+  исправления — по клику каждое; связи перетащены мышью, сохранены на сервере и открыты
+  обратно. Живые данные научили и проверку величин: числа клиентов как есть (до ~66 рядом
+  с флажками) дали 61,3 %, квартир (годы около 2000) — R² 0,65, поэтому она сравнивает
+  теперь величины, а не разбросы, и предупреждает с различия в 10 раз.
 
 #### Этап 29 — Большие тексты: словарь BPE, pdf / docx
 Свой текст (Этап 18) в масштабе книги. Этап 18 уже дал посимвольный токенизатор, окна

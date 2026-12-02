@@ -3681,6 +3681,10 @@ def test_every_code_is_explained_with_a_fix():
         ("task_needs_any_shape", {}, mlp), ("task_any_shape_on", {}, mlp), ("no_gpu", {}, mlp),
         ("no_test_part", {}, mlp), ("few_rows", {}, mlp), ("draw_needs_generative", {}, mlp),
         ("draw_class", {}, mlp), ("generate_needs_text", {}, mlp), ("generate_needs_lm", {}, mlp),
+        # Stage 28 — a wired table's mistakes (raised for real in test_wiring_mistakes_are_told_with_codes)
+        ("mapping_no_target", {}, mlp), ("mapping_unknown_column", {}, mlp), ("mapping_no_inputs", {}, mlp),
+        ("mapping_target_input", {}, mlp), ("mapping_not_numeric", {}, mlp), ("mapping_missing", {}, mlp),
+        ("mapping_log_negative", {}, mlp), ("regression_output", {"outputs": 10}, mlp),
     ):
         p = mlc.describe_error(GraphError("x", code=code, facts=facts), spec)
         fixes.setdefault(code, []).extend(p["fixes"])
@@ -4615,6 +4619,39 @@ def test_columns_are_described_by_their_type():
     print("[stage27] a column is described by its type: numbers, the class balance, text lengths, points in time")
 
 
+def _wiring_cases() -> list[dict]:
+    """Stage 28 — tables wired to a network and what the backend makes of them: the task, the input
+    features by name, the classes, the rows that train (core/mapping.ts must agree)."""
+    from mlconstructor.mapping import wire as _wire
+    from mlconstructor.schema import TrainSpec as _Spec
+
+    num = lambda n: {"name": n, "type": "number"}  # noqa: E731
+    cat = lambda n: {"name": n, "type": "category"}  # noqa: E731
+    cases = [
+        ({"columns": [num("sl"), num("sw"), cat("species")],
+          "rows": [[5.1, 3.5, "setosa"], [7.0, 3.2, "versicolor"], [6.3, 3.3, "virginica"], [4.9, 3.0, "setosa"]]}, None),
+        ({"columns": [num("x1"), num("x2"), cat("label")], "rows": [[1, 2, 0], [3, 4, 2], [5, 6, 1], [7, 8, None]]}, None),
+        ({"columns": [num("x"), cat("city"), num("price")],
+          "rows": [[1, 3, 10.5], [2, "blue", 11], [3, "red", 12.25], [4, 10, None], [5, 2, 14], [6, "blue", "n/a"]]},
+         {"inputs": [{"column": "x", "scale": "zscore"}, {"column": "city"}], "target": "price"}),
+        ({"columns": [num("a"), cat("c"), {"name": "t", "type": "time"}, num("g"), cat("y")],
+          "rows": [[1, "b", "2024-01-02", 5, "yes"], [2, "a", "2024-01-01", None, "no"], [3, "a", "2024-01-03", 7, 2.5],
+                   [4, None, "2024-01-05", 9, "yes"], [5, "b", "2024-01-04", 3, "no"]]},
+         {"inputs": [{"column": "a", "log": True}, {"column": "c", "encode": "label", "fill": "mode"}, {"column": "t"},
+                     {"column": "g", "fill": "drop"}], "target": "y"}),
+        ({"columns": [num("n"), num("score")], "rows": [[1, 0], [2, 1], [3, 0], [4, 1]]},
+         {"inputs": [{"column": "n"}], "target": "score", "task": "classification"}),
+        ({"columns": [num("x"), num("grade")], "rows": [[1, 0], [2, 2], [3, 2], [4, 0], [5, 2]]},
+         {"inputs": [{"column": "x"}], "target": "grade", "task": "classification"}),  # whole numbers: class 1 has no row
+    ]
+    out = []
+    for table, mapping in cases:
+        w = _wire(_Spec(dataset="custom", table=table, mapping=mapping))
+        out.append({"table": table, "mapping": mapping, "task": w.fit.task, "features": w.fit.features,
+                    "classes": w.fit.classes, "rows": w.kept})
+    return out
+
+
 def _table_cases() -> dict:
     """The cases the editor's table.ts is checked against: a column's values and what the backend
     makes of them (column_stats), and texts read as points in time (time_value) — written by the
@@ -4639,7 +4676,8 @@ def _table_cases() -> dict:
              "2000-02-29", "1900-02-29", "2023-02-29", "2024-04-31", "2024-13-01", "0999-01-01", "1000-01-01",
              "9999-12-31T23:59:59.999Z", "1969-07-20T20:17Z", "2024-03-01T24:00", "2024-03-01T23:60", "2024-03-01T12:00+24:00",
              "2024/03/01", "1710000000000", "", "yesterday"]
-    return {"stats": [{"type": kind, "values": values, "stats": column_stats(kind, values).model_dump()} for kind, values in columns],
+    return {"wiring": _wiring_cases(),
+            "stats": [{"type": kind, "values": values, "stats": column_stats(kind, values).model_dump()} for kind, values in columns],
             "times": [{"text": t, "ms": time_value(t)} for t in times]}
 
 
@@ -4856,8 +4894,300 @@ def test_stage27_http():
     st, err = _post("/data/table", {"spec": broken})
     assert st == 422 and err["error"]["code"], err
     st, health = _asgi("GET", "/health")
-    assert health["api"] == mlc.API_LEVEL == 27
+    assert health["api"] == mlc.API_LEVEL >= 27
     print("[stage27] HTTP /data/table: pictures by the page, classes in Russian, limits kept; API 27")
+
+
+# --------------------------------------------------------------------------- #
+# Stage 28 — your table wired to the network
+# --------------------------------------------------------------------------- #
+import random as _random  # noqa: E402
+
+from mlconstructor.mapping import class_names, default_mapping, ordered_values, wire, wired_task  # noqa: E402
+from mlconstructor.schema import ColumnMapping, DataTable, TrainSpec as _TS  # noqa: E402
+
+
+def _net(k: int, out: int, hidden: int = 32) -> dict:
+    return {"nodes": [{"id": "in", "type": "Input", "params": {"shape": [k]}},
+                      {"id": "fc1", "type": "Linear", "params": {"out_features": hidden}},
+                      {"id": "act", "type": "ReLU", "params": {}},
+                      {"id": "fc2", "type": "Linear", "params": {"out_features": out}},
+                      {"id": "out", "type": "Output", "params": {}}],
+            "edges": [["in", "fc1"], ["fc1", "act"], ["act", "fc2"], ["fc2", "out"]]}
+
+
+def _iris(n: int = 150, seed: int = 1) -> dict:
+    rnd = _random.Random(seed)
+    kinds = [("setosa", (5.0, 3.4, 1.5, 0.25)), ("versicolor", (5.9, 2.8, 4.3, 1.3)), ("virginica", (6.6, 3.0, 5.6, 2.0))]
+    rows = []
+    for i in range(n):
+        name, mu = kinds[i % 3]
+        rows.append([round(m + rnd.gauss(0, 0.25), 2) for m in mu] + [name])
+    return {"columns": [{"name": c, "type": "number"} for c in ("sl", "sw", "pl", "pw")] + [{"name": "species", "type": "category"}],
+            "rows": rows}
+
+
+def _prices(n: int = 400, seed: int = 2, scale: float = 1.0) -> dict:
+    """y = 3·x1 − 2·x2 (+5 in city B) + noise — times ``scale``."""
+    rnd = _random.Random(seed)
+    rows = []
+    for _ in range(n):
+        x1, x2, city = rnd.uniform(0, 10), rnd.uniform(-5, 5), rnd.choice(["A", "B", "C"])
+        rows.append([round(x1, 3), round(x2, 3), city, round((3 * x1 - 2 * x2 + (5 if city == "B" else 0) + rnd.gauss(0, 0.5)) * scale, 4)])
+    return {"columns": [{"name": "x1", "type": "number"}, {"name": "x2", "type": "number"}, {"name": "city", "type": "category"},
+                        {"name": "price", "type": "number"}], "rows": rows}
+
+
+_IRIS_WIRING = {"inputs": [{"column": c, "scale": "zscore"} for c in ("sl", "sw", "pl", "pw")], "target": "species"}
+_PRICE_WIRING = {"inputs": [{"column": "x1", "scale": "zscore"}, {"column": "x2", "scale": "zscore"}, {"column": "city"}],
+                 "target": "price"}
+
+
+def _wired(table: dict, wiring: dict | None, k: int, out: int, **train) -> dict:
+    return {**_net(k, out), "train": {"dataset": "custom", "table": table, "mapping": wiring, "epochs": 30, "lr": 0.01,
+                                      "seed": 0, **train}}
+
+
+def test_default_wiring_follows_stage_9():
+    """Without a wiring of its own a table trains as Stage 9 did: the last column is the target, the
+    number and category columns before it the inputs; a number target is a value to predict."""
+    legacy = DataTable.model_validate({"columns": [{"name": "x1", "type": "number"}, {"name": "x2", "type": "number"},
+                                                   {"name": "label", "type": "category"}], "rows": [[1, 2, 0], [3, 4, 1]]})
+    m = default_mapping(legacy)
+    assert [c.column for c in m.inputs] == ["x1", "x2"] and m.target == "label" and m.task == "auto"
+    assert wired_task(_TS(dataset="custom", table=legacy)) == "classification"
+    mixed = DataTable.model_validate({"columns": [{"name": "when", "type": "time"}, {"name": "note", "type": "text"},
+                                                  {"name": "city", "type": "category"}, {"name": "price", "type": "number"}],
+                                      "rows": [["2024-01-01", "a", "B", 1.5]]})
+    m2 = default_mapping(mixed)
+    assert [c.column for c in m2.inputs] == ["city"] and m2.target == "price"  # text never; time only when wired by hand
+    assert wired_task(_TS(dataset="custom", table=mixed)) == "regression"
+    told = _TS(dataset="custom", table=mixed, mapping=ColumnMapping(inputs=m2.inputs, target="price", task="classification"))
+    assert wired_task(told) == "classification" and wired_task(_TS(dataset="blobs", table=mixed)) is None
+    assert default_mapping(None).target is None and default_mapping(DataTable(columns=[{"name": "a"}], rows=[])).target is None
+    # classes and categories in the editor's order: whole numbers as they are, else numbers first, then words
+    assert class_names([2, 0, 1, None]) == (["0", "1", "2"], {"0": 0, "1": 1, "2": 2})
+    assert class_names(["virginica", "setosa", 2.5, "setosa"])[0] == ["2.5", "setosa", "virginica"]
+    assert ordered_values(["b", 10, "a", 2, None, " ", 2.0]) == ["2", "10", "a", "b"]
+    print("[stage28] the default wiring is Stage 9's rule; classes and categories in the editor's order")
+
+
+def test_wiring_makes_numbers_from_the_training_rows():
+    """Every column becomes features the way the wiring says — and whatever is learned from the data
+    (fill values, scales) comes from the training rows only: the held-out rows stay unseen."""
+    rows = [[float(i), float(i % 7), ["red", "blue", 3][i % 3], f"2024-01-{1 + i % 28:02d}", float(i % 5) * 10, i % 2]
+            for i in range(60)]
+    rows[5][1] = None  # an empty cell, filled with the training rows' mean
+    rows[9][2] = None  # an empty category, filled with the training rows' most frequent value
+    rows[11][4] = None  # an empty cell in a "drop" column: that row is left out
+    rows[13][5] = None  # no target: left out
+    table = {"columns": [{"name": "n", "type": "number"}, {"name": "m", "type": "number"}, {"name": "c", "type": "category"},
+                         {"name": "t", "type": "time"}, {"name": "g", "type": "number"}, {"name": "y", "type": "category"}],
+             "rows": rows}
+    wiring = {"inputs": [{"column": "n", "scale": "zscore"}, {"column": "m", "fill": "mean", "scale": "minmax"},
+                         {"column": "c", "fill": "mode"}, {"column": "t"}, {"column": "g", "log": True, "fill": "drop"},
+                         {"column": "c", "encode": "label", "fill": "mode"}], "target": "y"}
+    spec = _TS(dataset="custom", table=table, mapping=wiring, val_fraction=0.2, test_fraction=0.1, seed=4)
+    w = wire(spec)
+    assert w.fit.features == ["n", "m", "c=3", "c=blue", "c=red", "t", "g", "c"], w.fit.features
+    assert w.kept == [i for i in range(60) if i not in (11, 13)] and w.fit.dropped == 2 and w.fit.rows == 58
+    tr_idx, va, te = split_rows(w.y, None, 0.2, 0.1, 4)
+    X = w.X.double()
+    train = X[tr_idx]
+    raw_n = torch.tensor([float(rows[i][0]) for i in w.kept], dtype=torch.float64)
+    mu_t, sd_t = raw_n[tr_idx].mean(), raw_n[tr_idx].std(unbiased=False)
+    assert torch.allclose(X[:, 0], (raw_n - mu_t) / sd_t, atol=1e-5)  # z-score with the training rows' mean and spread ...
+    assert not torch.allclose(X[:, 0], (raw_n - raw_n.mean()) / raw_n.std(unbiased=False), atol=1e-5)  # ... not all rows'
+    assert float(train[:, 1].min()) == 0 and float(train[:, 1].max()) == 1  # min-max on the training rows
+    m_train = [rows[w.kept[int(i)]][1] for i in tr_idx if rows[w.kept[int(i)]][1] is not None]
+    fill = float(_np.mean(m_train))
+    lo, hi = min(m_train), max(m_train)
+    assert abs(float(X[w.kept.index(5), 1]) - (fill - lo) / (hi - lo)) < 1e-6  # the empty cell: the training rows' mean
+    assert float(X[:, 2:5].sum(dim=1).min()) == 1 and float(X[:, 2:5].sum(dim=1).max()) == 1  # one-hot: one 1 per row
+    cats = [rows[w.kept[int(i)]][2] for i in tr_idx]
+    mode = max(set(c for c in cats if c is not None), key=lambda c: (cats.count(c), -["3", "blue", "red"].index(str(c))))
+    assert X[w.kept.index(9), 2:5].tolist() == [1.0 * (str(mode) == k) for k in ("3", "blue", "red")]
+    assert X[w.kept.index(0), 5] == 0 and X[w.kept.index(27), 5] == 27  # days since the column's first moment
+    assert abs(float(X[w.kept.index(3), 6]) - math.log1p(30)) < 1e-6  # log(1 + x)
+    assert X[w.kept.index(1), 7] == ["3", "blue", "red"].index("blue")  # label: the value's number
+    assert w.y.tolist()[:4] == [0, 1, 0, 1] and w.fit.classes == ["0", "1"]
+    # a number to predict: the mean and spread it is learned on come from the training rows too
+    wr = wire(_TS(dataset="custom", table=_prices(), mapping=_PRICE_WIRING, val_fraction=0.2, test_fraction=0.1, seed=4))
+    tr_r, _va_r, _te_r = split_rows(wr.y, None, 0.2, 0.1, 4)
+    yt = wr.y.double()[tr_r]
+    assert abs(wr.fit.target_mean - float(yt.mean())) < 1e-9 and abs(wr.fit.target_std - float(yt.std(unbiased=False))) < 1e-9
+    assert abs(wr.fit.target_mean - float(wr.y.double().mean())) > 1e-6  # ... not all rows'
+    print("[stage28] z-score, min-max, fills and the most frequent value — from the training rows; one-hot, label, days, log")
+
+
+def test_wiring_mistakes_are_told_with_codes():
+    """Every mistake of a wiring that stops training says what it is, with a code the live check
+    can explain and often fix — the Input's width, the classes, one number to predict."""
+    table = _iris(30)
+
+    def code(wiring: dict | None, k: int = 4, out: int = 3, tbl: dict = table) -> tuple[str, dict]:
+        try:
+            wire(_TS(dataset="custom", table=tbl, mapping=wiring), (k,), out)
+        except GraphError as exc:
+            return exc.code, exc.facts
+        return "", {}
+
+    inputs = [{"column": c} for c in ("sl", "sw", "pl", "pw")]
+    assert code({"inputs": inputs})[0] == "mapping_no_target"
+    assert code({"inputs": inputs, "target": "kind"}) == ("mapping_unknown_column", {"column": "kind"})
+    assert code({"inputs": inputs + [{"column": "petal"}], "target": "species"})[0] == "mapping_unknown_column"
+    assert code({"inputs": [], "target": "species"})[0] == "mapping_no_inputs"
+    assert code({"inputs": inputs + [{"column": "species"}], "target": "species"})[0] == "mapping_target_input"
+    texty = {"columns": table["columns"] + [{"name": "note", "type": "text"}], "rows": [r + ["hi"] for r in table["rows"]]}
+    assert code({"inputs": [{"column": "note"}], "target": "species"}, tbl=texty)[0] == "mapping_not_numeric"
+    holey = {"columns": table["columns"], "rows": [r[:] for r in table["rows"]]}
+    holey["rows"][4][0] = None
+    assert code({"inputs": inputs, "target": "species"}, tbl=holey) == ("mapping_missing", {"column": "sl", "count": 1})
+    assert code({"inputs": [{**inputs[0], "fill": "median"}] + inputs[1:], "target": "species"}, tbl=holey) == ("", {})
+    negative = {"columns": table["columns"], "rows": [[-r[0]] + r[1:] for r in table["rows"]]}
+    assert code({"inputs": [{"column": "sl", "log": True}], "target": "species"}, k=1, tbl=negative)[0] == "mapping_log_negative"
+    assert code({"inputs": inputs, "target": "species"}, k=5) == ("custom_row_length", {"row": None, "features": 5, "row_features": 4})
+    assert code({"inputs": inputs, "target": "species"}, out=2) == ("custom_label_range", {"row": None, "classes": 2, "needed": 3})
+    assert code({"inputs": inputs[:3], "target": "pw"}, k=3, out=3) == ("regression_output", {"outputs": 3})
+    blank = {"columns": table["columns"], "rows": [r[:4] + [None] for r in table["rows"]]}
+    assert code({"inputs": inputs, "target": "species"}, tbl=blank)[0] == "custom_missing"
+    print("[stage28] every wiring mistake has its code: target, inputs, text, empty cells, log, width, classes, one output")
+
+
+def test_a_wired_table_trains_both_ways():
+    """A wired table trains end to end as classes (iris: species by name) and as a number to predict
+    (a price): R² and the average error — in the target's own units, whatever its scale."""
+    from mlconstructor.trainer import _r2, _sig
+
+    assert [_sig(v) for v in (468.406, 12345.6, 7.0, 0.0123456, -2.5, 0.0)] == ["468.4", "12346", "7", "0.01235", "-2.5", "0"]
+
+    t = torch.tensor([1.0, 2.0, 4.0])
+    assert abs(_r2(torch.tensor([1.0, 2.0, 2.0]), t) - (1 - 4 / (42 / 9))) < 1e-12  # 1 − squared errors ÷ the spread around the mean
+    assert _r2(t, t) == 1.0 and abs(_r2(torch.full((3,), 7 / 3), t)) < 1e-12  # every value right: 1; always the mean: 0
+    st, r = _post("/train", _wired(_iris(), _IRIS_WIRING, 4, 3))
+    assert st == 200 and r["task"] == "classification" and r["metric"] == "accuracy", r
+    assert r["final_val_accuracy"] >= 0.9 and r["classes"] == ["setosa", "versicolor", "virginica"] and r["target"] == "species"
+    st, p = _post("/train", _wired(_prices(), _PRICE_WIRING, 5, 1, epochs=40))
+    assert st == 200 and p["task"] == "regression" and p["metric"] == "r2" and p["classes"] is None, p
+    assert p["final_val_accuracy"] > 0.95 and 0.2 < p["final_val_mae"] < 1.2 and p["fit"] == "generalises", p
+    assert len(p["acc_curve"]) == 40 and all(-10 < v <= 1 for v in p["acc_curve"])  # R² per epoch
+    st, big = _post("/train", _wired(_prices(scale=1000.0), _PRICE_WIRING, 5, 1, epochs=40))
+    assert st == 200 and abs(big["final_val_accuracy"] - p["final_val_accuracy"]) < 0.01, (big["final_val_accuracy"], p["final_val_accuracy"])
+    assert 500 < big["final_val_mae"] / p["final_val_mae"] < 2000  # the error is told in the target's units
+    st, mae = _post("/train", _wired(_prices(), {**_PRICE_WIRING, "loss": "mae"}, 5, 1, epochs=40))
+    assert st == 200 and mae["final_val_accuracy"] > 0.9  # learned with the absolute error too
+    print(f"[stage28] iris {r['final_val_accuracy']:.3f}; price R² {p['final_val_accuracy']:.3f}, off by {p['final_val_mae']:.3f} "
+          f"(×1000: {big['final_val_mae']:.0f}); with MAE R² {mae['final_val_accuracy']:.3f}")
+
+
+def test_try_and_test_a_wired_run():
+    """Trying a run on a row of the table's own values makes it into numbers the way training did —
+    with what the run learned, even after the table changed; the final test of a number to predict
+    is its R² and its average error."""
+    spec = _wired(_prices(), _PRICE_WIRING, 5, 1, epochs=40)
+    st, r = _post("/train", spec)
+    st, p = _post("/predict", {"spec": spec, "run_id": r["run_id"], "row": [4.0, 1.0, "B"]})
+    assert st == 200 and p["task"] == "regression" and p["target"] == "price" and abs(p["value"] - 15.0) < 1.5, p
+    assert len(p["input_used"]) == 5 and p["probs"] == []
+    st, p2 = _post("/predict", {"spec": spec, "run_id": r["run_id"], "row": ["4,0", 1, "B"]})
+    assert st == 200 and abs(p2["value"] - p["value"]) < 1e-6  # "4,0" as typed in Russian
+    edited = json.loads(json.dumps(spec))
+    edited["train"]["table"]["rows"] = [[x1 * 100, x2, c, y] for x1, x2, c, y in edited["train"]["table"]["rows"]]
+    st, p3 = _post("/predict", {"spec": edited, "run_id": r["run_id"], "row": [4.0, 1.0, "B"]})
+    assert st == 200 and abs(p3["value"] - p["value"]) < 1e-6  # the run keeps what it learned from its table
+    for row, word in [([4.0, 1.0, "D"], "has no value 'D'"), ([4.0, 1.0], "give one value per input column (3")]:
+        st, bad = _post("/predict", {"spec": spec, "run_id": r["run_id"], "row": row})
+        assert st == 422 and bad["error"]["code"] == "predict_input" and word in bad["detail"], bad
+    st, t = _post("/test", {"spec": spec, "run_id": r["run_id"]})
+    assert st == 200 and t["metric"] == "r2" and t["task"] == "regression" and t["accuracy"] > 0.9 and t["mae"] < 1.5, t
+    assert t["same_split"] is True and "R²" in (t["note"] or "")
+    st, t2 = _post("/test", {"spec": edited, "run_id": r["run_id"]})
+    assert st == 200 and t2["same_split"] is False  # another table: not a fair check, and it says so
+    iris = _wired(_iris(), _IRIS_WIRING, 4, 3)
+    st, ri = _post("/train", iris)
+    st, pi = _post("/predict", {"spec": iris, "run_id": ri["run_id"], "row": [6.6, 3.0, 5.5, 2.1]})
+    assert st == 200 and pi["labels"] == ["setosa", "versicolor", "virginica"] and pi["top"][0]["label"] == "virginica", pi
+    st, ins = _post("/inspect", {"spec": iris, "run_id": ri["run_id"]})
+    assert st == 200 and ins["labels"] == ["setosa", "versicolor", "virginica"], ins["labels"]
+    print(f"[stage28] tried on a row: {p['value']:.2f} for 15 (the run's own scaling after the table changed); test R² {t['accuracy']:.3f}")
+
+
+def test_live_check_fixes_a_wired_table():
+    """The live check names a wiring's mistakes with their codes and fixes them in one click: one
+    output for a number to predict, the Input's width, one output per class."""
+    for spec, want, param in [(_wired(_prices(60), _PRICE_WIRING, 5, 3), "regression_output", ("fc2", "out_features", 1)),
+                              (_wired(_prices(60), _PRICE_WIRING, 3, 1), "custom_row_length", ("in", "shape", [5])),
+                              (_wired(_iris(60), _IRIS_WIRING, 4, 2), "custom_label_range", ("fc2", "out_features", 3))]:
+        g = GraphSpec.model_validate(spec)
+        d = mlc.diagnose(g)
+        p = next(p for p in d.problems if p.code == want)
+        fix = p.fixes[0].model_dump()
+        op = fix["ops"][0]
+        assert (op["node"], op["name"], op["value"]) == param, (want, fix)
+        fixed = mlc.apply_fix(g, fix)
+        assert not [q.code for q in mlc.diagnose(fixed).problems], (want, [q.code for q in mlc.diagnose(fixed).problems])
+    st, d = _post("/diagnose", _wired(_iris(30), {"inputs": [], "target": "species"}, 4, 3))
+    assert st == 200 and d["problems"][0]["code"] == "mapping_no_inputs" and d["problems"][0]["fixes"][0]["ops"][0]["action"] == "open_data"
+    print("[stage28] the live check fixes a wired table in one click: 1 output, the Input's width, the classes")
+
+
+def test_a_number_is_split_by_its_quantiles():
+    """A number to predict is split by its quantiles: every part holds low, middle and high values;
+    the split is the same every time, and a small table is split at random."""
+    y = torch.tensor([float(i) for i in range(200)])
+    tr_i, va, te = split_rows(y, None, 0.2, 0.1, 0)
+    assert (len(tr_i), len(va), len(te)) == (140, 40, 20)
+    for part, each in ((va, 8), (te, 4)):
+        vals = y[part]
+        assert float(vals.min()) < 40 and float(vals.max()) > 160, vals  # every fifth of the range is there ...
+        assert torch.bincount((vals // 40).long(), minlength=5).tolist() == [each] * 5  # ... in its exact share
+    again = split_rows(y, None, 0.2, 0.1, 0)
+    assert all(torch.equal(a, b) for a, b in zip((tr_i, va, te), again))
+    small = torch.tensor([3.5, 1.0, 2.0, 7.0, 4.5, 6.0, 0.5, 9.0])
+    assert sum(len(p) for p in split_rows(small, None, 0.25, 0.0, 0)) == 8
+    print("[stage28] a number is split by its quantiles: each part spans the range")
+
+
+def test_preview_and_export_of_a_wired_table():
+    """The data preview tells what the table gives the network — the task, the features by name, the
+    target, the classes — and every table row's part (-1: it does not train); the export embeds the
+    wired rows of a classifier."""
+    table = _iris(60)
+    table["rows"][2][4] = None  # no target: this row does not train
+    spec = GraphSpec.model_validate(_wired(table, {**_IRIS_WIRING, "inputs": _IRIS_WIRING["inputs"][:2] + [{"column": "species"}][:0]}, 2, 3))
+    p = mlc.data_preview(spec)
+    assert (p.task, p.features, p.target, p.classes, p.dropped) == ("classification", ["sl", "sw"], "species",
+                                                                     ["setosa", "versicolor", "virginica"], 1)
+    assert len(p.parts) == 60 and p.parts[2] == -1 and set(p.parts) - {-1} <= {0, 1, 2} and p.num_samples == 59
+    reg = GraphSpec.model_validate(_wired(_prices(50), _PRICE_WIRING, 5, 1))
+    pr = mlc.data_preview(reg, 3)
+    assert pr.task == "regression" and pr.features == ["x1", "x2", "city=A", "city=B", "city=C"] and pr.rows[0].value is not None
+    code = mlc.generate_pytorch(spec, include_training=True)
+    assert "CUSTOM_ROWS = [[" in code and "training on your custom data" in code
+    assert "your table predicts a number" in mlc.generate_pytorch(reg, include_training=True)
+    print("[stage28] the preview names the features, the target and the classes; the export embeds a classifier's wired rows")
+
+
+def test_stage28_http_and_projects():
+    """Over HTTP: a wired table trains, its run is tried and tested; the wiring travels in the project
+    and its data key follows the table; API level 28."""
+    spec = _wired(_iris(150), _IRIS_WIRING, 4, 3, epochs=10)
+    raw = json.dumps(spec).encode()
+    st, ru = _asgi("POST", "/train", raw, extra_headers=[(b"accept-language", b"ru")])
+    assert st == 200 and ru["classes"] == ["setosa", "versicolor", "virginica"] and _CYR.search(ru["fit_note"]), ru["fit_note"]
+    reg = _wired(_prices(200), _PRICE_WIRING, 5, 1, epochs=30)
+    st, r = _asgi("POST", "/train", json.dumps(reg).encode(), extra_headers=[(b"accept-language", b"ru")])
+    assert st == 200 and "R²" in (r["fit_note"] or "") and "," in r["fit_note"], r["fit_note"]  # 0,99 in Russian
+    project = mlc.normalize_project({"format": "mlconstructor.project", "version": 3, "name": "wired", "graph": {"nodes": spec["nodes"], "edges": spec["edges"]},
+                                     "train": {"dataset": "custom", "mapping": _IRIS_WIRING}, "data": spec["train"]["table"]})
+    assert project.project.train.mapping.target == "species" and project.project.train.mapping.inputs[0].scale == "zscore"
+    from mlconstructor.weights import data_key
+    t = GraphSpec.model_validate(spec).train
+    moved = t.model_copy(update={"mapping": ColumnMapping.model_validate({**_IRIS_WIRING, "inputs": _IRIS_WIRING["inputs"][:3]})})
+    assert data_key(t, (4,), 3) != data_key(moved, (4,), 3)  # another wiring: other rows
+    st, health = _asgi("GET", "/health")
+    assert health["api"] == mlc.API_LEVEL == 28
+    print("[stage28] HTTP: a wired table trains in Russian (R² with a comma); the wiring is saved; API 28")
 
 
 if __name__ == "__main__":
@@ -5010,8 +5340,17 @@ if __name__ == "__main__":
     test_your_data_split_preview()
     test_projects_keep_your_data_as_a_table()
     test_stage27_http()
+    test_default_wiring_follows_stage_9()
+    test_wiring_makes_numbers_from_the_training_rows()
+    test_wiring_mistakes_are_told_with_codes()
+    test_a_wired_table_trains_both_ways()
+    test_try_and_test_a_wired_run()
+    test_live_check_fixes_a_wired_table()
+    test_a_number_is_split_by_its_quantiles()
+    test_preview_and_export_of_a_wired_table()
+    test_stage28_http_and_projects()
     print(
         "\nALL CHECKS PASSED (v1 + Stage 1 + Stage 2 + Stage 3 + Stage 4 + Stage 5 + Stage 6 "
         "+ Stage 7 + Stage 8 + Stage 9 + Stage 10 offline + Stage 11 + Stage 12 + Stage 13 + Stage 14 "
-        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22 + Stage 23 + Stage 24 + Stage 25 + Stage 26 + Stage 27)"
+        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22 + Stage 23 + Stage 24 + Stage 25 + Stage 26 + Stage 27 + Stage 28)"
     )

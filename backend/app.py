@@ -354,7 +354,7 @@ def predict(req: PredictRequest) -> PredictResult:
     """Stage 25 — try the model: every class's probability for one input (a row, or a
     picture made the way the training pictures were), by a run's weights."""
     try:
-        return mlc.predict(req.spec, req.run_id, input=req.input, image=req.image, invert=req.invert)
+        return mlc.predict(req.spec, req.run_id, input=req.input, image=req.image, invert=req.invert, row=req.row)
     except mlc.RunNotFound as exc:
         return _not_found(exc)
     except _USER_ERRORS as exc:

@@ -28,9 +28,11 @@ from .i18n import tr
 from .connections import AUTO, TRANSFORMS
 from .datasets import canonical_dataset_id
 from .registry import LAYER_REGISTRY
+from .tables import table_from_rows
 from .schema import (
     PROJECT_FORMAT,
     PROJECT_FORMAT_VERSION,
+    DataTable,
     ProjectFile,
     ProjectLoadResult,
     ProjectSaveResult,
@@ -88,8 +90,22 @@ def _v1_to_v2(raw: dict) -> dict:
     return {**raw, "version": 2}
 
 
+def _v2_to_v3(raw: dict) -> dict:
+    """Stage 27 keeps your data as a table: the rows of "Your data" (``train.custom_rows``:
+    the features, then a class label) become columns ``x1 … xk`` and ``label``; the text
+    they were pasted as is not kept any more."""
+    train = dict(raw.get("train") or {})
+    rows = train.pop("custom_rows", None)
+    editor = dict(raw.get("editor") or {})
+    editor.pop("custom_text", None)
+    out = {**raw, "version": 3, "train": train, "editor": editor}
+    if isinstance(rows, list) and rows and not raw.get("data"):
+        out["data"] = table_from_rows(rows)
+    return out
+
+
 #: ``version -> function`` upgrading a raw dict by exactly one version.
-_MIGRATIONS: dict[int, Callable[[dict], dict]] = {0: _v0_to_v1, 1: _v1_to_v2}
+_MIGRATIONS: dict[int, Callable[[dict], dict]] = {0: _v0_to_v1, 1: _v1_to_v2, 2: _v2_to_v3}
 
 
 def detect_version(raw: Any) -> int:
@@ -137,6 +153,11 @@ def normalize_project(raw: Any) -> ProjectLoadResult:
 
     # The legacy default "synthetic" means blobs: name it the way the dataset picker does.
     project.train.dataset = canonical_dataset_id(project.train.dataset)
+    # Stage 27 — your rows live in the table: rows a current-format file still lists
+    # under train.custom_rows (a hand-written file, say) become one.
+    if project.train.custom_rows and project.data is None:
+        project.data = DataTable.model_validate(table_from_rows(project.train.custom_rows))
+    project.train.custom_rows = None
 
     warnings: list[ProjectWarning] = []
     if source is not None:
@@ -230,7 +251,8 @@ def save_project(slug: str, project: ProjectFile, root: str | None = None) -> Pr
             raise ValueError(tr("the server already holds {count} projects (limit {MAX_PROJECTS}); delete some first", count=count, MAX_PROJECTS=MAX_PROJECTS))
     now = _now()
     project = project.model_copy(update={"updated_at": now, "created_at": project.created_at or now})
-    data = project.model_dump_json(indent=1)
+    # a table of your data is written compactly: indenting every cell would make it twice as big
+    data = project.model_dump_json(indent=None if project.data else 1)
     size = len(data.encode("utf-8"))
     if size > MAX_PROJECT_BYTES:
         raise ValueError(

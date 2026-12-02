@@ -360,8 +360,9 @@ _DATASETS: list[DatasetDef] = [
     DatasetDef(
         "custom",
         "Your data",
-        "Train on rows you paste or upload: each row is its features, then a "
-        "whole-number class label. The features must match the Input shape.",
+        "Your own table: open a CSV, TSV or JSON file or paste one, look at it and fix it. "
+        "Training takes every column but the last as the features (numbers) and the last one as "
+        "the class; the features must match the Input shape.",
         _custom,
         kind="custom",
     ),

@@ -836,6 +836,143 @@ class DataPreview(BaseModel):
     text_chars: int | None = None
     distinct_chars: int | None = None
     vocab_size: int | None = None
+    #: Stage 27 — for your data: every row's part, in order (0 training, 1 validation,
+    #: 2 test) — the editor's table shows it next to each row.
+    parts: list[int] | None = None
+
+
+# --------------------------------------------------------------------------- #
+# Datasets as tables (Stage 27)
+# --------------------------------------------------------------------------- #
+#: what a column holds: numbers, categories (a few values, like classes), text,
+#: pictures, or points in time
+ColumnType = Literal["number", "category", "text", "image", "time"]
+COLUMN_TYPES: tuple[str, ...] = ("number", "category", "text", "image", "time")
+MAX_TABLE_ROWS = 10_000  # as many as training takes from your data
+MAX_TABLE_COLUMNS = 1_000
+MAX_TABLE_CELLS = 1_000_000
+TABLE_PAGE_MAX = 200
+
+
+class CategoryCount(BaseModel):
+    """One value of a column and how many rows have it."""
+
+    value: int | float | str
+    count: int
+
+
+class ColumnStats(BaseModel):
+    """Stage 27 — what one column holds. ``count`` values fit the column's type,
+    ``missing`` cells are empty and ``invalid`` ones hold something else (a word in a
+    number column); ``unique`` counts the different values. ``min`` … ``hist`` describe
+    the numbers — for text the lengths in characters, for time the moments (milliseconds
+    since 1970, UTC), for pictures their mean brightness (0…1). ``top`` lists a category's
+    most frequent values (the class balance), ``others`` how many more there are;
+    ``shape`` is a picture's channels × height × width. The editor counts your own
+    tables the same way (both sides are tested on the same cases)."""
+
+    count: int = 0
+    missing: int = 0
+    invalid: int = 0
+    unique: int = 0
+    min: float | None = None
+    max: float | None = None
+    mean: float | None = None
+    std: float | None = None
+    hist: Hist | None = None
+    top: list[CategoryCount] = Field(default_factory=list)
+    others: int = 0
+    shape: list[int] | None = None
+
+
+class TableColumn(BaseModel):
+    """Stage 27 — a column of a table: its name and what its values are."""
+
+    name: str = Field(min_length=1, max_length=120)
+    type: ColumnType = "number"
+
+
+class DataTable(BaseModel):
+    """Stage 27 — your data as a table, saved with the project: typed columns and rows of
+    cells (a number, a text, or nothing). Training on "Your data" takes every column but
+    the last as the features and the last one as the class."""
+
+    columns: list[TableColumn] = Field(default_factory=list)
+    rows: list[list[int | float | str | None]] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _fits(self) -> "DataTable":
+        n = len(self.columns)
+        if n > MAX_TABLE_COLUMNS:
+            raise ValueError(tr("a table has at most {max} columns, this one {n}", max=MAX_TABLE_COLUMNS, n=n))
+        if len(self.rows) > MAX_TABLE_ROWS:
+            raise ValueError(tr("a table has at most {max} rows, this one {n}", max=MAX_TABLE_ROWS, n=len(self.rows)))
+        if n * len(self.rows) > MAX_TABLE_CELLS:
+            raise ValueError(tr("a table has at most {max} cells, this one {n}", max=MAX_TABLE_CELLS, n=n * len(self.rows)))
+        names: set[str] = set()
+        for c in self.columns:
+            if c.name in names:
+                raise ValueError(tr("two columns are called {name!r}", name=c.name))
+            names.add(c.name)
+        for i, row in enumerate(self.rows):
+            if len(row) != n:
+                raise ValueError(tr("row {row} has {k} cells, but the table has {n} columns", row=i + 1, k=len(row), n=n))
+        return self
+
+
+class TableColumnInfo(BaseModel):
+    """A column of a dataset's table, with what it holds over all its rows."""
+
+    name: str
+    type: ColumnType
+    stats: ColumnStats | None = None
+    #: the column of classes: what each class is called, in the order of its number
+    classes: list[str] | None = None
+
+
+class TableRowOut(BaseModel):
+    """One row of a dataset's table: its number in the dataset, its part (0 training,
+    1 validation, 2 test) and its cells — a picture comes as one."""
+
+    index: int
+    part: int
+    cells: list[int | float | str | GalleryImage | None]
+
+
+class TableRequest(BaseModel):
+    """Stage 27 — a page of a dataset's table: ``offset`` / ``limit`` rows among the ones
+    that pass the filters — one part, one class (``label``: its number), a text found in
+    them (``search``). ``stats`` asks for every column's statistics too."""
+
+    spec: GraphSpec
+    offset: int = Field(default=0, ge=0)
+    limit: int = Field(default=60, ge=0, le=TABLE_PAGE_MAX)
+    part: int | None = Field(default=None, ge=0, le=2)
+    label: int | None = Field(default=None, ge=0)
+    search: str = Field(default="", max_length=200)
+    stats: bool = True
+
+
+class TableView(BaseModel):
+    """Stage 27 — any dataset as a table: its typed columns (with their statistics over
+    every row), one page of the rows that pass the filters (``matched`` of ``total``), how
+    many rows each part holds and, per part, how many of each class."""
+
+    ok: bool = True
+    dataset: str
+    dataset_name: str
+    description: str
+    columns: list[TableColumnInfo]
+    #: the column of classes, if the dataset has one
+    label_column: int | None = None
+    total: int
+    matched: int
+    offset: int
+    rows: list[TableRowOut] = Field(default_factory=list)
+    #: rows in training, validation and test
+    parts: list[int] = Field(default_factory=lambda: [0, 0, 0])
+    #: per part (training, validation, test): rows of each class
+    part_classes: list[list[int]] | None = None
 
 
 # --------------------------------------------------------------------------- #
@@ -856,8 +993,9 @@ class ExportResult(BaseModel):
 # Projects: save / open / autosave (Stage 13)
 # --------------------------------------------------------------------------- #
 PROJECT_FORMAT = "mlconstructor.project"
-#: 1 — Stage 13; 2 — Stage 14 adds per-connection settings (``graph.edge_settings``).
-PROJECT_FORMAT_VERSION = 2
+#: 1 — Stage 13; 2 — Stage 14 adds per-connection settings (``graph.edge_settings``);
+#: 3 — Stage 27 keeps your data as a table (``data``) instead of ``train.custom_rows``.
+PROJECT_FORMAT_VERSION = 3
 
 
 class NodePosition(BaseModel):
@@ -924,6 +1062,8 @@ class ProjectFile(BaseModel):
     graph: ProjectGraph = Field(default_factory=ProjectGraph)
     train: TrainSpec = Field(default_factory=TrainSpec)
     editor: ProjectEditorState = Field(default_factory=ProjectEditorState)
+    #: Stage 27 — your data ("Your data"), as a table: training takes its rows from it.
+    data: DataTable | None = None
 
 
 class ProjectWarning(BaseModel):

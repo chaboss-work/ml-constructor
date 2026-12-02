@@ -500,20 +500,24 @@ def train_model(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> TrainResu
     return result
 
 
+def data_shapes(spec: GraphSpec) -> tuple[Shape, int]:
+    """The shape of one row and the number of classes of the data this network trains on
+    — from the graph's shapes alone, no weights made (Stage 17)."""
+    model, build = build_model(spec, meta=True)
+    plan = model.task_plan
+    if plan.task in ("reconstruction", "diffusion"):  # Stage 20: the pictures it learns from
+        return plan.in_shapes[plan.image_input], int(spec.train.num_classes)
+    in_shape = _input_shape(build)
+    # the class count is the Output's last dimension — no forward pass on meta tensors needed
+    out = next((s for s in reversed(build.layers) if s.type == "Output" and s.out_shape), None)
+    return in_shape, (int(out.out_shape[-1]) if out else _infer_num_classes(build_model(spec)[0], in_shape))
+
+
 def data_preview(spec: GraphSpec, rows: int = 6) -> DataPreview:
     """A few real rows of the training set for the graph the user built, plus its
     format (Stage 8's data modal). Uses the *same* generator and seed as training,
     so these are exactly the first rows the model will be trained on."""
-    model, build = build_model(spec, meta=True)  # only the shapes are needed: no weights made (Stage 17)
-    plan = model.task_plan
-    if plan.task in ("reconstruction", "diffusion"):  # Stage 20: the pictures it learns from
-        in_shape = plan.in_shapes[plan.image_input]
-        num_classes = int(spec.train.num_classes)
-    else:
-        in_shape = _input_shape(build)
-        # the class count is the Output's last dimension — no forward pass on meta tensors needed
-        out = next((s for s in reversed(build.layers) if s.type == "Output" and s.out_shape), None)
-        num_classes = int(out.out_shape[-1]) if out else _infer_num_classes(build_model(spec)[0], in_shape)
+    in_shape, num_classes = data_shapes(spec)
     device = torch.device("cpu")
 
     ds = get_dataset(spec.train.dataset)
@@ -550,8 +554,8 @@ def data_preview(spec: GraphSpec, rows: int = 6) -> DataPreview:
 
     return DataPreview(
         dataset=ds.id,
-        dataset_name=ds.name,
-        description=ds.description,
+        dataset_name=tr(ds.name),  # Stage 27: in the request's language, as the dataset picker says it
+        description=tr(ds.description),
         input_shape=list(in_shape),
         dtype=str(X.dtype).replace("torch.", ""),
         num_classes=num_classes,
@@ -562,6 +566,8 @@ def data_preview(spec: GraphSpec, rows: int = 6) -> DataPreview:
         val_samples=int(va_idx.numel()),
         test_samples=int(te_idx.numel()),
         **(text_stats(spec.train, num_classes) if is_text else {}),
+        # Stage 27 — your data: every row's part, for the editor's table
+        parts=(held.long() + 2 * tested.long()).tolist() if ds.id == "custom" else None,
     )
 
 

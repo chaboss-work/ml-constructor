@@ -51,6 +51,19 @@ export function parseRow(text: string): number[] | null {
   return nums.every((n) => Number.isFinite(n)) ? nums : null;
 }
 
+/** Stage 28 — a row of your table's values typed by hand: split by ";" (else by tabs, else by commas), each value
+ * as typed (an empty one is null); the backend reads them as the table's columns do (null: nothing typed). */
+export function parseTableRow(text: string): (string | null)[] | null {
+  if (!text.trim()) return null;
+  const sep = text.includes(';') ? ';' : text.includes('\t') ? '\t' : ',';
+  return text.split(sep).map((p) => p.trim() || null);
+}
+
+/** One table row's values as Try it takes them: "5.1; 3.5; setosa" (an empty cell stays empty). */
+export function tableRowText(values: readonly unknown[]): string {
+  return values.map((v) => (v === null || v === undefined ? '' : String(v))).join('; ');
+}
+
 /** The classes, most likely first (ties: by class) — the order the backend's top 3 has. */
 export function byProbability(probs: readonly number[]): number[] {
   return probs.map((_, i) => i).sort((a, b) => probs[b] - probs[a] || a - b);

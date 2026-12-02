@@ -40,6 +40,7 @@ export const UI_TRAIN_KEYS: readonly string[] = [
   'val_fraction',
   'test_fraction',
   'text',
+  'mapping', // Stage 28: how your table's columns feed the network
 ];
 
 export interface EditorView {

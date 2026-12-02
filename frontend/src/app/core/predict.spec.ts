@@ -1,7 +1,7 @@
 // Stage 25 — try the model: the page's side (pixels to rows, rows typed by hand, the classes' order).
 import { describe, expect, it } from 'vitest';
 
-import { byProbability, fitSide, grayRows, inputShapeOf, parseRow, previewRgba, readsPictures, rgbPlanes } from './predict';
+import { byProbability, fitSide, grayRows, inputShapeOf, parseRow, parseTableRow, previewRgba, readsPictures, rgbPlanes, tableRowText } from './predict';
 
 /** RGBA for a w × h picture from a function of (x, y) -> [r, g, b]. */
 function rgba(w: number, h: number, f: (x: number, y: number) => [number, number, number]): Uint8ClampedArray {
@@ -43,6 +43,15 @@ describe('the rest of Try it', () => {
     expect(parseRow('1, 2.5;-3  4e1')).toEqual([1, 2.5, -3, 40]);
     expect(parseRow('1, two, 3')).toBeNull();
     expect(parseRow('   ')).toBeNull();
+  });
+
+  it('reads a row of your table as typed: by ";", else tabs, else commas (Stage 28)', () => {
+    expect(parseTableRow('5,1; 3.5 ;setosa; ')).toEqual(['5,1', '3.5', 'setosa', null]);
+    expect(parseTableRow('1\t2,5\tred')).toEqual(['1', '2,5', 'red']);
+    expect(parseTableRow('1, 2, blue')).toEqual(['1', '2', 'blue']);
+    expect(parseTableRow('  ')).toBeNull();
+    expect(tableRowText([5.1, null, 'setosa', undefined])).toBe('5.1; ; setosa; ');
+    expect(parseTableRow(tableRowText([5.1, null, 'setosa']))).toEqual(['5.1', null, 'setosa']);
   });
 
   it('orders the classes by probability, ties by class (the order of the top 3)', () => {

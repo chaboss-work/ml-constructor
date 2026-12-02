@@ -215,6 +215,29 @@ export interface TrainCfg {
   text?: string | null;
   /** Stage 26 — early stopping: stop when the held-out loss has not improved for this many epochs (0 = off). */
   early_stop?: number;
+  /** Stage 28 — your data as a table, and which of its columns feed the Input and which is the target. */
+  table?: DataTable | null;
+  mapping?: ColumnMapping | null;
+}
+
+/** Stage 28 — a column feeding the network's Input, and how it becomes numbers (mirrors schema.MappedColumn):
+ * scaled (min-max, z-score — from the training rows), a category one-hot or as its number, empty cells filled
+ * (the training rows' mean / median / most frequent value, zero) or their rows dropped, log(1 + x) first. */
+export interface MappedColumn {
+  column: string;
+  scale?: 'none' | 'minmax' | 'zscore';
+  encode?: 'auto' | 'onehot' | 'label';
+  fill?: 'none' | 'mean' | 'median' | 'mode' | 'zero' | 'drop';
+  log?: boolean;
+}
+
+/** Stage 28 — which columns of your table feed the network's Input (in this order) and which one it learns to
+ * give (the target): a category gives classes, a number a value to predict (regression). */
+export interface ColumnMapping {
+  inputs: MappedColumn[];
+  target: string | null;
+  task?: 'auto' | 'classification' | 'regression';
+  loss?: 'mse' | 'mae';
 }
 
 /** Stage 18 — your GPT writes: a prompt and its continuation. */
@@ -352,6 +375,13 @@ export interface TrainResult {
   layers?: LayerTrace[];
   layers_total?: number;
   grad_warnings?: GradWarning[];
+  /** Stage 28 — what the accuracy fields hold: "accuracy", or "r2" for a number to predict (then the average
+   * error is in `final_mae` / `final_val_mae`, in the target's units); your table's target and classes. */
+  metric?: 'accuracy' | 'r2';
+  final_mae?: number | null;
+  final_val_mae?: number | null;
+  target?: string | null;
+  classes?: string[] | null;
 }
 
 /** Stage 26 — a histogram: counts in equal bins from lo to hi (gradients: log10 of their size; zeros apart). */
@@ -411,6 +441,8 @@ export interface PredictRequest {
   run_id: string;
   input?: unknown[];
   image?: unknown[];
+  /** Stage 28 — your table: one value per input column, as in the table */
+  row?: (number | string | null)[];
   invert?: 'auto' | 'yes' | 'no';
 }
 
@@ -432,6 +464,10 @@ export interface PredictResult {
   /** the input as the network saw it (a drawing made MNIST-like, a photo resized) */
   input_used?: unknown[] | null;
   note?: string | null;
+  /** Stage 28 — a number to predict: the network's value, in the target's units */
+  task?: string;
+  value?: number | null;
+  target?: string | null;
 }
 
 /** Stage 26 — what a run gets right and wrong on the held-out rows (`pair`: [right, answer] — one cell's mistakes). */
@@ -545,6 +581,11 @@ export interface TestResult {
   task?: string;
   val_loss?: number | null;
   train_loss?: number | null;
+  /** Stage 28 — a number to predict: the accuracy fields hold R², the average errors are here */
+  metric?: 'accuracy' | 'r2';
+  mae?: number | null;
+  val_mae?: number | null;
+  train_mae?: number | null;
 }
 
 /** Stage 16 — a weights file loaded into the graph (kept on the server as a run). */
@@ -636,8 +677,14 @@ export interface DataPreview {
   text_chars?: number | null;
   distinct_chars?: number | null;
   vocab_size?: number | null;
-  /** Stage 27 — your data: every row's part, in order (0 training, 1 validation, 2 test). */
+  /** Stage 27 — your data: every row's part, in order (0 training, 1 validation, 2 test; -1: it does not train). */
   parts?: number[] | null;
+  /** Stage 28 — your table as wired: the task, the input features, the target, the classes, rows left out */
+  task?: string | null;
+  features?: string[] | null;
+  target?: string | null;
+  classes?: string[] | null;
+  dropped?: number;
 }
 
 /** Stage 27 — what a column holds: numbers, categories (a few values, like classes), text,

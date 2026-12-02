@@ -715,56 +715,8 @@ export function queryRows(t: DataTable, q: TableQuery, parts: readonly number[] 
 }
 
 // --------------------------------------------------------------------------- //
-// Training on your data: Stage 9's rule — the last column is the class
+// Stage 9's rows as a table (how they train: core/mapping.ts, Stage 28)
 // --------------------------------------------------------------------------- //
-export type TrainProblem =
-  | { kind: 'empty' }
-  | { kind: 'columns' }
-  | { kind: 'feature'; row: number; col: number }
-  | { kind: 'label'; row: number };
-
-export type TrainData = { ok: true; rows: number[][]; classes: string[] | null } | { ok: false; problem: TrainProblem };
-
-/** The rows training takes from your table: every column but the last gives the features (each
- * cell a number), the last one the class — whole numbers from 0 as they are, else the classes'
- * names, numbered in order (numbers first, then words alphabetically): cat → 0, dog → 1. */
-export function trainRows(t: DataTable): TrainData {
-  if (!t.rows.length) return { ok: false, problem: { kind: 'empty' } };
-  const k = t.columns.length - 1;
-  if (k < 1) return { ok: false, problem: { kind: 'columns' } };
-  const labels = t.rows.map((r) => r[k] ?? null);
-  const missing = labels.findIndex((v) => isMissing(v));
-  if (missing >= 0) return { ok: false, problem: { kind: 'label', row: missing } };
-  const whole = labels.every((v) => isNum(v) && Number.isInteger(v) && v >= 0);
-  let classes: string[] | null = null;
-  let index: Map<string, number> | null = null;
-  if (!whole) {
-    const names = [...new Set(labels.map(cellText))];
-    names.sort((a, b) => {
-      const x = parseNumber(a);
-      const y = parseNumber(b);
-      if (x !== null && y !== null) return x - y;
-      if (x !== null || y !== null) return x !== null ? -1 : 1;
-      return a < b ? -1 : a > b ? 1 : 0;
-    });
-    classes = names;
-    index = new Map(names.map((n, i) => [n, i]));
-  }
-  const rows: number[][] = [];
-  for (let i = 0; i < t.rows.length; i++) {
-    const r = t.rows[i];
-    const out: number[] = [];
-    for (let j = 0; j < k; j++) {
-      const v = r[j];
-      if (!isNum(v)) return { ok: false, problem: { kind: 'feature', row: i, col: j } };
-      out.push(v);
-    }
-    out.push(index ? index.get(cellText(labels[i]))! : (labels[i] as number));
-    rows.push(out);
-  }
-  return { ok: true, rows, classes };
-}
-
 /** Stage 9's rows (the features, then a whole-number label) as a table: x1 … xk and label. */
 export function tableFromRows(rows: readonly (readonly number[])[]): DataTable {
   const width = Math.max(0, ...rows.map((r) => r.length));

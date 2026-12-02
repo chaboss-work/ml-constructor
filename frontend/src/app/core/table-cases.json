@@ -1,4 +1,415 @@
 {
+ "wiring": [
+  {
+   "table": {
+    "columns": [
+     {
+      "name": "sl",
+      "type": "number"
+     },
+     {
+      "name": "sw",
+      "type": "number"
+     },
+     {
+      "name": "species",
+      "type": "category"
+     }
+    ],
+    "rows": [
+     [
+      5.1,
+      3.5,
+      "setosa"
+     ],
+     [
+      7.0,
+      3.2,
+      "versicolor"
+     ],
+     [
+      6.3,
+      3.3,
+      "virginica"
+     ],
+     [
+      4.9,
+      3.0,
+      "setosa"
+     ]
+    ]
+   },
+   "mapping": null,
+   "task": "classification",
+   "features": [
+    "sl",
+    "sw"
+   ],
+   "classes": [
+    "setosa",
+    "versicolor",
+    "virginica"
+   ],
+   "rows": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  {
+   "table": {
+    "columns": [
+     {
+      "name": "x1",
+      "type": "number"
+     },
+     {
+      "name": "x2",
+      "type": "number"
+     },
+     {
+      "name": "label",
+      "type": "category"
+     }
+    ],
+    "rows": [
+     [
+      1,
+      2,
+      0
+     ],
+     [
+      3,
+      4,
+      2
+     ],
+     [
+      5,
+      6,
+      1
+     ],
+     [
+      7,
+      8,
+      null
+     ]
+    ]
+   },
+   "mapping": null,
+   "task": "classification",
+   "features": [
+    "x1",
+    "x2"
+   ],
+   "classes": [
+    "0",
+    "1",
+    "2"
+   ],
+   "rows": [
+    0,
+    1,
+    2
+   ]
+  },
+  {
+   "table": {
+    "columns": [
+     {
+      "name": "x",
+      "type": "number"
+     },
+     {
+      "name": "city",
+      "type": "category"
+     },
+     {
+      "name": "price",
+      "type": "number"
+     }
+    ],
+    "rows": [
+     [
+      1,
+      3,
+      10.5
+     ],
+     [
+      2,
+      "blue",
+      11
+     ],
+     [
+      3,
+      "red",
+      12.25
+     ],
+     [
+      4,
+      10,
+      null
+     ],
+     [
+      5,
+      2,
+      14
+     ],
+     [
+      6,
+      "blue",
+      "n/a"
+     ]
+    ]
+   },
+   "mapping": {
+    "inputs": [
+     {
+      "column": "x",
+      "scale": "zscore"
+     },
+     {
+      "column": "city"
+     }
+    ],
+    "target": "price"
+   },
+   "task": "regression",
+   "features": [
+    "x",
+    "city=2",
+    "city=3",
+    "city=10",
+    "city=blue",
+    "city=red"
+   ],
+   "classes": null,
+   "rows": [
+    0,
+    1,
+    2,
+    4
+   ]
+  },
+  {
+   "table": {
+    "columns": [
+     {
+      "name": "a",
+      "type": "number"
+     },
+     {
+      "name": "c",
+      "type": "category"
+     },
+     {
+      "name": "t",
+      "type": "time"
+     },
+     {
+      "name": "g",
+      "type": "number"
+     },
+     {
+      "name": "y",
+      "type": "category"
+     }
+    ],
+    "rows": [
+     [
+      1,
+      "b",
+      "2024-01-02",
+      5,
+      "yes"
+     ],
+     [
+      2,
+      "a",
+      "2024-01-01",
+      null,
+      "no"
+     ],
+     [
+      3,
+      "a",
+      "2024-01-03",
+      7,
+      2.5
+     ],
+     [
+      4,
+      null,
+      "2024-01-05",
+      9,
+      "yes"
+     ],
+     [
+      5,
+      "b",
+      "2024-01-04",
+      3,
+      "no"
+     ]
+    ]
+   },
+   "mapping": {
+    "inputs": [
+     {
+      "column": "a",
+      "log": true
+     },
+     {
+      "column": "c",
+      "encode": "label",
+      "fill": "mode"
+     },
+     {
+      "column": "t"
+     },
+     {
+      "column": "g",
+      "fill": "drop"
+     }
+    ],
+    "target": "y"
+   },
+   "task": "classification",
+   "features": [
+    "a",
+    "c",
+    "t",
+    "g"
+   ],
+   "classes": [
+    "2.5",
+    "no",
+    "yes"
+   ],
+   "rows": [
+    0,
+    2,
+    3,
+    4
+   ]
+  },
+  {
+   "table": {
+    "columns": [
+     {
+      "name": "n",
+      "type": "number"
+     },
+     {
+      "name": "score",
+      "type": "number"
+     }
+    ],
+    "rows": [
+     [
+      1,
+      0
+     ],
+     [
+      2,
+      1
+     ],
+     [
+      3,
+      0
+     ],
+     [
+      4,
+      1
+     ]
+    ]
+   },
+   "mapping": {
+    "inputs": [
+     {
+      "column": "n"
+     }
+    ],
+    "target": "score",
+    "task": "classification"
+   },
+   "task": "classification",
+   "features": [
+    "n"
+   ],
+   "classes": [
+    "0",
+    "1"
+   ],
+   "rows": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  {
+   "table": {
+    "columns": [
+     {
+      "name": "x",
+      "type": "number"
+     },
+     {
+      "name": "grade",
+      "type": "number"
+     }
+    ],
+    "rows": [
+     [
+      1,
+      0
+     ],
+     [
+      2,
+      2
+     ],
+     [
+      3,
+      2
+     ],
+     [
+      4,
+      0
+     ],
+     [
+      5,
+      2
+     ]
+    ]
+   },
+   "mapping": {
+    "inputs": [
+     {
+      "column": "x"
+     }
+    ],
+    "target": "grade",
+    "task": "classification"
+   },
+   "task": "classification",
+   "features": [
+    "x"
+   ],
+   "classes": [
+    "0",
+    "1",
+    "2"
+   ],
+   "rows": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ]
+  }
+ ],
  "stats": [
   {
    "type": "number",

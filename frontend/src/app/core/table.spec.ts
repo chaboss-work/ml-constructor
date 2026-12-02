@@ -27,7 +27,6 @@ import {
   timeValue,
   toCsv,
   toJson,
-  trainRows,
   windowOf,
   type ColumnType,
   type DataTable,
@@ -255,38 +254,11 @@ describe('finding, filtering, sorting', () => {
   });
 });
 
-describe('the rows training takes', () => {
-  it('takes the features and a class number from every row', () => {
-    const t = tableFromRows([[0.5, 1, 0], [2, 3, 1]]);
-    expect(t.columns.map((c) => [c.name, c.type])).toEqual([['x1', 'number'], ['x2', 'number'], ['label', 'category']]);
-    expect(trainRows(t)).toEqual({ ok: true, rows: [[0.5, 1, 0], [2, 3, 1]], classes: null });
-  });
-
-  it('numbers the classes’ names in order: numbers first, then words', () => {
-    const t: DataTable = {
-      columns: [
-        { name: 'x', type: 'number' },
-        { name: 'species', type: 'category' },
-      ],
-      rows: [[1, 'versicolor'], [2, 'setosa'], [3, 'versicolor'], [4, 2.5]],
-    };
-    expect(trainRows(t)).toEqual({
-      ok: true,
-      rows: [[1, 2], [2, 1], [3, 2], [4, 0]],
-      classes: ['2.5', 'setosa', 'versicolor'],
-    });
-  });
-
-  it('says where a row cannot be trained on', () => {
-    const cols = [
-      { name: 'x', type: 'number' as ColumnType },
-      { name: 'label', type: 'category' as ColumnType },
-    ];
-    expect(trainRows({ columns: cols, rows: [] })).toEqual({ ok: false, problem: { kind: 'empty' } });
-    expect(trainRows({ columns: cols.slice(1), rows: [[1]] })).toEqual({ ok: false, problem: { kind: 'columns' } });
-    expect(trainRows({ columns: cols, rows: [[1, 0], ['x', 1]] })).toEqual({ ok: false, problem: { kind: 'feature', row: 1, col: 0 } });
-    expect(trainRows({ columns: cols, rows: [[1, 0], [null, 1]] })).toEqual({ ok: false, problem: { kind: 'feature', row: 1, col: 0 } });
-    expect(trainRows({ columns: cols, rows: [[1, 0], [2, null]] })).toEqual({ ok: false, problem: { kind: 'label', row: 1 } });
+describe("Stage 9's rows as a table", () => {
+  it('makes columns x1 … xk and a label of category', () => {
+    const t = tableFromRows([[0.5, 1, 0], [2, 3, 1, 9]]);
+    expect(t.columns.map((c) => [c.name, c.type])).toEqual([['x1', 'number'], ['x2', 'number'], ['x3', 'number'], ['label', 'category']]);
+    expect(t.rows).toEqual([[0.5, 1, 0, null], [2, 3, 1, 9]]);
   });
 });
 

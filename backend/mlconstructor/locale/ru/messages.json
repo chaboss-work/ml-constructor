@@ -486,5 +486,10 @@
  "Training broke down at step {step}: the numbers grew too large to count (the loss or a gradient became infinite), so it stopped there and kept the weights of the step before. Lower the learning rate — try a tenth of it.": "Обучение сломалось на шаге {step}: числа выросли так, что их уже не сосчитать (потеря или градиент стали бесконечными), поэтому оно остановилось и оставило веса предыдущего шага. Уменьшите скорость обучения — попробуйте в 10 раз.",
  "there are no rows to measure: add rows": "нет строк для измерения: добавьте строки",
  "there are {n} held-out rows (0 to {last}); row {index} is not one of them": "отложенных строк всего {n} (номера от 0 до {last}); строки с номером {index} среди них нет",
- "{layer} gets no gradient at all by epoch {epoch}: its weights no longer change. Something switches its signal off on the way back — for example every unit after it is below zero before a ReLU. LeakyReLU instead of ReLU, normalization or skip connections keep it learning.": "Слой {layer} к эпохе {epoch} совсем не получает градиента: его веса больше не меняются. Что-то гасит его сигнал на обратном пути — например, все нейроны после него ниже нуля перед ReLU. Вернуть ему обучение помогут LeakyReLU вместо ReLU, нормализация или обходные связи."
+ "{layer} gets no gradient at all by epoch {epoch}: its weights no longer change. Something switches its signal off on the way back — for example every unit after it is below zero before a ReLU. LeakyReLU instead of ReLU, normalization or skip connections keep it learning.": "Слой {layer} к эпохе {epoch} совсем не получает градиента: его веса больше не меняются. Что-то гасит его сигнал на обратном пути — например, все нейроны после него ниже нуля перед ReLU. Вернуть ему обучение помогут LeakyReLU вместо ReLU, нормализация или обходные связи.",
+ "a table has at most {max} columns, this one {n}": "в таблице может быть не больше {max} колонок, а в этой {n}",
+ "a table has at most {max} rows, this one {n}": "в таблице может быть не больше {max} строк, а в этой {n}",
+ "a table has at most {max} cells, this one {n}": "в таблице может быть не больше {max} ячеек, а в этой {n}",
+ "two columns are called {name!r}": "две колонки называются {name!r}",
+ "row {row} has {k} cells, but the table has {n} columns": "в строке {row} ячеек {k}, а колонок в таблице {n}"
 }

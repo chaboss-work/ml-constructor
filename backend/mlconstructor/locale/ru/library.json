@@ -52,7 +52,7 @@
  "Your text": "Ваш текст",
  "Teach a language model your own text: it learns to continue it, one character at a time, then writes from your prompt. Needs Input [L], an Embedding and an LM head.": "Научите языковую модель своему тексту: она учится продолжать его по одному символу, а потом продолжает начало, которое напишете вы. Нужны Input [L], Embedding и LM head.",
  "Your data": "Ваши данные",
- "Train on rows you paste or upload: each row is its features, then a whole-number class label. The features must match the Input shape.": "Обучайте сеть на строках, которые вы вставите или загрузите: в каждой строке сначала признаки, затем метка класса — целое число. Признаки должны совпадать с формой Input.",
+ "Your own table: open a CSV, TSV or JSON file or paste one, look at it and fix it. Training takes every column but the last as the features (numbers) and the last one as the class; the features must match the Input shape.": "Ваша собственная таблица: откройте файл CSV, TSV или JSON или вставьте её, посмотрите и поправьте. Обучение берёт все колонки, кроме последней, как признаки (числа), а последнюю — как класс; признаков должно быть столько, сколько ждёт Input.",
  "MNIST (digits)": "MNIST (цифры)",
  "Handwritten digits, 28x28 grayscale, 10 classes. Needs Input [1, 28, 28]. Auto-downloaded (~11 MB) on first use.": "Рукописные цифры, 28×28 в оттенках серого, 10 классов. Нужен Input [1, 28, 28]. Скачивается сам (~11 MB) при первом использовании.",
  "CIFAR-10": "CIFAR-10",

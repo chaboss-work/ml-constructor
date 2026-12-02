@@ -63,6 +63,8 @@ from mlconstructor.schema import (
     ProjectSummary,
     RunResult,
     SuggestResult,
+    TableRequest,
+    TableView,
     TestRequest,
     TestResult,
     TrainResult,
@@ -298,6 +300,18 @@ def data_preview(spec: GraphSpec, rows: int = 6) -> DataPreview:
         return mlc.data_preview(spec, rows)
     except _USER_ERRORS as exc:
         return _unprocessable(exc, spec)
+
+
+@app.post("/data/table", response_model=TableView)
+def data_table(req: TableRequest) -> TableView:
+    """Stage 27 — any dataset as a table: its typed columns with their statistics over
+    every row, a page of the rows training sees (one part, one class or a text found in
+    them, if asked) and the split into training, validation and test."""
+    try:
+        return mlc.dataset_table(req.spec, offset=req.offset, limit=req.limit, part=req.part, label=req.label,
+                                 search=req.search, stats=req.stats)
+    except _USER_ERRORS as exc:
+        return _unprocessable(exc, req.spec)
 
 
 @app.post("/export/pytorch", response_model=ExportResult)

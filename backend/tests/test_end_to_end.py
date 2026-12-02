@@ -1156,6 +1156,8 @@ def test_project_round_trip_is_exact():
         for key, value in raw["train"].items():
             if key == "dataset":  # the legacy default "synthetic" opens as its catalogue id
                 value = {"synthetic": "blobs"}.get(value, value)
+            if key == "custom_rows":  # Stage 27: your rows travel as the project's table (below)
+                continue
             assert getattr(again.project.train, key) == value, key
         assert again.project.editor.model_dump() == raw["editor"]
         assert (again.project.name, again.project.description) == (raw["name"], raw["description"])
@@ -1163,7 +1165,8 @@ def test_project_round_trip_is_exact():
         _m, b_open = mlc.build_model(_graph_spec_of(again.project))
         _m, b_orig = mlc.build_model(GraphSpec.model_validate(graph))
         assert (b_open.total_params, b_open.order) == (b_orig.total_params, b_orig.order)
-    assert again.project.train.custom_rows == CUSTOM_ROWS and again.project.train.dataset == "custom"
+    assert again.project.train.custom_rows is None and again.project.train.dataset == "custom"
+    assert again.project.data.rows == CUSTOM_ROWS and again.project.data.columns[-1].name == "label"  # Stage 27: a table
     print("[project] save -> open is exact for CNN / GPT (Repeat) / custom rows; reopened graphs build identically")
 
 
@@ -4567,6 +4570,296 @@ def test_inside_views_work_for_the_library_on_mnist_and_cifar10():
     print(f"[stage26] inside views for the library on MNIST and CIFAR-10: {', '.join(done)}")
 
 
+# --------------------------------------------------------------------------- #
+# Stage 27 — datasets as tables
+# --------------------------------------------------------------------------- #
+from datetime import datetime, timezone  # noqa: E402
+
+from mlconstructor.schema import MAX_TABLE_ROWS, ColumnStats, ProjectFile, TableView  # noqa: E402
+from mlconstructor.tables import TOP_MAX, column_stats, time_value  # noqa: E402
+
+TABLE_CASES_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                                "frontend", "src", "app", "core", "table-cases.json")
+
+
+def test_columns_are_described_by_their_type():
+    """A column's statistics follow its type: numbers, categories (the class balance), text (its
+    lengths), points in time — empty cells and values of another type counted apart."""
+    st = column_stats("number", [1, 2, 3, None, "x", 4, float("nan"), True])
+    assert (st.count, st.missing, st.invalid, st.unique) == (4, 2, 2, 4), st  # NaN is empty; a word or a yes is not a number
+    xs = _np.array([1, 2, 3, 4.0])
+    assert (st.min, st.max) == (1, 4) and abs(st.mean - xs.mean()) < 1e-12 and abs(st.std - xs.std()) < 1e-12, st
+    assert len(st.hist.counts) == 20 and sum(st.hist.counts) == 4 and st.hist.counts[0] == st.hist.counts[-1] == 1, st.hist
+    one = column_stats("number", [5, 5, 5])
+    assert one.hist.counts == [3] and one.std == 0 and one.unique == 1, one
+    assert column_stats("number", []).model_dump() == ColumnStats().model_dump()
+    huge = column_stats("number", [1e308, -1e308, 1e308])  # too big to average: no made-up numbers
+    assert huge.count == 3 and huge.mean is None and huge.hist is None, huge
+    cat = column_stats("category", ["b", "a", "b", 2, 1.0, 1, None, ""])
+    assert (cat.count, cat.missing, cat.unique) == (6, 2, 4), cat
+    # the most frequent first; on a tie numbers (smallest first) before words (in order)
+    assert [(t.value, t.count) for t in cat.top] == [(1, 2), ("b", 2), (2, 1), ("a", 1)], cat.top
+    many = column_stats("category", [f"c{i}" for i in range(TOP_MAX + 7)])
+    assert len(many.top) == TOP_MAX and many.others == 7 and many.unique == TOP_MAX + 7
+    txt = column_stats("text", ["ab", "abcd", "", None, 5, "мир"])
+    assert (txt.count, txt.missing, txt.invalid, txt.unique, txt.min, txt.max, txt.mean) == (3, 2, 1, 3, 2, 4, 3), txt
+    tm = column_stats("time", ["2024-03-01", "2024-03-02", "never", None, "2024-03-01T00:00Z"])
+    assert (tm.count, tm.invalid, tm.missing, tm.unique) == (3, 1, 1, 2) and tm.max - tm.min == 86_400_000, tm
+    # a moment written in several ways is one moment; an impossible date is none
+    assert time_value("2024-03-01") == time_value("01.03.2024") == time_value("2024-03-01T03:00+03:00") == 1709251200000
+    assert time_value("2024-03-01T14:30:05.250Z") - time_value("2024-03-01") == (14 * 3600 + 30 * 60 + 5) * 1000 + 250
+    assert time_value("2024-02-29") and time_value("2000-02-29") and not time_value("2023-02-29") and not time_value("1900-02-29")
+    assert not any(time_value(s) for s in ("2024-13-01", "2024-03-01T24:00", "yesterday", "2024/03/01", 1709251200000, None))
+    when = datetime.fromtimestamp(time_value("1999-12-31 23:59:59") / 1000, tz=timezone.utc)
+    assert when == datetime(1999, 12, 31, 23, 59, 59, tzinfo=timezone.utc), when
+    print("[stage27] a column is described by its type: numbers, the class balance, text lengths, points in time")
+
+
+def _table_cases() -> dict:
+    """The cases the editor's table.ts is checked against: a column's values and what the backend
+    makes of them (column_stats), and texts read as points in time (time_value) — written by the
+    backend (frontend/src/app/core/table-cases.json)."""
+    columns = [
+        ("number", [1, 2, 3, None, "x", 4]),
+        ("number", [0.1, 0.2, 0.30000000000000004, -5.5, 1000000, None, "", 2.5]),
+        ("number", [7, 7, 7]),
+        ("number", []),
+        ("number", [-1.5, 2.25, 3.125, 0, 10, 11, 12.5, -7, 100, 3, 3, 3, 0.001, 42, 17, 16, 15, 14, 13, 12, 11.5]),
+        ("number", [1e308, -1e308, 1e308]),
+        ("category", ["cat", "dog", "cat", 1, None, "", "bird", 1, 2.5, "  "]),
+        ("category", [f"c{i % 60}" for i in range(130)]),
+        ("category", [3, 1, 2, 1, 3, 3, 0, 2.5, -1]),
+        ("text", ["ab", "abcd", "", None, 5, "привет мир", "ab", "🙂 ok"]),
+        ("time", ["2024-03-01", "2024-03-01 14:30", "2024-03-01T14:30:05.250Z", "2024-03-01T14:30+03:00",
+                  "01.03.2024 14:30", "2024-02-30", "yesterday", None, "2023-12-31T23:59:59-0130", 5]),
+    ]
+    times = ["2024-03-01", "2024-1-5", "2024-01-05 7:05", "2024-01-05T07:05:09", "2024-01-05t07:05z",
+             "2024-03-01T12:00:00.123456789Z", "2024-03-01T12:00+0530", "2024-03-01T12:00+05", "2024-03-01T12:00-05:45",
+             " 2024-03-01 ", "31.12.1999", "31.12.1999 23:59:59", "1.1.2000", "1.1.2000T08:00", "2024-02-29",
+             "2000-02-29", "1900-02-29", "2023-02-29", "2024-04-31", "2024-13-01", "0999-01-01", "1000-01-01",
+             "9999-12-31T23:59:59.999Z", "1969-07-20T20:17Z", "2024-03-01T24:00", "2024-03-01T23:60", "2024-03-01T12:00+24:00",
+             "2024/03/01", "1710000000000", "", "yesterday"]
+    return {"stats": [{"type": kind, "values": values, "stats": column_stats(kind, values).model_dump()} for kind, values in columns],
+            "times": [{"text": t, "ms": time_value(t)} for t in times]}
+
+
+def test_table_cases_match_the_editor():
+    """The editor describes your own columns itself (table.ts). The cases it is tested against are
+    the backend's, so a column has the same statistics wherever they are counted."""
+    with open(TABLE_CASES_PATH, encoding="utf-8") as f:
+        stored = json.load(f)
+    now = json.loads(json.dumps(_table_cases()))
+    assert stored == now, "table-cases.json is out of date: regenerate it from _table_cases()"
+    assert {c["type"] for c in stored["stats"]} == {"number", "category", "text", "time"}
+    assert sum(t["ms"] is None for t in stored["times"]) >= 10 and sum(t["ms"] is not None for t in stored["times"]) >= 15
+    print(f"[stage27] the editor's table cases are the backend's own ({len(stored['stats'])} columns, {len(stored['times'])} dates)")
+
+
+def _table(spec: dict, **kw) -> TableView:
+    return mlc.dataset_table(GraphSpec.model_validate(spec), **kw)
+
+
+def _decode(pic: GalleryImage | dict) -> torch.Tensor:
+    p = pic if isinstance(pic, dict) else pic.model_dump()
+    px = _np.frombuffer(base64.b64decode(p["data"]), dtype=_np.uint8).reshape(p["h"], p["w"], p["c"])
+    return torch.from_numpy(px.copy()).permute(2, 0, 1)
+
+
+def _blobs(k: int = 6, classes: int = 4, **train) -> dict:
+    return {"nodes": [{"id": "in", "type": "Input", "params": {"shape": [k]}},
+                      {"id": "fc", "type": "Linear", "params": {"out_features": classes}},
+                      {"id": "out", "type": "Output", "params": {}}],
+            "edges": [["in", "fc"], ["fc", "out"]],
+            "train": {"dataset": "blobs", "samples": 300, "seed": 3, **train}}
+
+
+def test_every_dataset_is_a_table():
+    """Every dataset — synthetic, real, a text, your rows — is one kind of table: typed columns, the
+    rows training sees in their order, its very split, the classes by name, every column's numbers
+    over all the rows."""
+    rows = [[float(i % 5), float((i * 7) % 3), float(i % 3)] for i in range(60)]
+    cases = {
+        "blobs": (_blobs(), ["x1", "x2", "x3", "x4", "x5", "x6", "label"]),
+        "shells": (_blobs(k=3) | {"train": {"dataset": "shells", "samples": 200}}, ["x1", "x2", "x3", "label"]),
+        "tokens": ({**_your_gpt(), "train": {**_your_gpt()["train"], "dataset": "tokens", "samples": 120}}, ["tokens", "next"]),
+        "text": (_your_gpt(samples=150), ["window", "next"]),
+        "custom": (_blobs(k=2, classes=3) | {"train": {"dataset": "custom", "custom_rows": rows}}, ["x1", "x2", "label"]),
+        "mnist": (_library("cnn", "mnist", samples=500), ["image", "label"]),
+        "cifar10": (_library("cnn", "cifar10", samples=300), ["image", "label"]),
+        "wide": (_blobs(k=80), ["values", "label"]),
+    }
+    for name, (spec, columns) in cases.items():
+        g = GraphSpec.model_validate(spec)
+        v = mlc.dataset_table(g, limit=40)
+        assert [c.name for c in v.columns] == columns, (name, [c.name for c in v.columns])
+        in_shape, n_cls = mlc.trainer.data_shapes(g)
+        X, y_rows, groups = mlc.make_rows(g.train.dataset, in_shape, n_cls, g.train, torch.device("cpu"))
+        tr_i, va_i, te_i = split_rows(y_rows, groups, g.train.val_fraction, g.train.test_fraction, g.train.seed)
+        y = y_rows if y_rows.dim() == 1 else y_rows[:, -1]  # a language model's class: the character after the window
+        part = torch.zeros(len(y), dtype=torch.long)
+        part[va_i], part[te_i] = 1, 2
+        assert v.total == len(y) and v.matched == len(y) and v.parts == [len(tr_i), len(va_i), len(te_i)], (name, v.parts)
+        assert [r.index for r in v.rows] == list(range(40)) and [r.part for r in v.rows] == part[:40].tolist(), name
+        lab = v.label_column
+        assert lab == len(columns) - 1 and v.columns[lab].type == "category", name
+        classes = v.columns[lab].classes
+        assert [r.cells[lab] for r in v.rows] == [classes[int(c)] for c in y[:40]], name
+        assert sum(t.count for t in v.columns[lab].stats.top) + 0 == len(y) or v.columns[lab].stats.others, name
+        if len(classes) <= TOP_MAX:
+            assert [sum(p) for p in v.part_classes] == v.parts, name
+            assert v.part_classes[1] == torch.bincount(y[va_i], minlength=len(classes))[:len(classes)].tolist(), name
+        else:  # too many classes to count per part (a language model's tokens)
+            assert v.part_classes is None, name
+        kind = v.columns[0].type
+        if kind == "number":
+            flat = X.flatten(1).double()
+            for j in range(len(columns) - 1):
+                st = v.columns[j].stats
+                col = flat[:, j]
+                assert st.count == len(y) and abs(st.mean - float(col.mean())) < 1e-9 and abs(st.std - float(col.std(unbiased=False))) < 1e-9, (name, j)
+                assert st.min == float(col.min()) and st.max == float(col.max()) and sum(st.hist.counts) == len(y), (name, j)
+            got = torch.tensor([r.cells[:-1] for r in v.rows], dtype=torch.float64)
+            assert torch.allclose(got, flat[:40], rtol=1e-5, atol=1e-6), name  # six significant digits
+        elif kind == "image":
+            for r in v.rows[:6]:
+                want = (X[r.index].clamp(0, 1) * 255).round().to(torch.uint8)
+                assert torch.equal(_decode(r.cells[0]), want), name
+            st = v.columns[0].stats
+            assert st.shape == list(X.shape[1:]) and abs(st.mean - float(X.flatten(1).double().mean(1).mean())) < 1e-9, name
+        elif name == "wide":
+            assert v.rows[0].cells[0].endswith("… (+68)") and v.columns[0].stats is None, v.rows[0].cells[0]
+        else:  # a text's windows, the token ids
+            assert v.columns[0].type == "text" and v.columns[0].stats.count == len(y), name
+            if name == "text":
+                vocab = TX.text_vocab(g.train.text or "", n_cls)
+                assert v.rows[0].cells[0] == "".join(vocab[int(t)] for t in X[0].tolist()) and classes == list(vocab), name
+            else:
+                assert v.rows[0].cells[0] == " ".join(str(int(t)) for t in X[0].tolist()), name
+    print(f"[stage27] every dataset is a table: {len(cases)} kinds — the rows, split and classes training uses")
+
+
+def test_table_pages_filters_and_search():
+    """A table pages through all its rows: the pages together are every row once, in order; a part,
+    a class and a text found narrow them down, and the counts say how many are left."""
+    spec = _blobs(samples=300)
+    seen, off = [], 0
+    while True:
+        v = _table(spec, offset=off, limit=70, stats=False)
+        if not v.rows:
+            break
+        seen += [r.index for r in v.rows]
+        off += 70
+    assert seen == list(range(300)) and all(c.stats is None for c in v.columns), seen[-3:]
+    g = GraphSpec.model_validate(spec)
+    X, y, groups = mlc.make_rows("blobs", (6,), 4, g.train, torch.device("cpu"))
+    _tr, va, _te = split_rows(y, groups, g.train.val_fraction, g.train.test_fraction, g.train.seed)
+    val = _table(spec, part=1, limit=200)
+    assert val.matched == len(va) and [r.index for r in val.rows] == va.tolist() and {r.part for r in val.rows} == {1}
+    two = (y == 2).nonzero().flatten().tolist()
+    cls = _table(spec, label=2, limit=200)
+    assert cls.matched == len(two) and [r.index for r in cls.rows] == two and cls.total == 300
+    both = _table(spec, part=1, label=2, limit=200)
+    assert [r.index for r in both.rows] == sorted(set(two) & set(va.tolist()))
+    assert _table(spec, part=1, label=2, offset=1, limit=2).rows[0].index == both.rows[1].index
+    # a text found: windows of "Your text" holding a word (whatever its case)
+    gpt = _your_gpt(samples=200)
+    found = _table(gpt, search="NETWORK", limit=200, stats=False)
+    every = _table(gpt, limit=200, stats=False)
+    want = [r.index for r in every.rows if "network" in r.cells[0].lower()]
+    assert found.matched == len(want) > 0 and [r.index for r in found.rows] == want, (found.matched, len(want))
+    # in MNIST there is no text: a class's name is found
+    mn = _library("cnn", "mnist", samples=400)
+    sevens = _table(mn, search="7", limit=200, stats=False)
+    Xm, ym, _g = mlc.make_rows("mnist", (1, 28, 28), 10, GraphSpec.model_validate(mn).train, torch.device("cpu"))
+    assert sevens.matched == int((ym == 7).sum()) and all(r.cells[1] == "7" for r in sevens.rows)
+    assert _table(mn, search="zebra", stats=False).matched == 0
+    held = _table(mn, part=1, offset=3, limit=5, stats=False)
+    for r in held.rows:  # a page of one part: every picture is its own row's
+        assert torch.equal(_decode(r.cells[0]), (Xm[r.index].clamp(0, 1) * 255).round().to(torch.uint8)), r.index
+    print(f"[stage27] pages hold every row once; a part ({len(va)}), a class ({len(two)}), a word found ({len(want)} windows)")
+
+
+def test_your_data_split_preview():
+    """The data preview tells every row of your data which part it is in — the very split training
+    makes; a built-in dataset pages through its table instead."""
+    rows = [[float(i % 5), float((i * 7) % 3), float(i % 3)] for i in range(50)]
+    spec = _blobs(k=2, classes=3) | {"train": {"dataset": "custom", "custom_rows": rows, "val_fraction": 0.2, "test_fraction": 0.2}}
+    p = mlc.data_preview(GraphSpec.model_validate(spec))
+    y = torch.tensor([int(r[-1]) for r in rows])
+    _tr, va, te = split_rows(y, None, 0.2, 0.2, 0)
+    want = [0] * 50
+    for i in va.tolist():
+        want[i] = 1
+    for i in te.tolist():
+        want[i] = 2
+    assert p.parts == want and (p.train_samples, p.val_samples, p.test_samples) == (want.count(0), want.count(1), want.count(2))
+    assert mlc.data_preview(GraphSpec.model_validate(_blobs())).parts is None
+    print(f"[stage27] your rows' parts: {want.count(0)} training, {want.count(1)} validation, {want.count(2)} test — training's split")
+
+
+def test_projects_keep_your_data_as_a_table():
+    """Format 3 keeps your data as a table: an older project's rows become one (columns x1 … xk and
+    label); a table of numbers, words, dates and empty cells is saved and opened back exactly; a
+    broken table is refused, saying what is wrong."""
+    old = {"format": "mlconstructor.project", "version": 2, "name": "old", "graph": {"nodes": [], "edges": []},
+           "train": {"dataset": "custom", "custom_rows": [[1, 2.5, 0], [3, 4, 1]]}, "editor": {"custom_text": "1, 2.5, 0\n3, 4, 1"}}
+    r = mlc.normalize_project(old)
+    assert r.migrated_from == 2 and r.project.version == 3 and r.warnings[0].code == "migrated"
+    assert r.project.data.model_dump() == {"columns": [{"name": "x1", "type": "number"}, {"name": "x2", "type": "number"},
+                                                       {"name": "label", "type": "category"}], "rows": [[1, 2.5, 0], [3, 4, 1]]}
+    assert r.project.train.custom_rows is None and r.project.editor.custom_text == ""
+    bare = mlc.normalize_project({"nodes": [], "edges": [], "train": {"dataset": "custom", "custom_rows": [[1, 0], [2, 1, 9]]}})
+    assert [c.name for c in bare.project.data.columns] == ["x1", "x2", "label"] and bare.project.data.rows[0] == [1, 0, None]
+    # a format-3 file written by hand with rows under train.custom_rows: they become the table
+    hand = mlc.normalize_project({**old, "version": 3})
+    assert hand.migrated_from is None and hand.project.data.rows == [[1, 2.5, 0], [3, 4, 1]] and hand.project.train.custom_rows is None
+    table = {"columns": [{"name": "length", "type": "number"}, {"name": "species", "type": "category"},
+                         {"name": "note", "type": "text"}, {"name": "when", "type": "time"}],
+             "rows": [[5.1, "setosa", "ok", "2024-03-01"], [None, "virginica", None, "01.03.2024 14:30"],
+                      [7, 3, "très bien, «да»\nline 2", None]]}
+    project = ProjectFile.model_validate({"name": "Таблица", "train": {"dataset": "custom"}, "data": table})
+    with tempfile.TemporaryDirectory() as root:
+        mlc.save_project("tbl", project, root=root)
+        with open(os.path.join(root, "tbl.mlc.json"), encoding="utf-8") as f:
+            text = f.read()
+        assert "\n" not in text.strip(), "a table is written compactly"
+        back = mlc.load_project("tbl", root=root)
+        assert back.migrated_from is None and back.project.data.model_dump() == table
+        assert type(back.project.data.rows[2][0]) is int and type(back.project.data.rows[0][0]) is float
+    for bad, words in [({"columns": [{"name": "a"}], "rows": [[1, 2]]}, "row 1 has 2 cells"),
+                       ({"columns": [{"name": "a"}, {"name": "a"}], "rows": []}, "two columns are called"),
+                       ({"columns": [{"name": "a", "type": "colour"}], "rows": []}, "data.columns.0.type"),
+                       ({"columns": [{"name": ""}], "rows": []}, "data.columns.0.name"),
+                       ({"columns": [{"name": "a"}], "rows": [[1]] * (MAX_TABLE_ROWS + 1)}, "at most 10000 rows")]:
+        try:
+            mlc.normalize_project({**old, "version": 3, "train": {}, "data": bad})
+            raise AssertionError(f"accepted a broken table: {bad['columns']}")
+        except ValueError as exc:
+            assert words in str(exc), (words, str(exc))
+    print("[stage27] format 3: older rows become a table; numbers, words, dates and empty cells saved and opened back exactly")
+
+
+def test_stage27_http():
+    """/data/table over HTTP: MNIST's pictures a page at a time, CIFAR-10's classes in Russian, a
+    page too long refused, a network that does not build said so; API level 27."""
+    st, v = _post("/data/table", {"spec": _library("cnn", "mnist", samples=300), "limit": 8, "part": 0})
+    assert st == 200 and v["columns"][0]["type"] == "image" and len(v["rows"]) == 8 and v["rows"][0]["cells"][0]["w"] == 28, v
+    assert {r["part"] for r in v["rows"]} == {0} and v["columns"][1]["stats"]["count"] == 300
+    raw = json.dumps({"spec": _library("cnn", "cifar10", samples=200), "limit": 3}).encode()
+    st, ru = _asgi("POST", "/data/table", raw, extra_headers=[(b"accept-language", b"ru")])
+    assert st == 200 and ru["columns"][1]["classes"][:2] == ["самолёт", "автомобиль"] and _CYR.search(ru["dataset_name"] + ru["description"]), ru["columns"][1]
+    assert all(t["value"] in ru["columns"][1]["classes"] for t in ru["columns"][1]["stats"]["top"])
+    st, bad = _post("/data/table", {"spec": _blobs(), "limit": 500})
+    assert st == 422, bad
+    broken = _blobs()
+    broken["edges"] = [["in", "fc"]]  # the Output is left unconnected
+    st, err = _post("/data/table", {"spec": broken})
+    assert st == 422 and err["error"]["code"], err
+    st, health = _asgi("GET", "/health")
+    assert health["api"] == mlc.API_LEVEL == 27
+    print("[stage27] HTTP /data/table: pictures by the page, classes in Russian, limits kept; API 27")
+
+
 if __name__ == "__main__":
     test_layer_catalog()
     test_build_summary_shapes()
@@ -4710,8 +5003,15 @@ if __name__ == "__main__":
     test_inspect_tells_what_is_confused()
     test_activations_show_every_convolution()
     test_inside_views_work_for_the_library_on_mnist_and_cifar10()
+    test_columns_are_described_by_their_type()
+    test_table_cases_match_the_editor()
+    test_every_dataset_is_a_table()
+    test_table_pages_filters_and_search()
+    test_your_data_split_preview()
+    test_projects_keep_your_data_as_a_table()
+    test_stage27_http()
     print(
         "\nALL CHECKS PASSED (v1 + Stage 1 + Stage 2 + Stage 3 + Stage 4 + Stage 5 + Stage 6 "
         "+ Stage 7 + Stage 8 + Stage 9 + Stage 10 offline + Stage 11 + Stage 12 + Stage 13 + Stage 14 "
-        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22 + Stage 23 + Stage 24 + Stage 25 + Stage 26)"
+        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22 + Stage 23 + Stage 24 + Stage 25 + Stage 26 + Stage 27)"
     )

@@ -17,6 +17,7 @@ import {
   inject,
   input,
   model,
+  output,
   signal,
   untracked,
   viewChild,
@@ -24,9 +25,11 @@ import {
 
 import { ApiService } from '../core/api.service';
 import type {
+  ColumnMapping,
   ColumnStats,
   ColumnType,
   DataTable,
+  MappedColumn,
   GalleryImage,
   GraphSpec,
   TableCell,
@@ -62,15 +65,43 @@ import {
   timeValue,
   toCsv,
   toJson,
-  trainRows,
   windowOf,
   type FilterOp,
   type ParsedTable,
   type RowFilter,
 } from '../core/table';
+import {
+  applyFix,
+  checkWiring,
+  defaultMapping,
+  ENCODES,
+  FILLS,
+  renameInWiring,
+  SCALES,
+  setColumnWiring,
+  type NetInfo,
+  type WiringFix,
+  type WiringIssue,
+  unwire,
+  wireInput,
+  wireTarget,
+  wiringFits,
+  wiringFixText,
+  wiringIssueText,
+  wiringOk,
+  wiringSummary,
+} from '../core/mapping';
 import { PictureCanvas } from './pictures';
 
-export type SheetView = 'table' | 'grid' | 'chart' | 'columns';
+export type SheetView = 'table' | 'wiring' | 'grid' | 'chart' | 'columns';
+/** Stage 28 — where a dragged column is dropped: the Input (before `at`), the target, or left out */
+export type WireZone = 'input' | 'target' | 'none';
+/** a change of the graph a wiring fix asks for (the editor applies it) */
+export interface GraphFix {
+  node: string;
+  param: string;
+  value: unknown;
+}
 type Shown = number | string | GalleryImage | null;
 
 export interface ShownRow {
@@ -103,7 +134,7 @@ const range = (a: number, b: number) => Array.from({ length: Math.max(0, b - a) 
   standalone: true,
   imports: [PictureCanvas],
   templateUrl: './data-sheet.html',
-  styleUrls: ['./data-sheet.scss'],
+  styleUrls: ['./data-sheet.scss', './data-sheet-wiring.scss'],
 })
 export class DataSheet {
   private readonly api = inject(ApiService);
@@ -118,6 +149,17 @@ export class DataSheet {
   readonly parts = input<number[] | null>(null);
   /** what a saved file is called */
   readonly fileName = input<string>('data');
+  /** Stage 28 — which columns feed the network's Input and which is the target (null: Stage 9's rule) */
+  readonly mapping = model<ColumnMapping | null>(null);
+  /** the network: its Input (and width), its outputs — the wiring is checked against them */
+  readonly net = input<NetInfo | null>(null);
+  /** a wiring fix that changes the graph (the Input's shape, the last layer's outputs) */
+  readonly graphFix = output<GraphFix>();
+  readonly SCALES = SCALES;
+  readonly ENCODES = ENCODES.filter((e) => e !== 'auto');
+  readonly FILLS = FILLS;
+  readonly TASKS = ['auto', 'classification', 'regression'] as const;
+  readonly LOSSES = ['mse', 'mae'] as const;
 
   readonly remote = computed(() => this.spec() !== null);
   readonly EDIT_TYPES = EDIT_TYPES;
@@ -272,7 +314,7 @@ export class DataSheet {
     return this.remote() && j !== null ? (this.meta()?.columns[j]?.classes ?? null) : null;
   });
   readonly views = computed<SheetView[]>(() => {
-    const out: SheetView[] = ['table'];
+    const out: SheetView[] = this.remote() ? ['table'] : ['table', 'wiring'];
     if (this.hasPictures()) out.push('grid');
     if (!this.remote() && this.columns().some((c) => c.type === 'number')) out.push('chart');
     out.push('columns');
@@ -356,38 +398,140 @@ export class DataSheet {
     return out.length <= TOP_MAX ? out : [];
   });
 
-  // ================================================================== training on your table
-  readonly train = computed(() => {
+  // ================================================================== your table wired to the network (Stage 28)
+  /** the wiring in use: your own, else Stage 9's rule */
+  readonly wiring = computed<ColumnMapping>(() => this.mapping() ?? defaultMapping(this.table()));
+  readonly summary = computed(() => {
     const t = this.table();
-    return this.remote() || !t ? null : trainRows(t);
+    return t && !this.remote() ? wiringSummary(t, this.wiring()) : null;
   });
+  readonly issues = computed<WiringIssue[]>(() => {
+    const t = this.table();
+    return t && !this.remote() && t.columns.length ? checkWiring(t, this.wiring(), this.net()) : [];
+  });
+  readonly errors = computed(() => this.issues().filter((i) => i.level === 'error'));
+  /** the columns neither feeding the Input nor the target */
+  readonly unwired = computed(() => {
+    const m = this.wiring();
+    const used = new Set([...m.inputs.map((x) => x.column), ...(m.target ? [m.target] : [])]);
+    return this.columns().filter((c) => !used.has(c.name));
+  });
+  readonly dropZone = signal<WireZone | null>(null);
+  private dragged: string | null = null;
 
+  /** What training takes from your table, or why it cannot yet. */
   trainText(): string {
-    const r = this.train();
-    const T = this.T().table;
-    if (!r) return '';
-    if (r.ok) return T.trainOk(T.rows(r.rows.length, this.fmtInt(r.rows.length)), (r.rows[0]?.length ?? 1) - 1);
-    const p = r.problem;
-    const cols = this.columns();
-    if (p.kind === 'empty') return T.probEmpty;
-    if (p.kind === 'columns') return T.probColumns;
-    if (p.kind === 'feature') return T.probFeature(p.row + 1, cols[p.col]?.name ?? '');
-    return T.probLabel(p.row + 1);
+    const s = this.summary();
+    const T = this.T().wiring;
+    if (!s) return '';
+    const errs = this.errors();
+    if (errs.length) return `${T.errors(errs.length)}: ${this.issueText(errs[0])}`;
+    const what = s.task === 'regression' ? T.regression : T.classes(s.classes?.length ?? 0, this.classList(s.classes ?? []));
+    return T.trainTakes(this.T().table.rows(s.rows.length, this.fmtInt(s.rows.length)), s.features.length, this.wiring().target ?? '', what);
   }
 
-  /** The row (counted from 1) a problem of training names, if it names one. */
-  problemRow(): number | null {
-    const r = this.train();
-    if (!r || r.ok || (r.problem.kind !== 'feature' && r.problem.kind !== 'label')) return null;
-    return r.problem.row + 1;
-  }
+  readonly trainOk = computed(() => wiringOk(this.issues()));
 
   /** The classes' names and the numbers training gives them: cat → 0, dog → 1 (the first dozen). */
-  namedClasses(): string | null {
-    const r = this.train();
-    if (!r || !r.ok || !r.classes) return null;
-    const list = r.classes.slice(0, 12).map((n, i) => `${this.show(n)} → ${i}`);
-    return list.join(', ') + (r.classes.length > 12 ? ', …' : '');
+  classList(names: readonly string[]): string {
+    const list = names.slice(0, 12).map((n, i) => `${this.show(n)} → ${i}`);
+    return list.join(', ') + (names.length > 12 ? ', …' : '');
+  }
+
+  /** The table row (counted from 1) where an empty cell of a column stops training, if there is one. */
+  problemRow(): number | null {
+    const e = this.errors()[0];
+    const t = this.table();
+    const s = this.summary();
+    if (!e || e.code !== 'missing' || !t || !s) return null;
+    const j = t.columns.findIndex((c) => c.name === e.column);
+    const row = s.rows.find((i) => isMissing(t.rows[i][j]) || !fits(t.columns[j].type, t.rows[i][j]));
+    return row === undefined ? null : row + 1;
+  }
+
+  // ---- wiring the columns
+  private setWiring(m: ColumnMapping): void {
+    this.mapping.set(m);
+  }
+
+  toInput(column: string, at?: number): void {
+    this.setWiring(wireInput(this.wiring(), column, at));
+  }
+
+  toTarget(column: string): void {
+    this.setWiring(wireTarget(this.wiring(), column));
+  }
+
+  leaveOut(column: string): void {
+    this.setWiring(unwire(this.wiring(), column));
+  }
+
+  setWire(column: string, patch: Partial<MappedColumn>): void {
+    this.setWiring(setColumnWiring(this.wiring(), column, patch));
+  }
+
+  setTask(v: string): void {
+    this.setWiring({ ...this.wiring(), task: v as ColumnMapping['task'] });
+  }
+
+  setLoss(v: string): void {
+    this.setWiring({ ...this.wiring(), loss: v as ColumnMapping['loss'] });
+  }
+
+  colType(name: string): ColumnType | undefined {
+    return this.columns().find((c) => c.name === name)?.type;
+  }
+
+  onDragStart(ev: DragEvent, column: string): void {
+    this.dragged = column;
+    ev.dataTransfer?.setData('text/plain', column);
+    if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move';
+  }
+
+  onDragOver(ev: DragEvent, zone: WireZone): void {
+    ev.preventDefault();
+    if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+    if (this.dropZone() !== zone) this.dropZone.set(zone);
+  }
+
+  onDragLeave(zone: WireZone): void {
+    if (this.dropZone() === zone) this.dropZone.set(null);
+  }
+
+  /** A column dropped on the Input (before the row `at`), the target, or back among the columns. */
+  onDrop(ev: DragEvent, zone: WireZone, at?: number): void {
+    ev.preventDefault();
+    ev.stopPropagation();
+    const column = ev.dataTransfer?.getData('text/plain') || this.dragged;
+    this.dragged = null;
+    this.dropZone.set(null);
+    if (!column || !this.columns().some((c) => c.name === column)) return;
+    if (zone === 'input') this.toInput(column, at);
+    else if (zone === 'target') this.toTarget(column);
+    else this.leaveOut(column);
+  }
+
+  // ---- the checks
+  fix(f: WiringFix): void {
+    const t = this.table();
+    if (!t) return;
+    if (f.id === 'set_input' || f.id === 'set_outputs') {
+      if (f.node && f.param) this.graphFix.emit({ node: f.node, param: f.param, value: f.value });
+      return;
+    }
+    this.setWiring(applyFix(t, this.wiring(), f));
+  }
+
+  issueText(i: WiringIssue): string {
+    return wiringIssueText(this.T().wiring, i, (v) => this.show(v), (n) => this.fmtInt(n));
+  }
+
+  fixText(f: WiringFix): string {
+    return wiringFixText(this.T().wiring, f, this.columns()[this.columns().length - 1]?.name ?? '');
+  }
+
+  levelName(i: WiringIssue): string {
+    return this.T().wiring.level[i.level];
   }
 
   /** The row a problem names: every filter off, scrolled to it, marked. */
@@ -539,6 +683,9 @@ export class DataSheet {
     }
     this.problem.set(null);
     this.apply(next);
+    // Stage 28: a wiring naming columns the new table lacks starts over from the default rule
+    const m = this.mapping();
+    if (m && !wiringFits(next, m)) this.mapping.set(null);
     const lines = [T.read(T.rows(r.table.rows.length, this.fmtInt(r.table.rows.length)), r.table.columns.length, r.format.toUpperCase())];
     if (!r.header && r.format !== 'json') lines.push(T.noHeader);
     if (r.dropped) lines.push(T.dropped(this.fmtInt(r.dropped)));
@@ -690,7 +837,10 @@ export class DataSheet {
       return;
     }
     this.colNameError.set(null);
+    const before = t.columns[j].name;
     this.apply(next);
+    const m = this.mapping();
+    if (m) this.mapping.set(renameInWiring(m, before, next.columns[j].name)); // Stage 28: the wiring follows
   }
 
   setColType(type: string): void {
@@ -727,6 +877,8 @@ export class DataSheet {
     const t = this.table();
     const j = this.pickedCol();
     if (!t || j === null) return;
+    const m = this.mapping();
+    if (m) this.mapping.set(unwire(m, t.columns[j].name)); // Stage 28: a deleted column is wired no more
     this.apply(deleteColumn(t, j));
     this.pickedCol.set(null);
     this.sort.set(null);
@@ -899,6 +1051,7 @@ export class DataSheet {
 
   viewName(v: SheetView): string {
     const T = this.T().table;
+    if (v === 'wiring') return this.T().wiring.view;
     return v === 'table' ? T.viewTable : v === 'grid' ? T.viewGrid : v === 'chart' ? T.viewChart : T.viewColumns;
   }
 

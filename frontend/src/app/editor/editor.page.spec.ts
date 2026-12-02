@@ -50,11 +50,19 @@ const PIC = { label: '', w: 2, h: 2, c: 1, data: 'AP+AQA==' };
 class FakeApi {
   diagnosed: GraphSpec[] = [];
   layerCalls = 0;
-  predicted: { spec: GraphSpec; run_id: string; input?: unknown[]; image?: unknown[] }[] = [];
+  predicted: { spec: GraphSpec; run_id: string; input?: unknown[]; image?: unknown[]; row?: unknown[] }[] = [];
   /** what /predict answers: run id -> probabilities */
   answers: Record<string, number[]> = {};
-  predict(req: { spec: GraphSpec; run_id: string; input?: unknown[]; image?: unknown[] }) {
+  /** Stage 28 — a run that predicts a number: run id -> its value */
+  values: Record<string, number> = {};
+  predict(req: { spec: GraphSpec; run_id: string; input?: unknown[]; image?: unknown[]; row?: unknown[] }) {
     this.predicted.push(req);
+    if (req.run_id in this.values) {
+      return of({
+        ok: true, run_id: req.run_id, task: 'regression', value: this.values[req.run_id], target: req.spec.train?.mapping?.target ?? null,
+        probs: [], labels: [], top: [], prediction: 0, confidence: 0, input_used: null, note: null,
+      });
+    }
     const probs = this.answers[req.run_id] ?? [0.1, 0.6, 0.25, 0.05];
     const order = probs.map((_, i) => i).sort((a, b) => probs[b] - probs[a] || a - b);
     return of({
@@ -114,13 +122,18 @@ class FakeApi {
   dataPreview(spec: GraphSpec) {
     this.previewed.push(spec);
     const custom = spec.train?.dataset === 'custom';
-    const rows = (spec.train?.custom_rows ?? []) as number[][];
+    const rows = (spec.train?.table?.rows ?? spec.train?.custom_rows ?? []) as unknown[][]; // Stage 28: your table
     const parts = custom ? rows.map((_, i) => (i % 5 === 1 ? 1 : i % 5 === 3 ? 2 : 0)) : null;
     const count = (p: number) => (parts ? parts.filter((x) => x === p).length : [240, 40, 20][p]);
+    // Stage 28: your table as wired — the task and the classes its target gives (the network may give more scores)
+    const table = spec.train?.table;
+    const tj = table ? table.columns.findIndex((c) => c.name === spec.train?.mapping?.target) : -1;
+    const task = tj >= 0 ? (table!.columns[tj].type === 'number' ? 'regression' : 'classification') : null;
+    const classes = task === 'classification' ? [...new Set(table!.rows.map((r) => String(r[tj])))].sort() : null;
     return of({
       dataset: custom ? 'custom' : 'mnist', dataset_name: custom ? 'Your data' : 'MNIST (digits)', description: 'the rows',
-      input_shape: [2], dtype: 'float32', num_classes: 3, num_samples: custom ? rows.length : 300, feature_count: 2, rows: [],
-      train_samples: count(0), val_samples: count(1), test_samples: count(2), parts,
+      input_shape: [2], dtype: 'float32', num_classes: custom ? 10 : 3, num_samples: custom ? rows.length : 300, feature_count: 2, rows: [],
+      train_samples: count(0), val_samples: count(1), test_samples: count(2), parts, task, classes,
     });
   }
   /** a thousand MNIST-like rows: a picture and its digit, every fifth one held out */
@@ -160,13 +173,23 @@ class FakeApi {
   }
   diagnose(spec: GraphSpec) {
     this.diagnosed.push(spec);
-    // Stage 27: "your data" without rows training can take is refused, as the backend refuses it
-    const noRows = spec.train?.dataset === 'custom' && !(spec.train?.custom_rows as unknown[] | undefined)?.length;
+    // Stage 27: "your data" without rows is refused, as the backend refuses it (Stage 28: the rows of your table)
+    const custom = spec.train?.dataset === 'custom';
+    const noRows = custom && !spec.train?.table?.rows.length && !(spec.train?.custom_rows as unknown[] | undefined)?.length;
     const problems = noRows
       ? [{ code: 'custom_missing', severity: 'error', category: 'data', title: 'No rows yet', message: 'the custom dataset needs rows', why: '', todo: '',
            terms: {}, node_id: null, edge: null, inner: null, param: null, fixes: [] }]
       : [];
-    return of({ ok: !noRows, problems, warnings: [], build: null, train_issue: null, shapes: {} });
+    // Stage 28: on your table, the Output's shape — what the wiring's checks compare the classes with
+    const shapes: Record<string, number[]> = {};
+    if (custom) {
+      for (const out of spec.nodes.filter((n) => n.type === 'Output')) {
+        const src = spec.edges.find((e) => e[1] === out.id)?.[0];
+        const lin = spec.nodes.find((n) => n.id === src && n.type === 'Linear');
+        if (lin) shapes[out.id] = [Number(lin.params['out_features'])];
+      }
+    }
+    return of({ ok: !noRows, problems, warnings: [], build: null, train_issue: null, shapes });
   }
   connectionOptions(_spec: GraphSpec, source: string, target: string) {
     return of({
@@ -1088,19 +1111,22 @@ describe('datasets as tables (Stage 27)', () => {
       ['Max', '41', 'Oslo', '2023-11-30'],
     ]);
     expect(text('.ds-count')).toBe('4 of 4 rows');
-    expect(text('.ds-train-text')).toBe('Row 1, column «name»: not a number — every feature must be one (or delete the column).');
+    // Stage 28: wired by Stage 9's rule (the last column is the target, text feeds nothing) — and checked
+    const WHY = '2 problems to fix before training: «age» has 1 empty cell among the rows that train.';
+    expect(text('.ds-train-text')).toBe(WHY);
     expect(host.querySelector('.ds-train')!.classList.contains('bad')).toBe(true);
     ed.onTrain(); // training refuses, saying why
     await settle();
-    expect(ed.runError()).toBe('Row 1, column «name»: not a number — every feature must be one (or delete the column).');
+    expect(ed.runError()).toBe(WHY);
+    button('Show', sheet()).click(); // the row with the empty cell, marked
+    await settle();
+    expect(text('.ds-row.flash .ds-td')).toBe('Eve');
     await new Promise((r) => setTimeout(r, 700)); // the live check runs once editing stops
     await settle();
-    const told = ed.diagnosis()!.problems[0]; // the backend's "no rows yet", told in the table's words
-    expect([told.code, told.title, told.message]).toEqual([
-      'custom_missing',
-      'Training cannot take your table yet',
-      'Row 1, column «name»: not a number — every feature must be one (or delete the column).',
-    ]);
+    const asked = api.diagnosed.at(-1)!; // the backend checks the table as wired (and says so with its own codes)
+    expect(asked.train.table).toEqual(ed.customTable());
+    expect(asked.train.mapping).toEqual({ inputs: [{ column: 'age' }, { column: 'city' }], target: 'joined' });
+    expect('custom_rows' in asked.train).toBe(false);
     expect(api.previewed).toHaveLength(0); // nothing to check against the network yet
   });
 
@@ -1108,13 +1134,25 @@ describe('datasets as tables (Stage 27)', () => {
     await openCustom();
     await paste(IRIS);
     expect(types()).toEqual(['num', 'num', 'cat']);
-    expect(text('.ds-train-text')).toBe('Training takes 5 rows with 2 features each.');
-    expect(text('.ds-classes')).toBe('The classes by name: setosa → 0, versicolor → 1, virginica → 2.');
-    await new Promise((r) => setTimeout(r, 450)); // the preview follows the edit once typing stops
+    // the example network reads 28×28 pictures: the check offers its Input the two numbers instead
+    expect(text('.ds-train-text')).toBe('1 problem to fix before training: The inputs give 2 features, but the Input takes 784.');
+    expect(api.previewed).toHaveLength(0);
+    button('Show the wiring', sheet()).click();
+    await settle();
+    button('Set the Input to 2', sheet()).click();
+    await settle();
+    expect(ed.nodes().find((n) => n.id === 'input_1')!.params['shape']).toEqual([2]);
+    expect(ed.canUndo()).toBe(true); // a change of the network: one undo step
+    expect(text('.ds-train-text')).toBe('Training takes 5 rows: 2 features → «species» (3 classes: setosa → 0, versicolor → 1, virginica → 2).');
+    await new Promise((r) => setTimeout(r, 450)); // the preview follows once the wiring is fine
     await settle();
     const asked = api.previewed.at(-1)!;
-    expect(asked.train.custom_rows).toEqual([[5.1, 1.4, 0], [7, 4.7, 1], [6.3, 6, 2], [4.9, 1.4, 0], [6.4, 4.5, 1]]);
-    expect(page().toSpec().train.custom_rows).toEqual(asked.train.custom_rows);
+    expect(asked.train.table).toEqual(ed.customTable());
+    expect(asked.train.mapping).toEqual({ inputs: [{ column: 'sepal' }, { column: 'petal' }], target: 'species' });
+    expect(page().toSpec().train.table).toEqual(asked.train.table);
+    expect(texts('.dp-facts span')[2]).toBe('3 classes'); // the table's classes, not the network's 10 scores
+    button('Table', sheet()).click();
+    await settle();
     expect(texts('.ds-row .ds-chip')).toEqual(['training', 'new data', 'training', 'final test', 'training']);
     expect(texts('.ds-sp')).toEqual(['training · 3 · 60%', 'new data · 1 · 20%', 'final test · 1 · 20%']);
     // saved with the project as its table — and opened back from it
@@ -1127,13 +1165,14 @@ describe('datasets as tables (Stage 27)', () => {
     ]);
     expect(file.data!.rows[1]).toEqual([7, 4.7, 'versicolor']);
     expect('custom_rows' in file.train).toBe(false);
+    expect('mapping' in file.train).toBe(false); // the wiring as Stage 9's rule makes it: nothing to keep
     page().applySnapshot({ ...fromProjectFile(JSON.parse(JSON.stringify(file))), table: null });
     await settle();
     expect(ed.customTable()).toBeNull();
     page().applySnapshot(fromProjectFile(JSON.parse(JSON.stringify(file))));
     await settle();
     expect(ed.customTable()).toEqual(file.data);
-    expect(page().toSpec().train.custom_rows).toEqual(asked.train.custom_rows);
+    expect(page().toSpec().train.mapping).toEqual(asked.train.mapping);
   });
 
   it('edits cells, adds and deletes rows and columns — and undoes every edit', async () => {
@@ -1340,11 +1379,284 @@ describe('datasets as tables (Stage 27)', () => {
     await settle();
     await openCustom();
     await paste(PEOPLE, 'Заменить таблицу');
-    expect(texts('.ds-view')).toEqual(['Таблица', 'График', 'Колонки']);
+    expect(texts('.ds-view')).toEqual(['Таблица', 'Связи', 'График', 'Колонки']);
     expect(types()).toEqual(['текст', 'чис', 'кат', 'время']);
     expect(text('.ds-count')).toBe('4 из 4 строк');
     expect(texts('.ds-notice')).toEqual(['Прочитано: 4 строки × 4 колонки (CSV).']);
     expect((host.querySelector('.ds-search') as HTMLInputElement).placeholder).toBe('Найти в таблице…');
-    expect(text('.ds-train-text')).toBe('Строка 1, колонка «name»: не число, а признаки должны быть числами (или удалите колонку).');
+    expect(text('.ds-train-text')).toBe('2 проблемы нужно исправить до обучения: В «age» среди строк обучения 1 пустая ячейка.');
+  });
+});
+
+describe('your table wired to the network (Stage 28)', () => {
+  type Snap = { snapshot(): EditorSnapshot; applySnapshot(s: EditorSnapshot): void; toSpec(): GraphSpec };
+  type Remember = { rememberRun(r: unknown, spec: GraphSpec): void };
+  const page = () => ed as unknown as Snap;
+  const text = (sel: string, scope: ParentNode = host) => (scope.querySelector(sel)?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const texts = (sel: string, scope: ParentNode = host) =>
+    [...scope.querySelectorAll(sel)].map((e) => (e.textContent ?? '').replace(/\s+/g, ' ').trim());
+  const sheet = () => host.querySelector('mlc-data-sheet') as HTMLElement;
+  function setValue(el: Element | null, value: string, ev = 'input'): void {
+    (el as HTMLInputElement).value = value;
+    el!.dispatchEvent(new Event(ev));
+  }
+  async function openWith(csv: string): Promise<void> {
+    ed.setDataset('custom');
+    ed.openData();
+    await settle();
+    (host.querySelector('.ds-paste-btn') as HTMLButtonElement).click();
+    await settle();
+    setValue(host.querySelector('.ds-paste-ta'), csv);
+    await settle();
+    button('Replace the table', sheet()).click();
+    await settle();
+    button('Wiring', sheet()).click();
+    await settle();
+  }
+  /** the live check, once editing stops: the Output's shape comes back with it */
+  async function checked(): Promise<void> {
+    await new Promise((r) => setTimeout(r, 700));
+    await settle();
+  }
+  /** an issue's line: its level, then its words */
+  const issues = () => texts('.wr-issue .wr-level').map((lv, i) => `${lv}: ${texts('.wr-issue .wr-text')[i]}`);
+  const fixButtons = () => texts('.wr-fix');
+  /** a row's parts, one space apart (Angular drops the spaces between tags) */
+  const kv = (sel: string) =>
+    [...host.querySelectorAll(sel)].map((e) => [...e.children].map((c) => (c.textContent ?? '').trim()).filter(Boolean).join(' '));
+  const IRIS = 'sepal,petal,species\n5.1,1.4,setosa\n7.0,4.7,versicolor\n6.3,6.0,virginica\n4.9,1.4,setosa\n6.4,4.5,versicolor\n';
+  const PRICES = 'size,city,price\n50,north,150.5\n70,south,210\n65,north,190\n90,south,280\n40,north,120\n80,south,240\n';
+
+  it('wires the columns by dragging them — or with their buttons — and how each becomes numbers', async () => {
+    await openWith(IRIS);
+    expect(texts('.ds-view')).toEqual(['Table', 'Wiring', 'Chart', 'Columns']);
+    expect(text('.wr-input .wr-h')).toBe('Input «input_1» 2 features of 784');
+    expect(host.querySelector('.wr-input .wr-width')!.classList.contains('bad')).toBe(true);
+    expect(texts('.wr-input .wr-row .wr-name')).toEqual(['sepal', 'petal']);
+    expect(text('.wr-target .wr-name')).toBe('species');
+    expect(text('.wr-all')).toBe('Every column is wired.');
+    expect(text('.wr-what')).toBe('3 classes: setosa → 0, versicolor → 1, virginica → 2');
+    // petal dragged off the Input, back among the columns
+    const dt = fakeDataTransfer();
+    dragEvent(host.querySelectorAll('.wr-input .wr-row')[1], 'dragstart', dt);
+    const cols = host.querySelector('.wr-cols')!;
+    expect(dragEvent(cols, 'dragover', dt).defaultPrevented).toBe(true); // the zone takes it
+    await settle();
+    expect(cols.classList.contains('over')).toBe(true);
+    dragEvent(cols, 'drop', dt);
+    await settle();
+    expect(ed.customMapping()).toEqual({ inputs: [{ column: 'sepal' }], target: 'species' });
+    expect(texts('.wr-cols .wr-chip .wr-name')).toEqual(['petal']);
+    expect(cols.classList.contains('over')).toBe(false);
+    // …and dropped on the Input's first row: it goes before it
+    const dt2 = fakeDataTransfer();
+    dragEvent(host.querySelector('.wr-cols .wr-chip')!, 'dragstart', dt2);
+    dragEvent(host.querySelector('.wr-input')!, 'dragover', dt2);
+    dragEvent(host.querySelector('.wr-input .wr-row')!, 'drop', dt2);
+    await settle();
+    expect(ed.customMapping()!.inputs.map((x) => x.column)).toEqual(['petal', 'sepal']);
+    // how each becomes numbers: sepal on the z-score, petal through log(1 + x)
+    setValue(host.querySelectorAll('.wr-input .wr-scale')[1], 'zscore', 'change');
+    await settle();
+    const log = host.querySelectorAll<HTMLInputElement>('.wr-input .wr-log input')[0];
+    log.checked = true;
+    log.dispatchEvent(new Event('change'));
+    await settle();
+    expect(ed.customMapping()!.inputs).toEqual([{ column: 'petal', log: true }, { column: 'sepal', scale: 'zscore' }]);
+    // the buttons: petal made the target (it leaves the Input), then species back as the target
+    (host.querySelector('.wr-input .wr-row .wr-out') as HTMLButtonElement).click(); // petal left out
+    await settle();
+    (host.querySelector('.wr-cols .wr-chip .wr-to-target') as HTMLButtonElement).click(); // petal the target
+    await settle();
+    expect(ed.customMapping()).toEqual({ inputs: [{ column: 'sepal', scale: 'zscore' }], target: 'petal' });
+    expect(text('.wr-what')).toBe('a number to predict — regression'); // a number: the task follows the target
+    expect(texts('.wr-cols .wr-chip .wr-name')).toEqual(['species']);
+    (host.querySelector('.wr-cols .wr-chip .wr-to-target') as HTMLButtonElement).click(); // species again
+    await settle();
+    (host.querySelector('.wr-cols .wr-chip .wr-to-input') as HTMLButtonElement).click(); // petal to the Input
+    await settle();
+    expect(ed.customMapping()).toEqual({ inputs: [{ column: 'sepal', scale: 'zscore' }, { column: 'petal' }], target: 'species' });
+    // renamed in the table, a column stays wired
+    button('Table', sheet()).click();
+    await settle();
+    (host.querySelectorAll<HTMLButtonElement>('.ds-th-name')[1]).click();
+    await settle();
+    setValue(host.querySelector('.ds-col-name'), 'petal_cm', 'change');
+    await settle();
+    expect(ed.customMapping()!.inputs.map((x) => x.column)).toEqual(['sepal', 'petal_cm']);
+    // the wiring is kept with the project, and opened back from it
+    const file = toProjectFile(page().snapshot());
+    expect(file.train['mapping']).toEqual(ed.customMapping());
+    page().applySnapshot({ ...fromProjectFile(JSON.parse(JSON.stringify(file))) });
+    await settle();
+    expect(ed.customMapping()).toEqual(file.train['mapping']);
+    expect(page().toSpec().train.mapping).toEqual(file.train['mapping']);
+  });
+
+  it('a new table starts the wiring over — unless it has the wired columns', async () => {
+    await openWith(IRIS);
+    (host.querySelector('.wr-input .wr-row .wr-out') as HTMLButtonElement).click(); // sepal left out
+    await settle();
+    expect(ed.customMapping()).toEqual({ inputs: [{ column: 'petal' }], target: 'species' });
+    async function replace(csv: string): Promise<void> {
+      (host.querySelector('.ds-paste-btn') as HTMLButtonElement).click();
+      await settle();
+      setValue(host.querySelector('.ds-paste-ta'), csv);
+      await settle();
+      button('Replace the table', sheet()).click();
+      await settle();
+    }
+    await replace(IRIS + '5.0,1.5,setosa\n'); // the same columns, one more row: the wiring stays
+    expect(ed.customMapping()).toEqual({ inputs: [{ column: 'petal' }], target: 'species' });
+    await replace(PRICES); // other columns: Stage 9's rule again, nothing named that is gone
+    expect(ed.customMapping()).toBeNull();
+    expect(texts('.wr-input .wr-row .wr-name')).toEqual(['size', 'city']);
+    expect(text('.wr-target .wr-name')).toBe('price');
+    expect(issues().filter((i) => i.includes('no such column'))).toEqual([]);
+  });
+
+  it('checks the wiring: errors, warnings and notes, each fixed with one click — the network too', async () => {
+    await openWith('a,copy,one,big,y\n1,1,7,1000,no\n2,2,7,5000,yes\n3,3,7,2000,no\n4,4,7,,yes\n');
+    await checked();
+    expect(issues()).toEqual([
+      'error: «big» has 1 empty cell among the rows that train.',
+      'error: The inputs give 4 features, but the Input takes 784.',
+      'warning: «one» holds one value only: it tells the network nothing.',
+      'warning: «copy» repeats «a» cell by cell.',
+      'warning: The numbers’ scales differ 1,155 times: without scaling, training learns poorly.',
+      'note: Class «no» has only 2 rows: the validation and test parts may get none.',
+      'note: Class «yes» has only 2 rows: the validation and test parts may get none.',
+    ]);
+    expect(fixButtons()).toEqual([
+      'Fill with the mean', 'Drop those rows', 'Set the Input to 4', 'Take «one» off', 'Take «copy» off', 'Scale every number (z-score)',
+    ]);
+    ed.onTrain(); // training refuses while there are errors
+    await settle();
+    expect(ed.runError()).toBe('2 problems to fix before training: «big» has 1 empty cell among the rows that train.');
+    button('Fill with the mean', sheet()).click();
+    await settle();
+    button('Take «one» off', sheet()).click();
+    await settle();
+    button('Take «copy» off', sheet()).click();
+    await settle();
+    button('Scale every number (z-score)', sheet()).click();
+    await settle();
+    expect(ed.customMapping()).toEqual({
+      inputs: [{ column: 'a', scale: 'zscore' }, { column: 'big', fill: 'mean', scale: 'zscore' }],
+      target: 'y',
+    });
+    expect(issues()).toEqual([
+      'error: The inputs give 2 features, but the Input takes 784.',
+      'note: Class «no» has only 2 rows: the validation and test parts may get none.',
+      'note: Class «yes» has only 2 rows: the validation and test parts may get none.',
+    ]);
+    button('Set the Input to 2', sheet()).click();
+    await settle();
+    expect(ed.nodes().find((n) => n.id === 'input_1')!.params['shape']).toEqual([2]);
+    expect(host.querySelectorAll('.wr-issue.error')).toHaveLength(0);
+    expect(text('.ds-train-text')).toBe('Training takes 4 rows: 2 features → «y» (2 classes: no → 0, yes → 1).');
+    ed.undo(); // the network's change is undone like any other edit
+    await settle();
+    expect(ed.nodes().find((n) => n.id === 'input_1')!.params['shape']).toEqual([1, 28, 28]);
+    // an empty cell again: this time its row leaves training
+    setValue(host.querySelectorAll('.wr-input .wr-fill')[1], 'none', 'change'); // big's empty cell is an error again…
+    await settle();
+    button('Drop those rows', sheet()).click(); // …and its row leaves training
+    await settle();
+    expect(issues()).toContain('note: 1 row does not train: no target, or an empty cell in a column whose rows are dropped.');
+  });
+
+  it('tells the classes the network cannot score, and gives its last layer one each', async () => {
+    const many = 'x,label\n' + Array.from({ length: 24 }, (_, i) => `${i},c${i % 12}`).join('\n');
+    await openWith(many);
+    button('Set the Input to 1', sheet()).click();
+    await settle();
+    await checked();
+    expect(issues()[0]).toBe('error: The target has 12 classes, but the network gives 10 scores.');
+    button('Give the last layer 12 outputs', sheet()).click();
+    await settle();
+    expect(ed.nodes().find((n) => n.id === 'linear_5')!.params['out_features']).toBe(12);
+    await checked();
+    expect(host.querySelectorAll('.wr-issue.error')).toHaveLength(0);
+  });
+
+  it('predicts a number: one output, R² and the average error, Try it with a row of the table', async () => {
+    await openWith(PRICES);
+    expect(text('.wr-what')).toBe('a number to predict — regression');
+    expect(texts('.wr-loss option')).toEqual(['squared (MSE)', 'absolute (MAE)']); // the error to learn by
+    button('Set the Input to 3', sheet()).click();
+    await settle();
+    await checked();
+    expect(issues()[0]).toBe('error: A number to predict needs one output, but the network gives 10.');
+    button('Give the last layer 1 output', sheet()).click();
+    await settle();
+    expect(ed.nodes().find((n) => n.id === 'linear_5')!.params['out_features']).toBe(1);
+    await checked();
+    expect(text('.ds-train-text')).toBe('Training takes 6 rows: 3 features → «price» (a number to predict — regression).');
+    await new Promise((r) => setTimeout(r, 450)); // the preview follows the live check once the wiring is fine
+    await settle();
+    expect(texts('.dp-facts span')[2]).toBe('a number to predict — regression');
+    setValue(host.querySelector('.wr-loss'), 'mae', 'change');
+    await settle();
+    expect(ed.customMapping()!.loss).toBe('mae');
+    ed.closeData();
+    await settle();
+    // trained: R² on the new rows, the average error in the target's units
+    const spec = page().toSpec();
+    expect(spec.train.mapping!.target).toBe('price');
+    const result = {
+      run_id: 'r1', task: 'regression', metric: 'r2', final_accuracy: 0.97, final_val_accuracy: 0.912, final_loss: 0.05, final_val_loss: 0.1,
+      final_mae: 4.25, final_val_mae: 9.125, fit: 'generalises', steps: 12, train_samples: 4, val_samples: 1, test_samples: 1,
+    };
+    (ed as unknown as Remember).rememberRun(result, spec);
+    ed.trainResult.set(result as never);
+    await settle();
+    expect(kv('.r2-main')).toEqual(['R² on new data 0.912']);
+    expect(kv('.r2-mae')).toEqual(['Off by on average, new / training 9.125 / 4.25']);
+    expect(text('.node .b-result')).toBe('R² 0.91');
+    expect(host.querySelector('.node .b-result')!.getAttribute('title')).toBe('R² 0.912; off by 9.125 on average');
+    // Try it: one value per input column, as in the table
+    expect(text('label[for="try-row"]')).toBe('One value per input column, as in the table, separated by “;”: size, city');
+    const input = host.querySelector('#try-row') as HTMLInputElement;
+    expect(input.placeholder).toBe('50; north');
+    api.values['r1'] = 181.2549;
+    input.value = '60; south';
+    input.dispatchEvent(new Event('input'));
+    await settle();
+    (host.querySelector('.try-row .btn') as HTMLButtonElement).click();
+    await settle();
+    expect(api.predicted.at(-1)!.row).toEqual(['60', 'south']);
+    expect(text('.try-value')).toBe('The network predicts: price ≈ 181.3');
+    expect(host.querySelector('.try-bar')).toBeNull();
+    expect(host.querySelector('.inside-box')).toBeNull(); // no classes to mix up: no Mistakes, no Activations
+    // the final test: R² on the test rows
+    ed.testResult.set({ run_id: 'r1', metric: 'r2', accuracy: 0.881, val_accuracy: 0.912, mae: 10.5, loss: 0.2, samples: 1 } as never);
+    await settle();
+    expect(kv('.final-test .kv')).toEqual(['R² on the test rows 0.881', 'R² on validation 0.912', 'Off by on average, test rows 10.5']);
+  });
+
+  it('speaks Russian', async () => {
+    (host.querySelector('.lang-seg button[lang="ru"]') as HTMLButtonElement).click();
+    await settle();
+    ed.setDataset('custom');
+    ed.openData();
+    await settle();
+    (host.querySelector('.ds-paste-btn') as HTMLButtonElement).click();
+    await settle();
+    setValue(host.querySelector('.ds-paste-ta'), PRICES);
+    await settle();
+    button('Заменить таблицу', sheet()).click();
+    await settle();
+    button('Связи', sheet()).click();
+    await settle();
+    expect(text('.wr-cols .wr-h')).toBe('Колонки таблицы');
+    expect(text('.wr-input .wr-h')).toBe('Вход «input_1» 3 признака из 784');
+    expect(text('.wr-target .wr-h')).toBe('Цель');
+    expect(text('.wr-what')).toBe('число для предсказания — регрессия');
+    expect(issues()[0]).toBe('ошибка: Входы дают 3 признака, а Input принимает 784.');
+    expect(fixButtons()[0]).toBe('Задать Input 3');
+    expect(text('.ds-train-text')).toBe('1 проблему нужно исправить до обучения: Входы дают 3 признака, а Input принимает 784.');
+    (host.querySelector('.lang-seg button[lang="en"]') as HTMLButtonElement).click();
+    await settle();
   });
 });

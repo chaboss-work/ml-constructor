@@ -154,9 +154,18 @@ import {
   wrapInRepeat,
 } from '../core/graph-edit';
 import { History } from '../core/history';
-import type { DataTable } from '../core/graph.models';
-import { trainRows } from '../core/table';
-import { DataSheet } from './data-sheet';
+import type { ColumnMapping, DataTable } from '../core/graph.models';
+import {
+  checkWiring,
+  defaultMapping,
+  netInfoOf,
+  targetTask,
+  type NetInfo,
+  wiringIssueText,
+  wiringOk,
+  wiringSummary,
+} from '../core/mapping';
+import { DataSheet, type GraphFix } from './data-sheet';
 import { pictureUrl } from './pictures';
 import { cheatSheet, matchShortcut, worksWhileTyping } from '../core/shortcuts';
 import { LANGS, Lang, dictOf, loadLang, saveLang, setLang, tr } from '../core/i18n';
@@ -169,9 +178,11 @@ import {
   grayRows,
   inputShapeOf,
   parseRow,
+  parseTableRow,
   previewRgba,
   readsPictures,
   rgbPlanes,
+  tableRowText,
 } from '../core/predict';
 
 /** Stage 25 — a run trained in this session, with the graph it was trained as (Try it and Compare use it). */
@@ -182,6 +193,11 @@ interface TriedRun {
   inShape: number[] | null;
   n: number;
   acc: number | null;
+  /** Stage 28 — what `acc` is: accuracy, or R² for a number to predict */
+  metric: 'accuracy' | 'r2';
+  /** Stage 28 — a run on your table: its input columns (Try it takes one value each) and a training row of them */
+  columns: string[] | null;
+  example: string;
 }
 
 // Stage 24: numbers and dates in Russian format too (1 234,5; 3 дек. 2026)
@@ -537,14 +553,34 @@ export class EditorPage {
   customTable = signal<DataTable | null>(null);
   /** each of its rows' part (0 training, 1 new data, 2 test), from the data preview */
   customParts = signal<number[] | null>(null);
-  /** what training takes from it: every column but the last (numbers), the last as the class */
-  customTrain = computed(() => {
+  /** Stage 28 — how its columns feed the network, as you wired them (null: Stage 9's rule — every number and
+   * category column but the last feeds the Input, the last is the target) */
+  customMapping = signal<ColumnMapping | null>(null);
+  /** the wiring in use */
+  customWiring = computed(() => this.customMapping() ?? defaultMapping(this.customTable()));
+  /** what your table asks the network to learn: classes or a number (null: no target yet) */
+  customTask = computed(() => targetTask(this.customTable(), this.customWiring()));
+  /** the network as the wiring's checks see it: its Input, how many numbers it gives, the layer that sets them */
+  netInfo = computed<NetInfo | null>(
+    () => {
+      const g = activeGraph(this.nodes(), this.edges());
+      return netInfoOf(g.nodes, g.edges, this.shapeById());
+    },
+    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
+  /** what the checks say of the wiring (errors stop training) */
+  customIssues = computed(() => {
     const t = this.customTable();
-    return t ? trainRows(t) : null;
+    return t && t.columns.length ? checkWiring(t, this.customWiring(), this.netInfo()) : [];
   });
-  customTrainRows = computed(() => {
-    const r = this.customTrain();
-    return r && r.ok ? r.rows : [];
+  /** rows, and no error in the wiring: the preview and training can take your table */
+  customReady = computed(() => !!this.customTable()?.rows.length && wiringOk(this.customIssues()));
+  /** a number that changes with your table or its wiring: what the live check follows (not the table itself) */
+  private dataSeq = 0;
+  private dataKey = computed(() => {
+    this.customTable();
+    this.customMapping();
+    return ++this.dataSeq;
   });
   /** a built-in dataset in the Data window: the network it is shown for */
   dataSpec = signal<GraphSpec | null>(null);
@@ -665,7 +701,7 @@ export class EditorPage {
   insideLayers = computed<LayerTrace[]>(() => this.trainResult()?.layers ?? []);
   /** Mistakes and activations for a classifier's run; every trained network's layers. */
   insideTabs = computed<InsideTab[]>(() => [
-    ...(this.canTry() ? (['errors', 'activations'] as InsideTab[]) : []),
+    ...(this.canInspect() ? (['errors', 'activations'] as InsideTab[]) : []),
     ...(this.insideLayers().length ? (['weights'] as InsideTab[]) : []),
   ]);
   shownTab = computed<InsideTab | null>(() => {
@@ -688,8 +724,14 @@ export class EditorPage {
   canTry = computed(() => {
     const t = this.trainResult();
     const r = this.tryRun();
-    return !!t && !!r && t.task === 'classification' && !TOKEN_DATASETS.includes(r.dataset);
+    return !!t && !!r && (t.task === 'classification' || t.task === 'regression') && !TOKEN_DATASETS.includes(r.dataset);
   });
+  /** Mistakes and activations: a classifier's (Stage 28: a number to predict has no classes to mix up). */
+  canInspect = computed(() => this.canTry() && this.trainResult()?.task === 'classification');
+  /** Stage 28 — the run learned from your table: Try it takes a row of its values. */
+  tryTable = computed(() => this.tryRun()?.columns ?? null);
+  /** Stage 28 — the run being trained predicts a number: its badge shows R². */
+  liveR2 = signal(false);
   tryPicture = computed(() => readsPictures(this.tryRun()?.inShape));
   tryRow = signal('');
   tryResult = signal<PredictResult | null>(null);
@@ -706,7 +748,7 @@ export class EditorPage {
   });
   tryCanvas = viewChild<ElementRef<HTMLCanvasElement>>('tryCanvas');
   trySeen = viewChild<ElementRef<HTMLCanvasElement>>('trySeen');
-  private tryInput: { input?: number[]; image?: unknown[] } | null = null;
+  private tryInput: { input?: number[]; image?: unknown[]; row?: (string | null)[] } | null = null;
   private tryPrev: { x: number; y: number } | null = null;
   private tryTimer: ReturnType<typeof setTimeout> | null = null;
   private tryCanvasReady: HTMLCanvasElement | null = null;
@@ -726,13 +768,15 @@ export class EditorPage {
 
   constructor() {
     // Stage 27: your table edited in the Data window — its parts and its check against the network follow
+    // (Stage 28: and its wiring; a wiring with errors shows them in the window instead of a preview)
     effect(() => {
-      const rows = this.customTrainRows(); // only an edit of the rows runs this (opening the window previews itself)
+      this.dataKey(); // only an edit of the table or its wiring runs this (opening the window previews itself)
+      const ready = this.customReady();
       untracked(() => {
         if (this.previewTimer) clearTimeout(this.previewTimer);
         this.previewTimer = null;
         if (!this.dataModalOpen() || this.dataset() !== 'custom') return;
-        if (!rows.length) {
+        if (!ready) {
           this.customParts.set(null);
           this.dataPreview.set(null);
           this.overlayError.set(null); // it spoke of the table before this edit
@@ -940,6 +984,9 @@ export class EditorPage {
     const live = this.trainLive();
     if (live) {
       const acc = live.valAcc ?? live.acc;
+      if (this.liveR2() && acc != null) {
+        return { text: `R² ${acc.toFixed(2)}`, title: this.T().msg.badgeTrainingR2(live.epoch, live.epochs), good: false, live: true };
+      }
       return {
         text: acc != null ? `${(acc * 100).toFixed(1)} %` : `${Math.floor(this.trainPct() * 100)} %`,
         title: this.T().msg.badgeTraining(live.epoch, live.epochs, acc != null),
@@ -954,6 +1001,15 @@ export class EditorPage {
       return { text: `err ${err.toFixed(3)}`, title: this.T().msg.badgeError(err), good: t.fit === 'generalises', live: false };
     }
     const acc = t.final_val_accuracy ?? t.final_accuracy;
+    if (t.metric === 'r2') {
+      // Stage 28: a number to predict — R² (1 = every value right) and the average error in the target's units
+      return {
+        text: `R² ${acc.toFixed(2)}`,
+        title: this.T().msg.badgeR2(this.sig(acc, 3), this.sig(t.final_val_mae ?? t.final_mae)),
+        good: t.final_val_accuracy != null && t.fit === 'generalises',
+        live: false,
+      };
+    }
 
     return {
       text: `${(acc * 100).toFixed(1)} %`,
@@ -1279,9 +1335,7 @@ export class EditorPage {
         this.samples(),
         this.valFraction(),
         this.testFraction(),
-        this.customTrainRows().length,
-        JSON.stringify(this.customTrainRows().slice(0, 1)),
-        this.customProblem(), // Stage 27: a table training cannot take yet is told as such
+        this.dataset() === 'custom' ? this.dataKey() : 0, // Stage 28: your table and its wiring
         this.textData().length,
       ],
     }),
@@ -2145,7 +2199,7 @@ export class EditorPage {
     this.api.diagnose(spec).subscribe({
       next: (raw) => {
         if (seq !== this.analysisSeq) return; // a newer edit is on its way
-        const d = this.withTableProblem(raw);
+        const d = raw;
         this.diagnosis.set(d);
         this.analysis.set(d.build);
         const first = d.problems[0];
@@ -2219,6 +2273,8 @@ export class EditorPage {
       inShape: inputShapeOf(spec),
       n: ++this.runCount,
       acc: result.final_val_accuracy ?? result.final_accuracy ?? null,
+      metric: result.metric === 'r2' ? 'r2' : 'accuracy',
+      ...this.tableOf(spec),
     };
     this.runs.update((rs) => [...rs.filter((r) => r.run_id !== run.run_id).slice(-5), run]);
     this.tryResult.set(null);
@@ -2231,7 +2287,24 @@ export class EditorPage {
   }
 
   runLabel(r: TriedRun): string {
-    return this.T().tryit.runLabel(r.n, r.acc != null ? `${(r.acc * 100).toFixed(1)} %` : '');
+    const acc = r.acc == null ? '' : r.metric === 'r2' ? `R² ${r.acc.toFixed(3)}` : `${(r.acc * 100).toFixed(1)} %`;
+    return this.T().tryit.runLabel(r.n, acc);
+  }
+
+  /** Stage 28 — a run on your table: its input columns and the first training row's values of them. */
+  private tableOf(spec: GraphSpec): { columns: string[] | null; example: string } {
+    const t = spec.train?.table;
+    const m = spec.train?.mapping;
+    if (spec.train?.dataset !== 'custom' || !t || !m) return { columns: null, example: '' };
+    const columns = m.inputs.map((x) => x.column);
+    const at = columns.map((c) => t.columns.findIndex((col) => col.name === c));
+    const first = wiringSummary(t, m).rows[0];
+    return { columns, example: first === undefined ? '' : tableRowText(at.map((j) => (j >= 0 ? t.rows[first][j] : null))) };
+  }
+
+  /** A number with its first `digits` significant digits, in the page's format (— when there is none). */
+  sig(v: number | null | undefined, digits = 4): string {
+    return v == null || !Number.isFinite(v) ? '—' : v.toLocaleString(this.loc(), { maximumSignificantDigits: digits });
   }
 
   probPct(p: number): string {
@@ -2356,6 +2429,15 @@ export class EditorPage {
   }
 
   tryRowGo(): void {
+    if (this.tryTable()) {
+      const values = parseTableRow(this.tryRow()); // Stage 28: your table's values, as the table holds them
+      if (!values) {
+        this.tryError.set(this.T().tryit.rowTable(this.tryTable()!.join(', ')));
+        return;
+      }
+      this.tryGuess({ row: values });
+      return;
+    }
     const row = parseRow(this.tryRow());
     if (!row) {
       this.tryError.set(this.T().tryit.notNumbers);
@@ -2370,7 +2452,7 @@ export class EditorPage {
     if (this.tryInput) this.tryGuess(this.tryInput);
   }
 
-  private tryGuess(payload: { input?: number[]; image?: unknown[] }): void {
+  private tryGuess(payload: { input?: number[]; image?: unknown[]; row?: (string | null)[] }): void {
     const run = this.tryRun();
     if (!run) return;
     this.tryInput = payload;
@@ -2989,6 +3071,19 @@ export class EditorPage {
     return String(raw);
   }
 
+  /** Stage 28 — a wiring check's fix that changes the network (the Input's shape, the last layer's outputs): one undo step. */
+  applyGraphFix(f: GraphFix): void {
+    if (!this.nodes().some((n) => n.id === f.node)) return;
+    this.recordNow();
+    this.nodes.update((ns) =>
+      ns.map((n) => (n.id === f.node ? { ...n, params: { ...n.params, [f.param]: structuredClone(f.value) } } : n)),
+    );
+    this.invalidateBuild();
+    this.trainResult.set(null);
+    this.scheduleAnalysis();
+    this.recordNow();
+  }
+
   setParam(nodeId: string, p: ParamDef, raw: unknown): void {
     const val = this.coerceParam(p, raw);
     this.nodes.update((ns) => ns.map((n) => (n.id === nodeId ? { ...n, params: { ...n.params, [p.name]: val } } : n)));
@@ -3083,7 +3178,11 @@ export class EditorPage {
     delete train.init_run;
     const loaded = this.loadedWeights();
     if (loaded) train.init_run = loaded.run_id;
-    if (this.dataset() === 'custom') train.custom_rows = this.customTrainRows(); // Stage 27: from your table
+    // Stage 28: your table and how its columns feed the network (the backend makes the numbers)
+    if (this.dataset() === 'custom' && this.customTable()) {
+      train.table = this.customTable()!;
+      train.mapping = this.customWiring();
+    }
     if (this.dataset() === 'text') train.text = this.textData();
     if (this.saveCheckpoint()) train.checkpoint = true;
     if (this.resumeCheckpoint()) train.resume = true;
@@ -3111,6 +3210,7 @@ export class EditorPage {
       samples: this.samples(),
     };
     if (this.textData()) t.text = this.textData(); // and so does your text (Stage 18)
+    if (this.customMapping()) t.mapping = this.customMapping()!; // Stage 28: your wiring (none: the default rule)
     if (this.saveCheckpoint()) t.checkpoint = true;
     if (this.resumeCheckpoint()) t.resume = true;
     if (this.device() !== 'cpu') t.device = this.device();
@@ -3357,9 +3457,17 @@ export class EditorPage {
   }
 
   onTrain(): void {
-    if (this.dataset() === 'custom' && !this.customTrainRows().length) {
-      this.runError.set(this.customProblem() ?? this.T().msg.selectData);
-      return;
+    if (this.dataset() === 'custom') {
+      if (!this.customTable()?.rows.length) {
+        this.runError.set(this.T().msg.selectData);
+        return;
+      }
+      // Stage 28: a wiring training would refuse is told before anything is sent
+      const errs = this.customIssues().filter((i) => i.level === 'error');
+      if (errs.length) {
+        this.runError.set(`${this.T().wiring.errors(errs.length)}: ${wiringIssueText(this.T().wiring, errs[0])}`);
+        return;
+      }
     }
     if (this.dataset() === 'text' && !this.textData().trim()) {
       this.runError.set(this.T().msg.addText);
@@ -3378,6 +3486,7 @@ export class EditorPage {
     this.drawResult.set(null);
     this.drawError.set(null);
     const spec = this.toSpec();
+    this.liveR2.set(this.dataset() === 'custom' && this.customTask() === 'regression');
     this.stepBatch.reset();
     const epochs = this.epochs();
     const batch = this.batchSize();
@@ -3473,7 +3582,7 @@ export class EditorPage {
     this.dataSpec.set(null);
     if (this.dataset() === 'custom') {
       this.overlayBusy.set(false);
-      if (this.customTrainRows().length) this.previewData();
+      if (this.customReady()) this.previewData();
       return;
     }
     if (this.dataset() === 'text') {
@@ -3584,30 +3693,6 @@ export class EditorPage {
         this.overlayBusy.set(false);
       },
     });
-  }
-
-  /** Stage 27 — the backend's "no rows yet" means, for a table that has rows, that training cannot
-   * take them: the live check says which cell, in the table's own words. */
-  private withTableProblem(d: Diagnosis): Diagnosis {
-    const why = this.customProblem();
-    if (!why || !this.customTable()?.rows.length || this.dataset() !== 'custom') return d;
-    const T = this.T().table;
-    const told = (p: Problem): Problem =>
-      p.code === 'custom_missing' ? { ...p, title: T.tableProblemTitle, message: why, why: T.trainRule, todo: T.tableProblemTodo } : p;
-    return { ...d, problems: d.problems.map(told), train_issue: d.train_issue ? told(d.train_issue) : null };
-  }
-
-  /** Why your table cannot be trained on yet, in words (null: it can). */
-  customProblem(): string | null {
-    const r = this.customTrain();
-    const T = this.T().table;
-    if (!r) return null;
-    if (r.ok) return null;
-    const p = r.problem;
-    if (p.kind === 'empty') return T.probEmpty;
-    if (p.kind === 'columns') return T.probColumns;
-    if (p.kind === 'feature') return T.probFeature(p.row + 1, this.customTable()?.columns[p.col]?.name ?? '');
-    return T.probLabel(p.row + 1);
   }
 
   closeData(): void {
@@ -4117,6 +4202,7 @@ export class EditorPage {
     this.batchSize.set(num(t.batch_size, 64));
     this.samples.set(num(t.samples, 512));
     this.customTable.set(s.table); // Stage 27: your data is the project's table
+    this.customMapping.set(t.mapping && typeof t.mapping === 'object' ? structuredClone(t.mapping) : null); // Stage 28
     this.customParts.set(null);
     this.textData.set(typeof t.text === 'string' ? t.text : '');
     this.textError.set(null);

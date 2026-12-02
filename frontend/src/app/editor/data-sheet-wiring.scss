@@ -1,0 +1,173 @@
+// Stage 28 — the Data window's Wiring view: the table's columns, the network's Input and target as drop
+// zones, how each column becomes numbers, and the checks with their one-click fixes. Tokens only.
+
+.wr {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.wr-cols {
+  flex: 1 1 220px;
+}
+
+.wr-net {
+  display: flex;
+  flex: 2 1 380px;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wr-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  min-height: 64px;
+  padding: 8px;
+  border: 1px dashed var(--border-2);
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+  transition:
+    border-color 0.12s,
+    background 0.12s;
+}
+
+.wr-zone.over {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.wr-h {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semi);
+}
+
+.wr-width {
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+}
+
+.wr-width.bad {
+  color: var(--danger);
+}
+
+.wr-chip,
+.wr-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  cursor: grab;
+
+  .select {
+    width: auto;
+  }
+}
+
+.wr-chip:active,
+.wr-row:active {
+  cursor: grabbing;
+}
+
+.wr-name {
+  overflow: hidden;
+  max-width: 200px;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semi);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wr-log,
+.wr-task label {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+.wr-task {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.wr-what,
+.wr-sum {
+  overflow-wrap: anywhere;
+}
+
+.wr-issues {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wr-issue {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 4px 8px;
+  border-left: 3px solid var(--info);
+  border-radius: var(--r-sm);
+  background: var(--info-soft);
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+
+.wr-issue.error {
+  border-left-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.wr-issue.warning {
+  border-left-color: var(--warning);
+  background: var(--warning-soft);
+}
+
+.wr-level {
+  color: var(--info);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semi);
+  text-transform: uppercase;
+}
+
+.wr-issue.error .wr-level {
+  color: var(--danger);
+}
+
+.wr-issue.warning .wr-level {
+  color: var(--warning);
+}
+
+.wr-text {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.wr-ok {
+  color: var(--success);
+  font-size: var(--fs-sm);
+}

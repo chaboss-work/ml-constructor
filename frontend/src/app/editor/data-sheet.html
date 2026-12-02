@@ -175,14 +175,13 @@
     </div>
   }
 
-  @if (!remote() && train(); as tr) {
-    <div class="ds-train" [class.bad]="!tr.ok">
+  @if (!remote() && summary() && columns().length) {
+    <div class="ds-train" [class.bad]="!trainOk()">
       <span class="ds-train-text">{{ trainText() }}</span>
       @if (problemRow(); as row) {
         <button type="button" class="btn ghost sm ds-show" (click)="showRow(row - 1)">{{ T().table.show }}</button>
-      }
-      @if (namedClasses(); as names) {
-        <span class="f-help ds-classes">{{ T().table.classesNamed(names) }}</span>
+      } @else if (!trainOk() && shownView() !== 'wiring') {
+        <button type="button" class="btn ghost sm ds-show-wiring" (click)="setView('wiring')">{{ T().wiring.showWiring }}</button>
       }
     </div>
   }
@@ -284,6 +283,158 @@
       @if (busy() && !meta()) {
         <div class="f-help ds-loading">{{ T().table.loading }}</div>
       }
+    }
+    @case ('wiring') {
+      <!-- Stage 28 — the columns wired to the network: dragged, or with their buttons -->
+      <div class="wr">
+        <div
+          class="wr-zone wr-cols"
+          [class.over]="dropZone() === 'none'"
+          (dragover)="onDragOver($event, 'none')"
+          (dragleave)="onDragLeave('none')"
+          (drop)="onDrop($event, 'none')"
+        >
+          <div class="wr-h">{{ T().wiring.columns }}</div>
+          <div class="f-help">{{ T().wiring.columnsHint }}</div>
+          @for (c of unwired(); track c.name) {
+            <div class="wr-chip" draggable="true" [title]="T().wiring.drag" (dragstart)="onDragStart($event, c.name)">
+              <span class="wr-name">{{ c.name }}</span>
+              <span class="ds-type t-{{ c.type }}">{{ typeShort(c.type) }}</span>
+              <span class="ds-grow"></span>
+              <button type="button" class="btn ghost sm wr-to-input" [title]="T().wiring.toInputTitle" (click)="toInput(c.name)">{{ T().wiring.toInput }}</button>
+              <button type="button" class="btn ghost sm wr-to-target" [title]="T().wiring.toTargetTitle" (click)="toTarget(c.name)">{{ T().wiring.toTarget }}</button>
+            </div>
+          } @empty {
+            <div class="f-help wr-all">{{ T().wiring.allWired }}</div>
+          }
+        </div>
+        <div class="wr-net">
+          <div
+            class="wr-zone wr-input"
+            [class.over]="dropZone() === 'input'"
+            (dragover)="onDragOver($event, 'input')"
+            (dragleave)="onDragLeave('input')"
+            (drop)="onDrop($event, 'input')"
+          >
+            <div class="wr-h">
+              {{ T().wiring.input(net()?.inputId ?? 'Input') }}
+              <span class="wr-width" [class.bad]="net()?.inputWidth != null && (summary()?.features?.length ?? 0) !== net()!.inputWidth">
+                {{ T().wiring.width(summary()?.features?.length ?? 0, net()?.inputWidth != null ? '' + net()!.inputWidth : '') }}
+              </span>
+            </div>
+            @for (mc of wiring().inputs; track $index; let k = $index) {
+              <div
+                class="wr-row"
+                draggable="true"
+                [title]="T().wiring.drag"
+                (dragstart)="onDragStart($event, mc.column)"
+                (drop)="onDrop($event, 'input', k)"
+              >
+                <span class="wr-name">{{ mc.column }}</span>
+                @if (colType(mc.column); as ty) {
+                  <span class="ds-type t-{{ ty }}">{{ typeShort(ty) }}</span>
+                  @if (ty === 'category') {
+                    <select class="select sm wr-encode" [title]="T().wiring.encode" (change)="setWire(mc.column, { encode: $any($event).target.value })">
+                      @for (e of ENCODES; track e) {
+                        <option [value]="e" [selected]="(mc.encode === 'label' ? 'label' : 'onehot') === e">{{ T().wiring.encodes[e] }}</option>
+                      }
+                    </select>
+                  }
+                  @if (ty === 'number' || ty === 'time' || (ty === 'category' && mc.encode === 'label')) {
+                    <select class="select sm wr-scale" [title]="T().wiring.scale" (change)="setWire(mc.column, { scale: $any($event).target.value })">
+                      @for (sc of SCALES; track sc) {
+                        <option [value]="sc" [selected]="(mc.scale ?? 'none') === sc">{{ T().wiring.scales[sc] }}</option>
+                      }
+                    </select>
+                  }
+                  <select class="select sm wr-fill" [title]="T().wiring.fill" (change)="setWire(mc.column, { fill: $any($event).target.value })">
+                    @for (f of FILLS; track f) {
+                      <option [value]="f" [selected]="(mc.fill ?? 'none') === f">{{ T().wiring.fill }}: {{ T().wiring.fills[f] }}</option>
+                    }
+                  </select>
+                  @if (ty === 'number') {
+                    <label class="wr-log" [title]="T().wiring.logTitle">
+                      <input type="checkbox" [checked]="!!mc.log" (change)="setWire(mc.column, { log: $any($event).target.checked })" />
+                      {{ T().wiring.log }}
+                    </label>
+                  }
+                }
+                <span class="ds-grow"></span>
+                <button type="button" class="btn ghost sm icon wr-out" [title]="T().wiring.unwire" (click)="leaveOut(mc.column)">
+                  <svg class="ico"><use href="#i-x"></use></svg>
+                </button>
+              </div>
+            } @empty {
+              <div class="f-help wr-empty">{{ T().wiring.inputEmpty }}</div>
+            }
+          </div>
+          <div
+            class="wr-zone wr-target"
+            [class.over]="dropZone() === 'target'"
+            (dragover)="onDragOver($event, 'target')"
+            (dragleave)="onDragLeave('target')"
+            (drop)="onDrop($event, 'target')"
+          >
+            <div class="wr-h">{{ T().wiring.target }}</div>
+            @if (wiring().target; as tg) {
+              <div class="wr-row wr-target-row" draggable="true" [title]="T().wiring.drag" (dragstart)="onDragStart($event, tg)">
+                <span class="wr-name">{{ tg }}</span>
+                @if (colType(tg); as ty) {
+                  <span class="ds-type t-{{ ty }}">{{ typeShort(ty) }}</span>
+                }
+                <span class="ds-grow"></span>
+                <button type="button" class="btn ghost sm icon wr-out" [title]="T().wiring.unwire" (click)="leaveOut(tg)">
+                  <svg class="ico"><use href="#i-x"></use></svg>
+                </button>
+              </div>
+              <div class="wr-task">
+                <label>
+                  {{ T().wiring.task }}
+                  <select class="select sm wr-task-pick" (change)="setTask($any($event).target.value)">
+                    @for (k of TASKS; track k) {
+                      <option [value]="k" [selected]="(wiring().task ?? 'auto') === k">{{ T().wiring.tasks[k] }}</option>
+                    }
+                  </select>
+                </label>
+                @if (summary()?.task === 'regression') {
+                  <label>
+                    {{ T().wiring.loss }}
+                    <select class="select sm wr-loss" (change)="setLoss($any($event).target.value)">
+                      @for (l of LOSSES; track l) {
+                        <option [value]="l" [selected]="(wiring().loss ?? 'mse') === l">{{ T().wiring.losses[l] }}</option>
+                      }
+                    </select>
+                  </label>
+                }
+              </div>
+              <div class="f-help wr-what">
+                {{ summary()?.task === 'regression' ? T().wiring.regression : T().wiring.classes(summary()?.classes?.length ?? 0, classList(summary()?.classes ?? [])) }}
+              </div>
+            } @else {
+              <div class="f-help wr-empty">{{ T().wiring.targetEmpty }}</div>
+            }
+          </div>
+        </div>
+      </div>
+      @if (summary(); as s) {
+        <div class="f-help wr-sum">
+          {{ T().wiring.features(s.features.length, s.features.slice(0, 16).join(', ') + (s.features.length > 16 ? ', …' : '')) }} ·
+          {{ T().wiring.rowsTrain(s.rows.length, fmtInt(s.rows.length), s.dropped) }}
+        </div>
+      }
+      <div class="wr-issues">
+        @for (i of issues(); track $index) {
+          <div class="wr-issue {{ i.level }}">
+            <span class="wr-level">{{ levelName(i) }}</span>
+            <span class="wr-text">{{ issueText(i) }}</span>
+            @for (f of i.fixes; track $index) {
+              <button type="button" class="btn sm wr-fix" (click)="fix(f)">{{ fixText(f) }}</button>
+            }
+          </div>
+        } @empty {
+          <div class="wr-ok">{{ T().wiring.ok }}</div>
+        }
+      </div>
     }
     @case ('grid') {
       <div class="ds-scroll ds-gscroll" #scroller (scroll)="onScroll(scroller)">

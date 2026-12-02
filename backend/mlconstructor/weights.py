@@ -90,6 +90,11 @@ def data_key(spec: TrainSpec, in_shape: Shape, num_classes: int) -> str:
     }
     if dataset == "text":  # Stage 18 — "Your text": the very same text (other datasets keep their old keys)
         payload["text"] = hashlib.sha1((spec.text or "").encode("utf-8")).hexdigest()
+    if dataset == "custom" and spec.table is not None:  # Stage 28 — your table and how it is wired
+        from .mapping import mapping_of
+
+        wired = {"table": spec.table.model_dump(), "mapping": mapping_of(spec).model_dump()}
+        payload["table"] = hashlib.sha1(json.dumps(wired, sort_keys=True).encode("utf-8")).hexdigest()
     return hashlib.sha1(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 
 

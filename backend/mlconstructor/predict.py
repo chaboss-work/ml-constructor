@@ -26,6 +26,7 @@ import torch.nn.functional as F
 
 from .builder import build_model
 from .i18n import N_, tr
+from .mapping import Fit, fit_of, row_features
 from .schema import GraphSpec, PredictClass, PredictResult
 from .shapes import GraphError
 from .trainer import _input_shape, check_trainable
@@ -112,12 +113,26 @@ def fit_picture(values: Any, in_shape: tuple[int, ...], invert: str = "no") -> n
     return np.clip(_resize(a, h, w), 0.0, 1.0)
 
 
-def class_labels(dataset: str, n: int) -> list[str]:
-    """What each class is called: CIFAR-10's names (in the request's language), else its number."""
+def class_labels(dataset: str, n: int, names: list[str] | None = None) -> list[str]:
+    """What each class is called: CIFAR-10's names (in the request's language), your table's
+    (Stage 28: the target's values, ``names``), else its number."""
     if dataset == "cifar10":
         names = [tr(c) for c in CIFAR10_CLASSES]
+    if names:
         return [names[i] if i < len(names) else str(i) for i in range(n)]
     return [str(i) for i in range(n)]
+
+
+def run_fit(payload: dict, spec: GraphSpec) -> Fit | None:
+    """Stage 28 — how a run made your table into numbers: kept with the run (the table may
+    have been edited since), else as the current table would be made."""
+    kept = (payload.get("metrics") or {}).get("mapping")
+    if isinstance(kept, str):
+        try:
+            return Fit.from_json(kept)
+        except (ValueError, TypeError, KeyError):
+            pass
+    return fit_of(spec.train)
 
 
 def _prepare(spec: GraphSpec, in_shape: tuple[int, ...], input: Any, image: Any, invert: str) -> tuple[np.ndarray, str | None]:
@@ -145,11 +160,15 @@ def _prepare(spec: GraphSpec, in_shape: tuple[int, ...], input: Any, image: Any,
     return arr.reshape(in_shape), None
 
 
-def predict(spec: GraphSpec, run_id: str, input: Any = None, image: Any = None, invert: str = "auto") -> PredictResult:
-    """Every class's probability for one input, by a run's weights."""
+def predict(spec: GraphSpec, run_id: str, input: Any = None, image: Any = None, invert: str = "auto",
+            row: Any = None) -> PredictResult:
+    """Every class's probability for one input, by a run's weights — or, for a network that
+    predicts a number (Stage 28), its value. ``row``: one value per input column of your table,
+    made into numbers the way training made them."""
     check_trainable(spec, N_("run"))
     model, build = build_model(spec)
-    if model.task_plan.task != "classification" or spec.train.dataset in TOKEN_DATASETS:
+    task = model.task_plan.task
+    if task not in ("classification", "regression") or spec.train.dataset in TOKEN_DATASETS:
         raise GraphError(tr("this network does not classify: it gives back pictures or writes text"),
                          code="predict_needs_classifier")  # said before the weights are looked for
     payload = load_run(run_id)
@@ -157,18 +176,35 @@ def predict(spec: GraphSpec, run_id: str, input: Any = None, image: Any = None, 
     mapped, _how = fit_state_dict(model, payload["state_dict"])
     model.load_state_dict(mapped)
     model.eval()
-    x, note = _prepare(spec, in_shape, input, image, invert)
+    fit = run_fit(payload, spec)
+    if row is not None:  # Stage 28 — a row of your table's values
+        if fit is None:
+            raise GraphError(tr("this run did not learn from your table: give the network a row of numbers in the Input's shape"),
+                             code="predict_input")
+        feats = row_features(fit, row)
+        if feats.size != math.prod(in_shape):
+            raise GraphError(tr("the network reads {need} numbers (Input {shape}), but {got} came", need=math.prod(in_shape),
+                                shape="×".join(map(str, in_shape)), got=int(feats.size)), code="predict_input")
+        x, note = feats.reshape(in_shape), tr("your values, made into the network's {n} features the way training made them", n=int(feats.size))
+    else:
+        x, note = _prepare(spec, in_shape, input, image, invert)
     with torch.no_grad():
         scores = model(torch.from_numpy(np.ascontiguousarray(x, dtype=np.float32))[None])
+    if task == "regression":  # Stage 28 — the network's number, in the target's units
+        raw = float(scores.reshape(-1)[0])
+        value = raw * fit.target_std + fit.target_mean if fit is not None else raw
+        return PredictResult(run_id=run_id, probs=[], labels=[], top=[], prediction=0, confidence=0.0,
+                             input_used=np.asarray(x).round(4).tolist(), note=note, task="regression", value=value,
+                             target=fit.target if fit is not None else None)
     if scores.dim() != 2:
         raise GraphError(tr("this network does not classify: it gives back pictures or writes text"),
                          code="predict_needs_classifier")
     probs = torch.softmax(scores[0].double(), dim=-1).tolist()
-    labels = class_labels(spec.train.dataset, len(probs))
+    labels = class_labels(spec.train.dataset, len(probs), fit.classes if fit is not None else None)
     order = sorted(range(len(probs)), key=lambda i: (-probs[i], i))
     top = [PredictClass(index=i, label=labels[i], prob=probs[i]) for i in order[:TOP]]
     return PredictResult(run_id=run_id, probs=probs, labels=labels, top=top, prediction=order[0],
                          confidence=probs[order[0]], input_used=x.round(4).tolist(), note=note)
 
 
-__all__ = ["CIFAR10_CLASSES", "class_labels", "fit_picture", "mnist_like", "predict"]
+__all__ = ["CIFAR10_CLASSES", "class_labels", "fit_picture", "mnist_like", "predict", "run_fit"]

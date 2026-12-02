@@ -28,10 +28,11 @@ import torch
 import torch.nn.functional as F
 
 from .i18n import tr
+from .mapping import wired_task
 from .registry import get_layer_cls
 
-#: The tasks training knows; "auto" picks one from the graph.
-TASKS = ("classification", "reconstruction", "diffusion")
+#: The tasks training knows; "auto" picks one from the graph (Stage 28: or from your table's target).
+TASKS = ("classification", "reconstruction", "diffusion", "regression")
 #: Diffusion with a class: how often a label is replaced by "no class" in training
 #: (so the same network also learns without a class: classifier-free guidance).
 UNCOND_PROB = 0.1
@@ -106,6 +107,8 @@ def resolve_task(spec, build) -> TaskPlan:
     output of its shape: reconstruction; a noisy picture + a timestep (+ a class) in,
     the picture's shape out: diffusion)."""
     want = getattr(spec.train, "task", "auto") or "auto"
+    if want == "auto":  # Stage 28 — your table: its target decides (a number to predict, or classes)
+        want = wired_task(spec.train) or "auto"
     inputs = list(getattr(build, "inputs", None) or [])
     in_shapes = {i.id: tuple(int(d) for d in i.shape) for i in inputs}
     out_node = next((n for n in spec.nodes if n.type == "Output"), None)
@@ -117,6 +120,8 @@ def resolve_task(spec, build) -> TaskPlan:
     names = ", ".join(i.name or i.id for i in inputs)
     plan = dict(out_shape=out_shape, in_shapes=in_shapes, sigmoid_out=sigmoid_out)
 
+    if len(inputs) == 1 and want == "regression" and not any_shape:  # Stage 28 — a number per row
+        return TaskPlan("regression", image_input=inputs[0].id, **plan)
     if len(inputs) == 1 and want in ("auto", "classification") and not any_shape:
         return TaskPlan("classification", image_input=inputs[0].id, **plan)
     if len(inputs) == 1 and want in ("auto", "reconstruction") and any_shape:

@@ -38,6 +38,7 @@ import torch.nn.functional as F
 from .i18n import N_, current_lang, plural, tr
 from .builder import build_model
 from .datasets import canonical_dataset_id, get_dataset, make_rows, split_rows, text_stats
+from .mapping import Fit, fit_of, mapping_of, wire
 from .generative import (
     EMA,
     UNCOND_PROB,
@@ -188,6 +189,55 @@ def _fit_verdict(train_acc: float, val_acc: float | None, n_val: int) -> tuple[s
     )
 
 
+#: Stage 28 — a number to predict: train R² above validation R² by more than this is overfitting
+_OVERFIT_R2 = 0.15
+_GOOD_R2 = 0.8
+
+
+def _dec(x: float, digits: int = 2) -> str:
+    """A fraction as people write it in the request's language (0.93 / 0,93)."""
+    text = f"{x:.{digits}f}"
+    return text.replace(".", ",") if current_lang() == "ru" else text
+
+
+def _sig(x: float, n: int = 4) -> str:
+    """A value in the target's own units with ``n`` significant digits, as people write it in the request's
+    language: 468.4, 12346, 0.01235 (468,4 in Russian) — never a long tail of decimals."""
+    if not math.isfinite(x) or x == 0:
+        return _dec(x, 0) if math.isfinite(x) else str(x)
+    big = abs(x) >= 1
+    digits = max(0, n - len(str(int(abs(x))))) if big else n - 1 - math.floor(math.log10(abs(x)))
+    text = f"{x:.{digits}f}"
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")  # 7, not 7.000 (which reads as seven thousand in Russian)
+    return text.replace(".", ",") if current_lang() == "ru" else text
+
+
+def _fit_values(out: torch.Tensor, y: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """Stage 28 — a number per row: the network's one output against the target."""
+    return out.reshape(out.shape[0], -1)[:, 0], y
+
+
+def _r2(pred: torch.Tensor, target: torch.Tensor) -> float:
+    """How much of the target's spread the predictions explain: 1 = every value right, 0 = no
+    better than always giving the mean (below 0: worse than that)."""
+    p, t = pred.double(), target.double()
+    ss_tot = float(((t - t.mean()) ** 2).sum())
+    return 1.0 - float(((p - t) ** 2).sum()) / ss_tot if ss_tot > 0 else 0.0
+
+
+def _fit_verdict_r2(train_r2: float, val_r2: float | None, n_val: int) -> tuple[str, str | None]:
+    """Stage 28 — training vs validation R² in plain words."""
+    if val_r2 is None or n_val < _SMALL_VAL:
+        return "unknown", None
+    t, v = _dec(train_r2), _dec(val_r2)
+    if train_r2 - val_r2 > _OVERFIT_R2:
+        return "overfits", tr("Overfitting: R² {t} on the rows it trained on, but {v} on rows it never saw. It memorises its training rows instead of learning the rule: try fewer epochs, a Dropout layer or more rows.", t=t, v=v)
+    if val_r2 >= _GOOD_R2:
+        return "generalises", tr("Generalises: R² {v} on rows it never saw, close to {t} on its training rows. It learned the rule, not just the rows.", v=v, t=t)
+    return "underfits", tr("Not learned yet: R² {t} on its training rows, {v} on new ones (1 is every value right, 0 no better than always giving the mean). More epochs, a higher learning rate, scaled inputs or a bigger network may help — unless the inputs say little about the target.", t=t, v=v)
+
+
 def _infer_num_classes(model: nn.Module, in_shape: Shape) -> int:
     was_training = model.training
     model.eval()
@@ -288,6 +338,7 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[d
         yield from _generative_iter(model, plan, spec)
         return
     t0 = time.perf_counter()  # Stage 22: the result says how long training took on the server
+    regression = plan is not None and plan.task == "regression"  # Stage 28: a number per row
     torch.manual_seed(spec.seed)
     device = _device(spec.device)
     model = model.to(device)
@@ -300,6 +351,11 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[d
     # (Stage 18: rows that overlap, like the windows of a text, are split block by block).
     tr_idx, va_idx, te_idx = split_rows(y, groups, spec.val_fraction, spec.test_fraction, spec.seed)
     n_rows, n_val, n_test = int(X.shape[0]), int(va_idx.numel()), int(te_idx.numel())
+    y_mean, y_std = 0.0, 1.0
+    if regression:  # Stage 28 — learn the target in the training rows' units; errors are told in its own
+        yt = y[tr_idx.to(y.device)].double()
+        y_mean, y_std = float(yt.mean()), float(yt.std(unbiased=False)) or 1.0
+        y = ((y.double() - y_mean) / y_std).float()
     warnings = _split_warnings(spec, n_rows, n_val, n_test, y) + _text_warnings(spec, num_classes)
     Xv = yv = None
     if n_val or n_test:
@@ -328,7 +384,11 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[d
         if spec.optimizer == "adam"
         else torch.optim.SGD(model.parameters(), lr=spec.lr)
     )
-    loss_fn = nn.CrossEntropyLoss()
+    loss_fn: nn.Module = nn.CrossEntropyLoss()
+    fit_rows = _fit_labels
+    if regression:  # Stage 28 — squared error (MSE) or absolute error (MAE), as the wiring says
+        loss_fn = nn.L1Loss() if mapping_of(spec).loss == "mae" else nn.MSELoss()
+        fit_rows = _fit_values
     total_params = int(sum(p.numel() for p in model.parameters()))
     # Stage 22: how many steps the run takes (the editor's progress ring on the canvas)
     total_steps = spec.epochs * math.ceil(n / bs)
@@ -348,12 +408,26 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[d
         was_training = model.training
         model.eval()
         with torch.no_grad():
-            logits, target = _fit_labels(model(Xs), ys)
-            loss_v = float(loss_fn(logits, target))
-            acc_v = float((logits.argmax(-1) == target).float().mean())
+            out, target = fit_rows(model(Xs), ys)
+            loss_v = float(loss_fn(out, target))
+            # Stage 28: R² for a number to predict, else the share of right classes
+            acc_v = _r2(out, target) if regression else float((out.argmax(-1) == target).float().mean())
         if was_training:
             model.train()
         return loss_v, acc_v
+
+    def _mae(Xs: torch.Tensor, ys: torch.Tensor) -> float | None:
+        """Stage 28 — how far off the predictions are on average, in the target's own units."""
+        if not regression:
+            return None
+        was_training = model.training
+        model.eval()
+        with torch.no_grad():
+            out, target = fit_rows(model(Xs), ys)
+            v = float((out - target).abs().mean()) * y_std
+        if was_training:
+            model.train()
+        return _num(v)
 
     def _save() -> str:
         os.makedirs(_CKPT_DIR, exist_ok=True)
@@ -380,7 +454,7 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[d
         for i in range(0, n, bs):
             idx = perm[i : i + bs]
             opt.zero_grad()
-            loss = loss_fn(*_fit_labels(model(X[idx]), y[idx]))
+            loss = loss_fn(*fit_rows(model(X[idx]), y[idx]))
             lv = float(loss.detach())
             # Stage 26: a loss or a gradient that is no longer a number would wreck the weights —
             # stop before the step, keeping the weights that still work
@@ -437,9 +511,11 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[d
 
     model.eval()
     final_loss, accuracy = _evaluate(X, y)
-    final_val_loss = final_val_accuracy = None
+    final_mae = _mae(X, y)
+    final_val_loss = final_val_accuracy = final_val_mae = None
     if Xv is not None:
         final_val_loss, final_val_accuracy = _evaluate(Xv, yv)
+        final_val_mae = _mae(Xv, yv)
     if not acc_curve:  # step cap stopped us before any epoch completed
         acc_curve.append(accuracy)
         if final_val_accuracy is not None:
@@ -455,7 +531,8 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[d
     if diverged is not None:
         warnings.append(tr("Training broke down at step {step}: the numbers grew too large to count (the loss or a gradient became infinite), so it stopped there and kept the weights of the step before. Lower the learning rate — try a tenth of it.", step=diverged))
     final_score = accuracy if final_val_accuracy is None else final_val_accuracy
-    fit, fit_note = _fit_verdict(accuracy, final_val_accuracy, n_val)
+    fit, fit_note = (_fit_verdict_r2 if regression else _fit_verdict)(accuracy, final_val_accuracy, n_val)
+    wired = fit_of(spec, in_shape, num_classes)  # Stage 28: your table — its target and classes by name
     result = TrainResult(
         ok=True,
         loss_curve=loss_curve,
@@ -486,6 +563,12 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[d
         layers=watch.traces,
         layers_total=watch.total,
         grad_warnings=watch.warnings(),
+        task="regression" if regression else "classification",
+        metric="r2" if regression else "accuracy",
+        final_mae=final_mae,
+        final_val_mae=final_val_mae,
+        target=wired.target if wired else None,
+        classes=wired.classes if wired else None,
     )
     yield {"type": "done", "result": result}
 
@@ -537,12 +620,14 @@ def data_preview(spec: GraphSpec, rows: int = 6) -> DataPreview:
     tested[te_idx] = True
 
     flat = X[:k].reshape(k, -1)
+    regression = y.is_floating_point() and y.dim() == 1  # Stage 28: a number to predict
     out_rows: list[DataSampleRow] = []
     for i in range(k):
         vals = flat[i].tolist()
         out_rows.append(
             DataSampleRow(
-                label=int(y[i]) if y.dim() == 1 else int(y[i, -1]),
+                label=0 if regression else (int(y[i]) if y.dim() == 1 else int(y[i, -1])),
+                value=float(y[i]) if regression else None,
                 values=[round(float(v), 3) for v in vals[:_PREVIEW_MAX_VALUES]],
                 truncated=len(vals) > _PREVIEW_MAX_VALUES,
                 total=len(vals),
@@ -567,8 +652,30 @@ def data_preview(spec: GraphSpec, rows: int = 6) -> DataPreview:
         test_samples=int(te_idx.numel()),
         **(text_stats(spec.train, num_classes) if is_text else {}),
         # Stage 27 — your data: every row's part, for the editor's table
-        parts=(held.long() + 2 * tested.long()).tolist() if ds.id == "custom" else None,
+        parts=_table_parts(spec, held.long() + 2 * tested.long()) if ds.id == "custom" else None,
+        **_wiring(spec, in_shape, num_classes),
     )
+
+
+def _wiring(spec: GraphSpec, in_shape: Shape, num_classes: int) -> dict:
+    """Stage 28 — your table as wired: the task, the input features, the target, the classes."""
+    fit = fit_of(spec.train, in_shape, num_classes)
+    if fit is None:
+        return {}
+    return {"task": fit.task, "features": fit.features, "target": fit.target, "classes": fit.classes, "dropped": fit.dropped}
+
+
+def _table_parts(spec: GraphSpec, parts: torch.Tensor) -> list[int]:
+    """Every row's part — for a table, per table row: rows that do not train (no target, or left
+    out by "drop") are -1."""
+    if spec.train.table is None:
+        return parts.tolist()
+    in_shape, num_classes = data_shapes(spec)
+    kept = wire(spec.train, in_shape, num_classes).kept
+    out = [-1] * len(spec.train.table.rows)
+    for k, i in enumerate(kept):
+        out[i] = int(parts[k])
+    return out
 
 
 # --------------------------------------------------------------------------- #
@@ -592,7 +699,11 @@ def save_trained(model: nn.Module, in_shape: Shape, spec: TrainSpec, result: Tra
             "final_val_accuracy": result.final_val_accuracy,
             "final_loss": result.final_loss,
             "steps": result.steps,
+            "task": result.task,
         }
+        fit = fit_of(spec, in_shape, num_classes)
+        if fit is not None:  # Stage 28 — how your table became numbers, learned from the training rows
+            metrics["mapping"] = fit.to_json()
         raw = weights_bytes(model, data=data_key(spec, in_shape, num_classes), metrics=metrics)
         result.run_id = save_run(raw)
     except OSError as exc:
@@ -668,6 +779,9 @@ def test_run(spec: GraphSpec, run_id: str) -> TestResult:
             (tr("there is no test part to measure: set Final test to 10 % or more and train again (the test rows have to be kept out of training), then press Test") if not t.test_fraction else tr("too few rows to keep a test part aside: add rows (every class needs a row to train on first)")),
             code="no_test_part" if not t.test_fraction else "few_rows",
         )
+    regression = model.task_plan.task == "regression"  # Stage 28
+    if regression:
+        return _regression_test(spec, run_id, payload, model, X, y, tr_rows, va, te, in_shape, num_classes)
     loss_fn = nn.CrossEntropyLoss()
 
     def evaluate(idx: torch.Tensor) -> tuple[float, float]:
@@ -694,6 +808,43 @@ def test_run(spec: GraphSpec, run_id: str) -> TestResult:
         note=note,
         confirmed=bool(confirmed),
         warnings=warnings,
+    )
+
+
+def _regression_test(spec: GraphSpec, run_id: str, payload: dict, model: nn.Module, X: torch.Tensor, y: torch.Tensor,
+                     tr_rows: torch.Tensor, va: torch.Tensor, te: torch.Tensor, in_shape: Shape, num_classes: int) -> TestResult:
+    """Stage 28 — the final test of a network that predicts a number: R² and the average error
+    (in the target's units) on the test rows, against validation and training."""
+    t = spec.train
+    yt = y[tr_rows].double()
+    y_mean, y_std = float(yt.mean()), float(yt.std(unbiased=False)) or 1.0
+    loss_fn = nn.L1Loss() if mapping_of(t).loss == "mae" else nn.MSELoss()
+
+    def evaluate(idx: torch.Tensor) -> tuple[float, float, float]:
+        with torch.no_grad():
+            out, target = _fit_values(model(X[idx]), ((y[idx].double() - y_mean) / y_std).float())
+            return float(loss_fn(out, target)), _r2(out, target), float((out - target).abs().mean()) * y_std
+
+    test_loss, test_r2, test_mae = evaluate(te)
+    val = evaluate(va) if va.numel() else None
+    train = evaluate(tr_rows) if tr_rows.numel() else None
+    same = None if payload["data"] is None else payload["data"] == data_key(t, in_shape, num_classes)
+    warnings: list[str] = []
+    if same is False:
+        warnings.append(tr("These weights were trained on other data or another split, so some of the test rows may have been among their training rows: this test is not a fair check. Train again with the current settings, then test."))
+    note = None
+    if int(te.numel()) >= _SMALL_VAL:
+        note = (tr("R² {t} on the test rows, {v} on validation; off by {mae} on average.", t=_dec(test_r2), v=_dec(val[1]), mae=_sig(test_mae))
+                if val is not None else tr("R² {t} on the test rows; off by {mae} on average.", t=_dec(test_r2), mae=_sig(test_mae)))
+    else:
+        warnings.append(tr("Only {plural} in the test part: too few for a reliable reading. Add rows.", plural=_plural(int(te.numel()), 'row')))
+    confirmed = val is not None and int(te.numel()) >= _SMALL_VAL and abs(test_r2 - val[1]) <= _OVERFIT_R2
+    return TestResult(
+        run_id=run_id, accuracy=test_r2, loss=test_loss, samples=int(te.numel()),
+        val_accuracy=val[1] if val else None, train_accuracy=train[1] if train else None,
+        val_samples=int(va.numel()), train_samples=int(tr_rows.numel()), same_split=same, note=note,
+        confirmed=bool(confirmed), warnings=warnings, task="regression", metric="r2",
+        mae=_num(test_mae), val_mae=_num(val[2]) if val else None, train_mae=_num(train[2]) if train else None,
     )
 
 

@@ -45,6 +45,9 @@ _DATA_CODES = {
     "dataset_shape", "dataset_classes", "dataset_needs_tokens", "tokens_too_short", "text_missing", "text_too_short",
     "custom_missing", "custom_too_many", "custom_row_length", "custom_value", "custom_label", "custom_label_range",
     "unknown_dataset", "every_position", "class_rows",
+    # Stage 28 — your table, wired
+    "mapping_no_target", "mapping_unknown_column", "mapping_no_inputs", "mapping_target_input", "mapping_not_numeric",
+    "mapping_missing", "mapping_log_negative", "regression_output",
 }
 #: shape-preserving layers a class count passes through unchanged (walking back from the Output)
 _PASS_THROUGH = {"ReLU", "LeakyReLU", "GELU", "SiLU", "Sigmoid", "Tanh", "Softmax", "Dropout", "LayerNorm", "RMSNorm",
@@ -540,6 +543,15 @@ def _fix_label_range(exc, c: _Ctx) -> list[dict]:
     return c.width_fixes(need, tr("one per class in your rows")) if need else []
 
 
+def _fix_regression_output(exc, c: _Ctx) -> list[dict]:
+    """Stage 28 — a number to predict: the last layer gives one value."""
+    found = c.width_layer()
+    if found is None:
+        return []
+    nid, param = found
+    return [fx.set_param(nid, param, 1, tr("Give “{nid}” one output: one number per row", nid=nid))]
+
+
 def _fix_unknown_dataset(exc, c: _Ctx) -> list[dict]:
     return [fx.set_train("dataset", "blobs", tr("Use Gaussian blobs"))]
 
@@ -616,6 +628,7 @@ _FIXERS = {
     "text_too_short": _fix_text_short,
     "custom_row_length": _fix_row_length,
     "custom_label_range": _fix_label_range,
+    "regression_output": _fix_regression_output,
     "unknown_dataset": _fix_unknown_dataset,
     "every_position": _fix_every_position,
     "class_rows": _fix_class_rows,
@@ -771,7 +784,7 @@ def _data_errors(spec: GraphSpec, build, task_plan) -> list[GraphError]:
     if task is None or not build.trainable:
         return []
     errs: list[GraphError] = []
-    if task == "classification":
+    if task in ("classification", "regression"):  # Stage 28: a number per row is checked the same way
         if len(build.inputs) != 1:
             return []
         inp = build.inputs[0]
@@ -786,7 +799,7 @@ def _data_errors(spec: GraphSpec, build, task_plan) -> list[GraphError]:
         except GraphError as exc:
             if exc.code in ("dataset_shape", "tokens_too_short", "text_too_short", "custom_row_length"):
                 exc.node_id = exc.node_id or inp.id
-            elif exc.code in ("dataset_classes", "custom_label_range"):
+            elif exc.code in ("dataset_classes", "custom_label_range", "regression_output"):
                 found = _Ctx(spec).width_layer()
                 exc.node_id = exc.node_id or (found[0] if found else out_node.id if out_node else None)
             elif exc.code == "dataset_needs_tokens":

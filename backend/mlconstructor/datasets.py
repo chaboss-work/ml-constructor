@@ -30,6 +30,7 @@ import numpy as np
 import torch
 
 from .i18n import tr
+from .mapping import wire
 from .schema import DatasetInfo, TrainSpec
 from .shapes import GraphError, Shape, numel
 from .text import text_vocab, text_windows
@@ -166,7 +167,11 @@ def _custom(in_shape: Shape, num_classes: int, spec: TrainSpec, device) -> tuple
     Each row in ``spec.custom_rows`` is ``[f1, …, fk, label]``: its features then
     an integer class label. Rows are validated against the graph's input shape and
     the network's class count, so a mismatch is a clear message, not a torch crash.
+    Stage 28: with a table (``spec.table``), its wired columns make the rows instead.
     """
+    if spec.table is not None:
+        w = wire(spec, in_shape, num_classes)
+        return w.X.to(device), w.y.to(device)
     rows = _check_custom(in_shape, num_classes, spec)
     xs = [[float(v) for v in row[:-1]] for row in rows]
     ys = [int(row[-1]) for row in rows]
@@ -185,7 +190,11 @@ def _whole(v) -> int | None:
 
 def _check_custom(in_shape: Shape, num_classes: int, spec: TrainSpec) -> list:
     """Stage 21 — every row checked against the Input's shape and the class count
-    (training and the live diagnosis both run this)."""
+    (training and the live diagnosis both run this). Stage 28: a table is checked as it is
+    wired (its columns, the Input's shape, the classes or the one number to predict)."""
+    if spec.table is not None:
+        wire(spec, in_shape, num_classes)
+        return []
     rows = spec.custom_rows or []
     if not rows:
         raise GraphError(
@@ -360,9 +369,9 @@ _DATASETS: list[DatasetDef] = [
     DatasetDef(
         "custom",
         "Your data",
-        "Your own table: open a CSV, TSV or JSON file or paste one, look at it and fix it. "
-        "Training takes every column but the last as the features (numbers) and the last one as "
-        "the class; the features must match the Input shape.",
+        "Your own table: open a CSV, TSV or JSON file or paste one, look at it and fix it — and wire "
+        "its columns to the network (Data → Wiring). By default every number and category column but "
+        "the last feeds the Input and the last one is the target: classes, or a number to predict.",
         _custom,
         kind="custom",
     ),
@@ -506,6 +515,13 @@ def split_rows(y, groups, val_fraction, test_fraction, seed):
     of one block of a text) — whole groups at a time, so no part holds a neighbour of
     another part's rows. Self-contained like split_parts (the export embeds it)."""
     if groups is None:
+        if y.is_floating_point():
+            # Stage 28 — a number to predict: split by its quantiles (up to 5 bins of equal
+            # counts), so every part holds low, middle and high values alike
+            v = y.detach().to("cpu").double().reshape(-1)
+            bins = min(5, int(v.numel()) // 10)
+            edges = torch.quantile(v, torch.linspace(0, 1, bins + 1, dtype=torch.float64)[1:-1]) if bins > 1 else v[:0]
+            y = torch.bucketize(v, edges)
         return split_parts(y, val_fraction, test_fraction, seed)
     groups = groups.detach().to("cpu").long().reshape(-1)
     ids, member = torch.unique(groups, return_inverse=True)

@@ -20,7 +20,6 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-import re
 import threading
 from collections import OrderedDict
 from dataclasses import dataclass, field
@@ -43,8 +42,8 @@ from .schema import (
     TableRowOut,
     TableView,
 )
+from .cells import fits, is_missing, is_number, plain, time_value  # noqa: F401 (time_value, fits: part of this module's API)
 from .text import text_vocab
-from .trainer import data_shapes
 
 HIST_BINS = 20
 #: a category's values listed (the class balance) — the most frequent ones
@@ -60,88 +59,6 @@ _CACHE_BYTES = 512 * 2**20
 # --------------------------------------------------------------------------- #
 # Cells
 # --------------------------------------------------------------------------- #
-_ISO = re.compile(
-    r"^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?$",
-    re.IGNORECASE,
-)
-_DMY = re.compile(r"^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$")
-_DAYS = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
-
-
-def _leap(y: int) -> bool:
-    return y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)
-
-
-def _days_from_civil(y: int, m: int, d: int) -> int:
-    """Days from 1970-01-01 to a date of the proleptic Gregorian calendar."""
-    y -= 1 if m <= 2 else 0
-    era = (y if y >= 0 else y - 399) // 400
-    yoe = y - era * 400
-    doy = (153 * (m + (-3 if m > 2 else 9)) + 2) // 5 + d - 1
-    doe = yoe * 365 + yoe // 4 - yoe // 100 + doy
-    return era * 146097 + doe - 719468
-
-
-def time_value(v: Any) -> float | None:
-    """A point in time written as text — ``2024-03-01``, ``2024-03-01 14:30``,
-    ``2024-03-01T14:30:05.250Z``, ``2024-03-01T14:30+03:00`` or ``01.03.2024 14:30`` — as
-    milliseconds since 1970 (UTC; without a time zone, the time as written). None for
-    anything else, an impossible date (31 February) included."""
-    if not isinstance(v, str):
-        return None
-    s = v.strip()
-    m = _ISO.match(s)
-    if m:
-        y, mo, d, h, mi, sec, frac, zone = m.groups()
-    else:
-        m = _DMY.match(s)
-        if not m:
-            return None
-        d, mo, y, h, mi, sec = m.groups()
-        frac = zone = None
-    y, mo, d = int(y), int(mo), int(d)
-    h, mi, sec = int(h or 0), int(mi or 0), int(sec or 0)
-    if y < 1000 or not 1 <= mo <= 12:
-        return None
-    if not 1 <= d <= (29 if mo == 2 and _leap(y) else _DAYS[mo - 1]) or h > 23 or mi > 59 or sec > 59:
-        return None
-    ms = int((frac or "")[:3].ljust(3, "0"))
-    off = 0
-    if zone and zone.upper() != "Z":
-        digits = zone[1:].replace(":", "")
-        oh, om = int(digits[:2]), int(digits[2:4] or 0)
-        if oh > 23 or om > 59:
-            return None
-        off = (-1 if zone[0] == "-" else 1) * (oh * 60 + om)
-    return float(((_days_from_civil(y, mo, d) * 24 + h) * 60 + mi - off) * 60_000 + sec * 1000 + ms)
-
-
-def _is_number(v: Any) -> bool:
-    return isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, bool) and math.isfinite(v)
-
-
-def is_missing(v: Any) -> bool:
-    """An empty cell: nothing, an empty text, or a number that is not one (NaN)."""
-    if v is None:
-        return True
-    if isinstance(v, str):
-        return not v.strip()
-    return isinstance(v, (float, np.floating)) and math.isnan(v)
-
-
-def fits(kind: str, v: Any) -> bool:
-    """Whether a value (not a missing one) fits a column of this type."""
-    if kind == "number":
-        return _is_number(v)
-    if kind == "category":
-        return _is_number(v) or isinstance(v, str)
-    if kind == "text":
-        return isinstance(v, str)
-    if kind == "time":
-        return time_value(v) is not None
-    return True  # a picture
-
-
 # --------------------------------------------------------------------------- #
 # Column statistics — the editor counts its tables the same way (table-cases.json)
 # --------------------------------------------------------------------------- #
@@ -209,7 +126,7 @@ def column_stats(kind: str, values: Sequence[Any] | np.ndarray) -> ColumnStats:
             tally[key] = tally.get(key, 0) + 1
         order = sorted(tally.items(), key=_category_key)
         st.unique = len(order)
-        st.top = [CategoryCount(value=_plain(k), count=c) for k, c in order[:TOP_MAX]]
+        st.top = [CategoryCount(value=plain(k), count=c) for k, c in order[:TOP_MAX]]
         st.others = max(0, len(order) - TOP_MAX)
     elif kind == "text":
         st.unique = len(set(good))
@@ -219,14 +136,6 @@ def column_stats(kind: str, values: Sequence[Any] | np.ndarray) -> ColumnStats:
         st.unique = int(np.unique(ms).size)
         _describe(st, ms)
     return st
-
-
-def _plain(v: Any) -> int | float | str:
-    """A number as an int when it is whole (the class 3, not 3.0)."""
-    if isinstance(v, str):
-        return v
-    f = float(v)
-    return int(f) if f.is_integer() and abs(f) < 2**53 else f
 
 
 def image_stats(x: torch.Tensor) -> ColumnStats:
@@ -252,7 +161,7 @@ def table_from_rows(rows: list) -> dict:
     columns = [{"name": f"x{j + 1}", "type": "number"} for j in range(width - 1)]
     columns.append({"name": "label", "type": "category"})
     return {"columns": columns,
-            "rows": [[_plain(v) if _is_number(v) else v for v in r] + [None] * (width - len(r)) for r in rows]}
+            "rows": [[plain(v) if is_number(v) else v for v in r] + [None] * (width - len(r)) for r in rows]}
 
 
 # --------------------------------------------------------------------------- #
@@ -396,7 +305,7 @@ def _cells(b: _Built, rows: np.ndarray, classes: list[str] | None) -> list[list[
             if kind == "image":
                 cells.append(pictures[k])
             elif kind == "number":
-                cells.append(_plain(float(f"{flat[k][j]:.6g}")))
+                cells.append(plain(float(f"{flat[k][j]:.6g}")))
             elif j == b.label_col:
                 c = int(b.y[i])
                 cells.append(classes[c] if classes and 0 <= c < len(classes) else str(c))
@@ -412,6 +321,8 @@ def dataset_table(spec: GraphSpec, offset: int = 0, limit: int = 60, part: int |
                   label: int | None = None, search: str = "", stats: bool = True) -> TableView:
     """A dataset as a table (see :class:`TableView`): the rows training sees for this
     network — the same rows, the same split — a page at a time."""
+    from .trainer import data_shapes  # late: the trainer's datasets wire your table's columns (Stage 28)
+
     in_shape, num_classes = data_shapes(spec)
     b = _built(spec, tuple(int(s) for s in in_shape), num_classes)
     classes = _classes(b, num_classes)

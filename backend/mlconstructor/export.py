@@ -340,6 +340,22 @@ def make_data(n, in_shape, num_classes, seed=0):
     return X, y
 '''
 
+def _wired_rows(spec, in_shape) -> tuple[list, bool]:
+    """Stage 28 — your table as the network reads it (features made as training makes them,
+    then the class): rows to embed. A table that predicts a number is not embedded (yet)."""
+    from .mapping import wire, wired_task
+    from .shapes import GraphError
+
+    if wired_task(spec.train) == "regression":
+        return [], True
+    try:
+        w = wire(spec.train, tuple(int(d) for d in in_shape))
+    except GraphError:
+        return [], False
+    feats = w.X.reshape(w.X.shape[0], -1).tolist()
+    return [[round(v, 6) for v in f] + [int(c)] for f, c in zip(feats, w.y.tolist())], False
+
+
 _LOAD_WEIGHTS = '''
 def load_weights(model, path="weights.pt"):
     """Load weights into the model: a file from ML Constructor's "Save weights" or
@@ -816,6 +832,9 @@ def generate_pytorch(spec: GraphSpec, include_training: bool = True) -> str:
         ds = get_dataset(spec.train.dataset)
         opt = "torch.optim.Adam" if spec.train.optimizer == "adam" else "torch.optim.SGD"
         rows = spec.train.custom_rows or []
+        regression = False
+        if ds.id == "custom" and spec.train.table is not None:  # Stage 28 — your table, as wired
+            rows, regression = _wired_rows(spec, in_shape)
         text = spec.train.text or ""
         if ds.id == "text" and text.strip():  # Stage 18
             comment = "# ---- training on your text: one character = one token ----"
@@ -825,6 +844,10 @@ def generate_pytorch(spec: GraphSpec, include_training: bool = True) -> str:
                 'TEXT = open("text.txt", encoding="utf-8").read()  # save your text as text.txt next to this file'
             )
             data_block = source + "\n\n\n" + _text_src() + "\n\n\n" + _TEXT_DATA_SRC.strip("\n")
+        elif ds.id == "custom" and regression:
+            comment = ("# ---- your table predicts a number: the export trains classifiers so far — "
+                       "synthetic 'blobs' as a placeholder ----")
+            data_block = _DATA_SRC["blobs"].strip("\n")
         elif ds.id == "custom" and rows:
             comment = "# ---- training on your custom data ----"
             data_block = "CUSTOM_ROWS = " + repr(rows) + "\n\n\n" + _CUSTOM_DATA_SRC.strip("\n")

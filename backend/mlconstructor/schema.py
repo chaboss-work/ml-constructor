@@ -31,6 +31,85 @@ class NodeSpec(BaseModel):
     params: dict[str, Any] = Field(default_factory=dict)
 
 
+# --------------------------------------------------------------------------- #
+# Your data as a table (Stage 27) — a training spec carries it since Stage 28
+# --------------------------------------------------------------------------- #
+#: what a column holds: numbers, categories (a few values, like classes), text,
+#: pictures, or points in time
+ColumnType = Literal["number", "category", "text", "image", "time"]
+COLUMN_TYPES: tuple[str, ...] = ("number", "category", "text", "image", "time")
+MAX_TABLE_ROWS = 10_000  # as many as training takes from your data
+MAX_TABLE_COLUMNS = 1_000
+MAX_TABLE_CELLS = 1_000_000
+TABLE_PAGE_MAX = 200
+
+
+class TableColumn(BaseModel):
+    """Stage 27 — a column of a table: its name and what its values are."""
+
+    name: str = Field(min_length=1, max_length=120)
+    type: ColumnType = "number"
+
+
+class DataTable(BaseModel):
+    """Stage 27 — your data as a table, saved with the project: typed columns and rows of
+    cells (a number, a text, or nothing). Training on "Your data" takes every column but
+    the last as the features and the last one as the class."""
+
+    columns: list[TableColumn] = Field(default_factory=list)
+    rows: list[list[int | float | str | None]] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _fits(self) -> "DataTable":
+        n = len(self.columns)
+        if n > MAX_TABLE_COLUMNS:
+            raise ValueError(tr("a table has at most {max} columns, this one {n}", max=MAX_TABLE_COLUMNS, n=n))
+        if len(self.rows) > MAX_TABLE_ROWS:
+            raise ValueError(tr("a table has at most {max} rows, this one {n}", max=MAX_TABLE_ROWS, n=len(self.rows)))
+        if n * len(self.rows) > MAX_TABLE_CELLS:
+            raise ValueError(tr("a table has at most {max} cells, this one {n}", max=MAX_TABLE_CELLS, n=n * len(self.rows)))
+        names: set[str] = set()
+        for c in self.columns:
+            if c.name in names:
+                raise ValueError(tr("two columns are called {name!r}", name=c.name))
+            names.add(c.name)
+        for i, row in enumerate(self.rows):
+            if len(row) != n:
+                raise ValueError(tr("row {row} has {k} cells, but the table has {n} columns", row=i + 1, k=len(row), n=n))
+        return self
+
+# --------------------------------------------------------------------------- #
+# Your table wired to the network (Stage 28)
+# --------------------------------------------------------------------------- #
+class MappedColumn(BaseModel):
+    """Stage 28 — a column feeding the network's Input, and how it becomes numbers.
+
+    ``scale``: numbers as they are, to 0…1 (``minmax``) or to mean 0 and spread 1
+    (``zscore``) — fitted on the training rows only. ``encode`` (a category): one 0/1
+    feature per value (``onehot``, what ``auto`` does) or the value's number (``label``).
+    ``fill``: what an empty (or misfit) cell becomes — none allowed (``none``), the training
+    rows' mean / median / most frequent value, zero, or the row is left out (``drop``).
+    ``log``: log(1 + x) first, for long-tailed numbers (never below zero)."""
+
+    column: str = Field(min_length=1, max_length=120)
+    scale: Literal["none", "minmax", "zscore"] = "none"
+    encode: Literal["auto", "onehot", "label"] = "auto"
+    fill: Literal["none", "mean", "median", "mode", "zero", "drop"] = "none"
+    log: bool = False
+
+
+class ColumnMapping(BaseModel):
+    """Stage 28 — which columns of your table feed the network's Input (in this order)
+    and which one it learns to give: the ``target``. The task follows from the target —
+    a category gives classes (classification), a number a value to predict (regression,
+    learned with squared or absolute error: ``loss``) — unless ``task`` says otherwise."""
+
+    inputs: list[MappedColumn] = Field(default_factory=list, max_length=MAX_TABLE_COLUMNS)
+    target: str | None = Field(default=None, max_length=120)
+    task: Literal["auto", "classification", "regression"] = "auto"
+    loss: Literal["mse", "mae"] = "mse"
+
+
 class TrainSpec(BaseModel):
     """How to train the assembled model. v1 uses a tiny synthetic task."""
 
@@ -38,7 +117,7 @@ class TrainSpec(BaseModel):
     #: Stage 20 — what to learn: "auto" (from the graph's shape), "classification"
     #: (scores per class / the next token), "reconstruction" (give back the input: an
     #: autoencoder or a VAE) or "diffusion" (see the noise in a noisy picture).
-    task: Literal["auto", "classification", "reconstruction", "diffusion"] = "auto"
+    task: Literal["auto", "classification", "reconstruction", "diffusion", "regression"] = "auto"
     epochs: int = Field(default=1, ge=1, le=100)
     steps: int | None = Field(default=None, description="hard cap on optimizer steps")
     lr: float = Field(default=1e-2, gt=0)
@@ -81,6 +160,11 @@ class TrainSpec(BaseModel):
     #: Stage 26 — early stopping: stop when the loss on the held-out rows has not improved
     #: for this many epochs in a row, and keep the weights of its best epoch (0 = off).
     early_stop: int = Field(default=0, ge=0, le=50)
+    #: Stage 28 — your data as a table, and which of its columns feed the Input and which is
+    #: the target (None: the last column is the target, the number and category columns before
+    #: it the inputs). With a table, "Your data" trains on it (``custom_rows`` is the older way).
+    table: DataTable | None = None
+    mapping: ColumnMapping | None = None
 
     @model_validator(mode="after")
     def _leave_rows_to_train(self) -> "TrainSpec":
@@ -442,6 +526,16 @@ class TrainResult(BaseModel):
     layers: list[LayerTrace] = Field(default_factory=list)
     layers_total: int = 0
     grad_warnings: list[GradWarning] = Field(default_factory=list)
+    #: Stage 28 — what the accuracy fields and curves hold: "accuracy" (classes), or "r2" for
+    #: a number to predict — how much of the target's spread the network explains (1 = all of
+    #: it, 0 = no better than always giving the mean); then ``final_mae`` / ``final_val_mae``
+    #: say how far off it is on average, in the target's own units.
+    metric: Literal["accuracy", "r2"] = "accuracy"
+    final_mae: float | None = None
+    final_val_mae: float | None = None
+    #: your table: the target column, and each class's name (in the order of its number)
+    target: str | None = None
+    classes: list[str] | None = None
 
 
 # --------------------------------------------------------------------------- #
@@ -480,6 +574,12 @@ class TestResult(BaseModel):
     task: str = "classification"
     val_loss: float | None = None
     train_loss: float | None = None
+    #: Stage 28 — a number to predict: the accuracy fields hold R², the errors are here (in
+    #: the target's units)
+    metric: Literal["accuracy", "r2"] = "accuracy"
+    mae: float | None = None
+    val_mae: float | None = None
+    train_mae: float | None = None
 
 
 class GenerateRequest(BaseModel):
@@ -556,6 +656,9 @@ class PredictRequest(BaseModel):
     image: list[Any] | None = None
     #: white strokes on black is how MNIST looks; "auto" turns a dark-on-light picture around
     invert: Literal["auto", "yes", "no"] = "auto"
+    #: Stage 28 — your table: one value per input column, as in the table (a word for a
+    #: category); they become numbers the way training made them
+    row: list[int | float | str | None] | None = None
 
 
 class PredictClass(BaseModel):
@@ -579,6 +682,11 @@ class PredictResult(BaseModel):
     #: the input as the network saw it (a picture after it was made MNIST-like or resized)
     input_used: list[Any] | None = None
     note: str | None = None
+    #: Stage 28 — a number to predict: the network's value, in the target's units (the class
+    #: fields stay empty)
+    task: str = "classification"
+    value: float | None = None
+    target: str | None = None
 
 
 class InspectRequest(BaseModel):
@@ -811,6 +919,8 @@ class DataSampleRow(BaseModel):
     #: Stage 18 — for "Your text": the window as text, and the character that follows.
     text: str | None = None
     label_text: str | None = None
+    #: Stage 28 — a number to predict: the row's target (``label`` stays 0)
+    value: float | None = None
 
 
 class DataPreview(BaseModel):
@@ -839,21 +949,19 @@ class DataPreview(BaseModel):
     #: Stage 27 — for your data: every row's part, in order (0 training, 1 validation,
     #: 2 test) — the editor's table shows it next to each row.
     parts: list[int] | None = None
+    #: Stage 28 — your table, as wired: the task, the network's input features by name, the
+    #: target, the classes' names, which table rows train (the rest have no target or were
+    #: left out by "drop": their part is -1)
+    task: str | None = None
+    features: list[str] | None = None
+    target: str | None = None
+    classes: list[str] | None = None
+    dropped: int = 0
 
 
 # --------------------------------------------------------------------------- #
 # Datasets as tables (Stage 27)
 # --------------------------------------------------------------------------- #
-#: what a column holds: numbers, categories (a few values, like classes), text,
-#: pictures, or points in time
-ColumnType = Literal["number", "category", "text", "image", "time"]
-COLUMN_TYPES: tuple[str, ...] = ("number", "category", "text", "image", "time")
-MAX_TABLE_ROWS = 10_000  # as many as training takes from your data
-MAX_TABLE_COLUMNS = 1_000
-MAX_TABLE_CELLS = 1_000_000
-TABLE_PAGE_MAX = 200
-
-
 class CategoryCount(BaseModel):
     """One value of a column and how many rows have it."""
 
@@ -883,41 +991,6 @@ class ColumnStats(BaseModel):
     top: list[CategoryCount] = Field(default_factory=list)
     others: int = 0
     shape: list[int] | None = None
-
-
-class TableColumn(BaseModel):
-    """Stage 27 — a column of a table: its name and what its values are."""
-
-    name: str = Field(min_length=1, max_length=120)
-    type: ColumnType = "number"
-
-
-class DataTable(BaseModel):
-    """Stage 27 — your data as a table, saved with the project: typed columns and rows of
-    cells (a number, a text, or nothing). Training on "Your data" takes every column but
-    the last as the features and the last one as the class."""
-
-    columns: list[TableColumn] = Field(default_factory=list)
-    rows: list[list[int | float | str | None]] = Field(default_factory=list)
-
-    @model_validator(mode="after")
-    def _fits(self) -> "DataTable":
-        n = len(self.columns)
-        if n > MAX_TABLE_COLUMNS:
-            raise ValueError(tr("a table has at most {max} columns, this one {n}", max=MAX_TABLE_COLUMNS, n=n))
-        if len(self.rows) > MAX_TABLE_ROWS:
-            raise ValueError(tr("a table has at most {max} rows, this one {n}", max=MAX_TABLE_ROWS, n=len(self.rows)))
-        if n * len(self.rows) > MAX_TABLE_CELLS:
-            raise ValueError(tr("a table has at most {max} cells, this one {n}", max=MAX_TABLE_CELLS, n=n * len(self.rows)))
-        names: set[str] = set()
-        for c in self.columns:
-            if c.name in names:
-                raise ValueError(tr("two columns are called {name!r}", name=c.name))
-            names.add(c.name)
-        for i, row in enumerate(self.rows):
-            if len(row) != n:
-                raise ValueError(tr("row {row} has {k} cells, but the table has {n} columns", row=i + 1, k=len(row), n=n))
-        return self
 
 
 class TableColumnInfo(BaseModel):

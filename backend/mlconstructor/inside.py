@@ -26,6 +26,7 @@ from .builder import build_model
 from .datasets import make_rows, split_rows
 from .generative import image_items
 from .i18n import N_, tr
+from .mapping import fit_of
 from .predict import TOKEN_DATASETS, _prepare, class_labels
 from .schema import (
     ActivationsResult,
@@ -110,7 +111,8 @@ def inspect_run(spec: GraphSpec, run_id: str, pair: list[int] | None = None, lim
     target = target.long().clamp(0, n - 1)
     confusion = torch.zeros(n, n, dtype=torch.long)
     confusion.index_put_((target, answer), torch.ones_like(target), accumulate=True)
-    labels = class_labels(spec.train.dataset, n)
+    fit = fit_of(spec.train)  # Stage 28: your table's classes by name
+    labels = class_labels(spec.train.dataset, n, fit.classes if fit is not None else None)
     classes: list[ClassStat] = []
     for c in range(n):
         row = confusion[c]
@@ -236,7 +238,8 @@ def run_activations(spec: GraphSpec, run_id: str, index: int | None = None, inpu
                          code="inside_needs_classifier")
     probs = torch.softmax(scores[0].double(), dim=-1)
     pred = int(probs.argmax())
-    labels = class_labels(spec.train.dataset, int(probs.numel()))
+    fit = fit_of(spec.train)
+    labels = class_labels(spec.train.dataset, int(probs.numel()), fit.classes if fit is not None else None)
     layers: list[FeatureMaps] = []
     for lid, ltype, _conv in convs:
         out = caught.get(lid)

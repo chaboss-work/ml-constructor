@@ -65,7 +65,6 @@ import {
   ConnectionOption,
   ConnectionOptions,
   DataPreview,
-  DataSampleRow,
   DatasetInfo,
   Diagnosis,
   DrawResult,
@@ -155,6 +154,10 @@ import {
   wrapInRepeat,
 } from '../core/graph-edit';
 import { History } from '../core/history';
+import type { DataTable } from '../core/graph.models';
+import { trainRows } from '../core/table';
+import { DataSheet } from './data-sheet';
+import { pictureUrl } from './pictures';
 import { cheatSheet, matchShortcut, worksWhileTyping } from '../core/shortcuts';
 import { LANGS, Lang, dictOf, loadLang, saveLang, setLang, tr } from '../core/i18n';
 import {
@@ -328,7 +331,7 @@ export function fitNote(o: ConnectionOptions): { text: string; kind: 'ok' | 'ada
   standalone: true,
   // Stage 22: the design system replaces Ionic's widgets (tokens: src/theme/tokens.css,
   // shared components: src/styles.scss) — the page is plain, themable HTML.
-  imports: [CommonModule],
+  imports: [CommonModule, DataSheet],
   templateUrl: './editor.page.html',
   styleUrls: [
     './editor.page.scss',
@@ -529,10 +532,23 @@ export class EditorPage {
     return typeof v === 'number' ? v : null;
   });
 
-  // ---- custom data: bring your own rows (Stage 9) ----
-  customText = signal<string>('');
-  customRows = signal<number[][]>([]);
-  customError = signal<string | null>(null);
+  // ---- your data (Stage 9's rows; a table since Stage 27) ----
+  /** your data as a table: read, edited and saved in the Data window, kept with the project */
+  customTable = signal<DataTable | null>(null);
+  /** each of its rows' part (0 training, 1 new data, 2 test), from the data preview */
+  customParts = signal<number[] | null>(null);
+  /** what training takes from it: every column but the last (numbers), the last as the class */
+  customTrain = computed(() => {
+    const t = this.customTable();
+    return t ? trainRows(t) : null;
+  });
+  customTrainRows = computed(() => {
+    const r = this.customTrain();
+    return r && r.ok ? r.rows : [];
+  });
+  /** a built-in dataset in the Data window: the network it is shown for */
+  dataSpec = signal<GraphSpec | null>(null);
+  private previewTimer: ReturnType<typeof setTimeout> | null = null;
 
   // ---- live training + checkpoints (Stage 11) ----
   liveLoss = signal<number[]>([]);
@@ -709,6 +725,22 @@ export class EditorPage {
   private seq = 0;
 
   constructor() {
+    // Stage 27: your table edited in the Data window — its parts and its check against the network follow
+    effect(() => {
+      const rows = this.customTrainRows(); // only an edit of the rows runs this (opening the window previews itself)
+      untracked(() => {
+        if (this.previewTimer) clearTimeout(this.previewTimer);
+        this.previewTimer = null;
+        if (!this.dataModalOpen() || this.dataset() !== 'custom') return;
+        if (!rows.length) {
+          this.customParts.set(null);
+          this.dataPreview.set(null);
+          this.overlayError.set(null); // it spoke of the table before this edit
+          return;
+        }
+        this.previewTimer = setTimeout(() => this.previewData(), 400);
+      });
+    });
     this.api.layers().subscribe({
       next: (ls) => this.layers.set(ls),
       error: (e) => this.layersError.set(this.errMsg(e)),
@@ -1247,8 +1279,9 @@ export class EditorPage {
         this.samples(),
         this.valFraction(),
         this.testFraction(),
-        this.customRows().length,
-        JSON.stringify(this.customRows().slice(0, 1)),
+        this.customTrainRows().length,
+        JSON.stringify(this.customTrainRows().slice(0, 1)),
+        this.customProblem(), // Stage 27: a table training cannot take yet is told as such
         this.textData().length,
       ],
     }),
@@ -1299,7 +1332,7 @@ export class EditorPage {
       edges: this.edges(),
       train: this.uiTrain(),
       trainExtra: this.trainExtra(),
-      customText: this.customText(),
+      table: this.customTable(),
       view: { pan_x: p.x, pan_y: p.y, zoom: this.zoom() },
     };
   });
@@ -2110,8 +2143,9 @@ export class EditorPage {
     }
     const spec = this.toSpec();
     this.api.diagnose(spec).subscribe({
-      next: (d) => {
+      next: (raw) => {
         if (seq !== this.analysisSeq) return; // a newer edit is on its way
+        const d = this.withTableProblem(raw);
         this.diagnosis.set(d);
         this.analysis.set(d.build);
         const first = d.problems[0];
@@ -3049,7 +3083,7 @@ export class EditorPage {
     delete train.init_run;
     const loaded = this.loadedWeights();
     if (loaded) train.init_run = loaded.run_id;
-    if (this.dataset() === 'custom') train.custom_rows = this.customRows();
+    if (this.dataset() === 'custom') train.custom_rows = this.customTrainRows(); // Stage 27: from your table
     if (this.dataset() === 'text') train.text = this.textData();
     if (this.saveCheckpoint()) train.checkpoint = true;
     if (this.resumeCheckpoint()) train.resume = true;
@@ -3076,7 +3110,6 @@ export class EditorPage {
       batch_size: this.batchSize(),
       samples: this.samples(),
     };
-    if (this.customRows().length) t.custom_rows = this.customRows(); // pasted rows travel with the project
     if (this.textData()) t.text = this.textData(); // and so does your text (Stage 18)
     if (this.saveCheckpoint()) t.checkpoint = true;
     if (this.resumeCheckpoint()) t.resume = true;
@@ -3132,27 +3165,7 @@ export class EditorPage {
 
   /** A gallery picture as a data URL (painted once on a canvas, then cached). */
   imgUrl(g: GalleryImage): string {
-    const hit = this.imgCache.get(g.data);
-    if (hit) return hit;
-    const bytes = Uint8Array.from(atob(g.data), (ch) => ch.charCodeAt(0));
-    const canvas = document.createElement('canvas');
-    canvas.width = g.w;
-    canvas.height = g.h;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return '';
-    const img = ctx.createImageData(g.w, g.h);
-    for (let i = 0; i < g.w * g.h; i++) {
-      const r = bytes[i * g.c];
-      img.data[i * 4] = r;
-      img.data[i * 4 + 1] = g.c === 3 ? bytes[i * 3 + 1] : r;
-      img.data[i * 4 + 2] = g.c === 3 ? bytes[i * 3 + 2] : r;
-      img.data[i * 4 + 3] = 255;
-    }
-    ctx.putImageData(img, 0, 0);
-    const url = canvas.toDataURL('image/png');
-    if (this.imgCache.size > 600) this.imgCache.clear();
-    this.imgCache.set(g.data, url);
-    return url;
+    return pictureUrl(g, this.imgCache);
   }
 
   /** Stage 20 — draw new pictures with the trained weights. */
@@ -3344,8 +3357,8 @@ export class EditorPage {
   }
 
   onTrain(): void {
-    if (this.dataset() === 'custom' && !this.customRows().length) {
-      this.runError.set(this.T().msg.selectData);
+    if (this.dataset() === 'custom' && !this.customTrainRows().length) {
+      this.runError.set(this.customProblem() ?? this.T().msg.selectData);
       return;
     }
     if (this.dataset() === 'text' && !this.textData().trim()) {
@@ -3450,11 +3463,6 @@ export class EditorPage {
     return this.datasets().find((d) => d.id === id) ?? null;
   }
 
-  rowValues(r: DataSampleRow): string {
-    const base = r.values.join(', ');
-    return r.truncated ? `[${base}, … +${r.total - r.values.length} more]` : `[${base}]`;
-  }
-
   /** Show the format and a few real rows of the training set for this graph.
    * For the "custom" dataset this opens the paste/upload editor instead; the
    * preview then runs once rows are applied. */
@@ -3462,9 +3470,10 @@ export class EditorPage {
     this.dataModalOpen.set(true);
     this.overlayError.set(null);
     this.dataPreview.set(null);
+    this.dataSpec.set(null);
     if (this.dataset() === 'custom') {
       this.overlayBusy.set(false);
-      if (this.customRows().length) this.previewData();
+      if (this.customTrainRows().length) this.previewData();
       return;
     }
     if (this.dataset() === 'text') {
@@ -3559,59 +3568,46 @@ export class EditorPage {
   private previewData(): void {
     this.overlayBusy.set(true);
     this.overlayError.set(null);
-    this.dataPreview.set(null);
-    this.api.dataPreview(this.toSpec(), 6).subscribe({
+    const spec = this.toSpec();
+    this.api.dataPreview(spec, 6).subscribe({
       next: (p) => {
         this.dataPreview.set(p);
         this.overlayBusy.set(false);
+        // Stage 27: your rows' parts; a built-in dataset opens as a table for this very network
+        if (p.dataset === 'custom') this.customParts.set(p.parts ?? null);
+        else this.dataSpec.set(spec);
       },
       error: (e) => {
+        this.dataPreview.set(null);
+        this.customParts.set(null);
         this.overlayError.set(this.errMsg(e));
         this.overlayBusy.set(false);
       },
     });
   }
 
-  /** Parse the pasted/uploaded text into numeric rows (features…, then a label)
-   * and preview them (the backend validates against the graph). */
-  applyCustom(): void {
-    const lines = this.customText()
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter((l) => l && !l.startsWith('#'));
-    if (!lines.length) {
-      this.customError.set(this.T().msg.pasteRows);
-      return;
-    }
-    const rows: number[][] = [];
-    for (let i = 0; i < lines.length; i++) {
-      const nums = lines[i].split(/[,\s]+/).filter((s) => s.length).map(Number);
-      if (nums.some((n) => Number.isNaN(n))) {
-        this.customError.set(this.T().msg.lineNotNumbers(i + 1));
-        return;
-      }
-      if (nums.length < 2) {
-        this.customError.set(this.T().msg.lineNeedsFeature(i + 1));
-        return;
-      }
-      rows.push(nums);
-    }
-    this.customError.set(null);
-    this.customRows.set(rows);
-    this.previewData(); // backend validates the rows against the graph and echoes them
+  /** Stage 27 — the backend's "no rows yet" means, for a table that has rows, that training cannot
+   * take them: the live check says which cell, in the table's own words. */
+  private withTableProblem(d: Diagnosis): Diagnosis {
+    const why = this.customProblem();
+    if (!why || !this.customTable()?.rows.length || this.dataset() !== 'custom') return d;
+    const T = this.T().table;
+    const told = (p: Problem): Problem =>
+      p.code === 'custom_missing' ? { ...p, title: T.tableProblemTitle, message: why, why: T.trainRule, todo: T.tableProblemTodo } : p;
+    return { ...d, problems: d.problems.map(told), train_issue: d.train_issue ? told(d.train_issue) : null };
   }
 
-  onCustomFile(ev: Event): void {
-    const input = ev.target as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      this.customText.set(String(reader.result ?? ''));
-      this.applyCustom();
-    };
-    reader.readAsText(file);
-    input.value = '';
+  /** Why your table cannot be trained on yet, in words (null: it can). */
+  customProblem(): string | null {
+    const r = this.customTrain();
+    const T = this.T().table;
+    if (!r) return null;
+    if (r.ok) return null;
+    const p = r.problem;
+    if (p.kind === 'empty') return T.probEmpty;
+    if (p.kind === 'columns') return T.probColumns;
+    if (p.kind === 'feature') return T.probFeature(p.row + 1, this.customTable()?.columns[p.col]?.name ?? '');
+    return T.probLabel(p.row + 1);
   }
 
   closeData(): void {
@@ -3744,7 +3740,7 @@ export class EditorPage {
             samples: t.samples ?? this.samples(),
           },
           trainExtra,
-          customText: this.customText(),
+          table: this.customTable(),
           view: { pan_x: 48, pan_y: 24, zoom: 0.8 },
         });
         this.showNotice(
@@ -4120,7 +4116,8 @@ export class EditorPage {
     this.lr.set(num(t.lr, 0.01));
     this.batchSize.set(num(t.batch_size, 64));
     this.samples.set(num(t.samples, 512));
-    this.customRows.set(Array.isArray(t.custom_rows) ? t.custom_rows : []);
+    this.customTable.set(s.table); // Stage 27: your data is the project's table
+    this.customParts.set(null);
     this.textData.set(typeof t.text === 'string' ? t.text : '');
     this.textError.set(null);
     this.genResult.set(null);
@@ -4136,8 +4133,6 @@ export class EditorPage {
     this.resumeCheckpoint.set(t.resume === true);
     this.device.set(t.device === 'cuda' || t.device === 'auto' ? t.device : 'cpu');
     this.trainExtra.set({ ...s.trainExtra });
-    this.customText.set(s.customText);
-    this.customError.set(null);
     this.pan.set({ x: s.view.pan_x, y: s.view.pan_y });
     this.zoom.set(s.view.zoom);
     this.selectedId.set(null);
@@ -4305,7 +4300,7 @@ export class EditorPage {
       edges: [],
       train: { dataset: this.datasets()[0]?.id ?? this.dataset(), epochs: 3, lr: 0.01, batch_size: 64, samples: 512 },
       trainExtra: {},
-      customText: '',
+      table: null,
       view: { ...DEFAULT_VIEW },
     };
   }

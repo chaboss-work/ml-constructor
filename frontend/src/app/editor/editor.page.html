@@ -1795,10 +1795,10 @@
   }
 </ng-template>
 
-<!-- ============ data preview (Stage 8) ============ -->
+<!-- ============ the data: a table (Stage 8's preview, Stage 27's table) ============ -->
 @if (dataModalOpen()) {
   <div class="overlay" (click)="closeData()">
-    <div class="sheet" (click)="$event.stopPropagation()">
+    <div class="sheet sheet-data" (click)="$event.stopPropagation()">
       <div class="sheet-h">
         <span><svg class="ico"><use href="#i-data"></use></svg>{{ T().data.title }}</span>
         <button type="button" class="btn ghost sm icon" [title]="T().data.close" (click)="closeData()"><svg class="ico"><use href="#i-x"></use></svg></button>
@@ -1843,33 +1843,6 @@
             }
           </div>
         }
-        @if (dataset() === 'custom') {
-          <div class="custom-ed">
-            <div class="custom-hint">
-              {{ T().data.customHint }}
-            </div>
-            <textarea
-              class="textarea custom-ta"
-              rows="7"
-              placeholder="2, 0, 0, 0, 0&#10;0, 2, 0, 0, 1&#10;0, 0, 2, 0, 2"
-              [value]="customText()"
-              (input)="customText.set($any($event).target.value)"
-            ></textarea>
-            <div class="custom-actions">
-              <button type="button" class="btn primary sm" (click)="applyCustom()">{{ T().data.apply }}</button>
-              <label class="link-btn file-btn">
-                {{ T().data.uploadCsv }}
-                <input type="file" accept=".csv,.txt,text/*" (change)="onCustomFile($event)" hidden />
-              </label>
-              @if (customRows().length) {
-                <span class="f-help">{{ T().data.nRows(customRows().length) }}</span>
-              }
-            </div>
-            @if (customError()) {
-              <div class="callout err">{{ customError() }}</div>
-            }
-          </div>
-        }
         @if (overlayBusy()) {
           <span class="f-help">{{ T().train.loading }}</span>
         }
@@ -1895,42 +1868,11 @@
               }
             </div>
           </div>
-          <table class="dp-table">
-            <thead>
-              <tr><th>{{ T().data.thLabel }}</th><th>{{ T().data.thFeatures }}</th><th>{{ T().data.thPart }}</th></tr>
-            </thead>
-            <tbody>
-              @for (r of p.rows; track $index) {
-                <tr [class.dp-held]="r.split === 'validation'" [class.dp-test]="r.split === 'test'">
-                  @if (r.text != null) {
-                    <td class="dp-label dp-char">{{ r.label_text === ' ' ? '␣' : r.label_text === '\n' ? '↵' : r.label_text }}</td>
-                    <td class="dp-vals dp-text">…{{ r.text }}</td>
-                  } @else {
-                    <td class="dp-label">{{ r.label }}</td>
-                    <td class="dp-vals">{{ rowValues(r) }}</td>
-                  }
-                  <td class="dp-split">
-                    {{ r.split === 'validation' ? T().data.partNew : r.split === 'test' ? T().data.partTest : T().data.partTrain }}
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
-          @if (p.dataset === 'custom') {
-            <span class="f-help">{{ T().data.yourRows }}</span>
-          } @else {
-            <span class="f-help">{{ T().data.firstRows }}</span>
-          }
-          @if (p.val_samples) {
-            <span class="f-help">
-              {{ T().data.newNote1 }} <b>{{ T().data.partNew }}</b> {{ T().data.newNote2 }}
-            </span>
-          }
-          @if (p.test_samples) {
-            <span class="f-help">
-              {{ T().data.testNote1 }} <b>{{ T().data.partTest }}</b> {{ T().data.testNote2 }}
-            </span>
-          }
+        }
+        @if (dataset() === 'custom') {
+          <mlc-data-sheet [T]="T()" [lang]="lang()" [(table)]="customTable" [parts]="customParts()" [fileName]="projectName()" />
+        } @else if (dataSpec(); as ds) {
+          <mlc-data-sheet [T]="T()" [lang]="lang()" [spec]="ds" />
         }
       </div>
     </div>

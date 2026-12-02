@@ -14,6 +14,7 @@ import { currentLang } from '../core/i18n';
 import { langInterceptor } from '../core/lang.interceptor';
 import { copyFragment, snap } from '../core/graph-edit';
 import { GraphSpec, LayerInfo, ParamDef } from '../core/graph.models';
+import { fromProjectFile, toProjectFile, type EditorSnapshot } from '../core/project';
 import { EditorPage } from './editor.page';
 
 const P = (name: string, type: ParamDef['type'], dflt: unknown, extra: Partial<ParamDef> = {}): ParamDef => ({
@@ -107,6 +108,43 @@ class FakeApi {
       filters: { id: 'conv1', shape: [4, 1, 3, 3], images: [PIC, PIC, PIC, PIC], total: 4 }, note: null, samples: 25,
     });
   }
+  /** Stage 27 — what the data preview and /data/table were asked */
+  previewed: GraphSpec[] = [];
+  tabled: Record<string, unknown>[] = [];
+  dataPreview(spec: GraphSpec) {
+    this.previewed.push(spec);
+    const custom = spec.train?.dataset === 'custom';
+    const rows = (spec.train?.custom_rows ?? []) as number[][];
+    const parts = custom ? rows.map((_, i) => (i % 5 === 1 ? 1 : i % 5 === 3 ? 2 : 0)) : null;
+    const count = (p: number) => (parts ? parts.filter((x) => x === p).length : [240, 40, 20][p]);
+    return of({
+      dataset: custom ? 'custom' : 'mnist', dataset_name: custom ? 'Your data' : 'MNIST (digits)', description: 'the rows',
+      input_shape: [2], dtype: 'float32', num_classes: 3, num_samples: custom ? rows.length : 300, feature_count: 2, rows: [],
+      train_samples: count(0), val_samples: count(1), test_samples: count(2), parts,
+    });
+  }
+  /** a thousand MNIST-like rows: a picture and its digit, every fifth one held out */
+  dataTable(req: { spec: GraphSpec; offset?: number; limit?: number; part?: number | null; label?: number | null; search?: string; stats?: boolean }) {
+    const { spec: _spec, ...asked } = req;
+    this.tabled.push(asked);
+    const all = Array.from({ length: 1000 }, (_, i) => ({ index: i, part: i % 5 === 1 ? 1 : 0, cells: [PIC, String(i % 10)] }));
+    const keep = all.filter(
+      (r) => (req.part == null || r.part === req.part) && (req.label == null || r.cells[1] === String(req.label)) && (!req.search || r.cells[1] === req.search),
+    );
+    const off = req.offset ?? 0;
+    const st = (extra: Record<string, unknown>) =>
+      req.stats === false ? null : { count: 1000, missing: 0, invalid: 0, unique: 0, min: null, max: null, mean: null, std: null, hist: null, top: [], others: 0, shape: null, ...extra };
+    const names = Array.from({ length: 10 }, (_, i) => String(i));
+    return of({
+      ok: true, dataset: 'mnist', dataset_name: 'MNIST (digits)', description: 'digits',
+      columns: [
+        { name: 'image', type: 'image' as const, stats: st({ shape: [1, 28, 28], min: 0.05, max: 0.3, mean: 0.13, std: 0.04, hist: { lo: 0.05, hi: 0.3, counts: [1, 4, 2], zeros: 0 } }), classes: null },
+        { name: 'label', type: 'category' as const, stats: st({ unique: 10, top: [...names].reverse().map((value) => ({ value, count: 100 })) }), classes: names },
+      ],
+      label_column: 1, total: 1000, matched: keep.length, offset: off, rows: keep.slice(off, off + (req.limit ?? 60)),
+      parts: [800, 200, 0], part_classes: [Array(10).fill(80), Array(10).fill(20), Array(10).fill(0)],
+    });
+  }
   health() {
     return of({ status: 'ok', version: 'test', layers: LAYERS.length, api: 23, server_projects: false, cuda_available: false });
   }
@@ -122,7 +160,13 @@ class FakeApi {
   }
   diagnose(spec: GraphSpec) {
     this.diagnosed.push(spec);
-    return of({ ok: true, problems: [], warnings: [], build: null, train_issue: null, shapes: {} });
+    // Stage 27: "your data" without rows training can take is refused, as the backend refuses it
+    const noRows = spec.train?.dataset === 'custom' && !(spec.train?.custom_rows as unknown[] | undefined)?.length;
+    const problems = noRows
+      ? [{ code: 'custom_missing', severity: 'error', category: 'data', title: 'No rows yet', message: 'the custom dataset needs rows', why: '', todo: '',
+           terms: {}, node_id: null, edge: null, inner: null, param: null, fixes: [] }]
+      : [];
+    return of({ ok: !noRows, problems, warnings: [], build: null, train_issue: null, shapes: {} });
   }
   connectionOptions(_spec: GraphSpec, source: string, target: string) {
     return of({
@@ -991,5 +1035,316 @@ describe('inside the model (Stage 26)', () => {
     expect(texts('.wl-rms span')[1]).toBe('типичный градиент 2,8e-3');
     (host.querySelector('.lang-seg button[lang="en"]') as HTMLButtonElement).click();
     await settle();
+  });
+});
+
+describe('datasets as tables (Stage 27)', () => {
+  type Snap = { snapshot(): EditorSnapshot; applySnapshot(s: EditorSnapshot): void; toSpec(): GraphSpec };
+  const page = () => ed as unknown as Snap;
+  const text = (sel: string, scope: ParentNode = host) => (scope.querySelector(sel)?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const texts = (sel: string, scope: ParentNode = host) =>
+    [...scope.querySelectorAll(sel)].map((e) => (e.textContent ?? '').replace(/\s+/g, ' ').trim());
+  const sheet = () => host.querySelector('mlc-data-sheet') as HTMLElement;
+  /** an element's parts, one space apart (Angular drops the spaces between tags) */
+  const parts = (sel: string, scope: ParentNode = host) =>
+    [...scope.querySelectorAll(sel)].map((e) => [...e.children].map((c) => (c.textContent ?? '').trim()).filter(Boolean).join(' '));
+  const headers = () => texts('.ds-th-name');
+  const types = () => texts('.ds-th .ds-type');
+  const rows = () => [...host.querySelectorAll('.ds-row')].map((r) => [...r.querySelectorAll('.ds-td')].map((c) => (c.textContent ?? '').trim()));
+  const cellEl = (r: number, c: number) => host.querySelectorAll('.ds-row')[r].querySelectorAll<HTMLElement>('.ds-td')[c];
+  function setValue(el: Element | null, value: string, ev = 'input'): void {
+    (el as HTMLInputElement).value = value;
+    el!.dispatchEvent(new Event(ev));
+  }
+  async function openCustom(): Promise<void> {
+    ed.setDataset('custom');
+    ed.openData();
+    await settle();
+  }
+  async function paste(csv: string, how = 'Replace the table'): Promise<void> {
+    if (!host.querySelector('.ds-paste-ta')) {
+      (host.querySelector('.ds-paste-btn') as HTMLButtonElement).click();
+      await settle();
+    }
+    setValue(host.querySelector('.ds-paste-ta'), csv);
+    await settle();
+    button(how, sheet()).click();
+    await settle();
+  }
+  const PEOPLE = 'name,age,city,joined\nAnna,29,Paris,2023-05-01\nBob,35,Oslo,2022-01-15\nEve,,Paris,2024-02-01\nMax,41,Oslo,2023-11-30\n';
+  const IRIS = 'sepal,petal,species\n5.1,1.4,setosa\n7.0,4.7,versicolor\n6.3,6.0,virginica\n4.9,1.4,setosa\n6.4,4.5,versicolor\n';
+
+  it('reads a pasted CSV into typed columns, says what it read and what training cannot take', async () => {
+    await openCustom();
+    expect(text('.ds-empty')).toBe('No data yet: open a CSV, TSV or JSON file, or paste a table.');
+    await paste(PEOPLE);
+    expect(headers()).toEqual(['name', 'age', 'city', 'joined']);
+    expect(types()).toEqual(['text', 'num', 'cat', 'time']);
+    expect(texts('.ds-notice')).toEqual(['Read 4 rows × 4 columns (CSV).']);
+    expect(rows()).toEqual([
+      ['Anna', '29', 'Paris', '2023-05-01'],
+      ['Bob', '35', 'Oslo', '2022-01-15'],
+      ['Eve', '', 'Paris', '2024-02-01'],
+      ['Max', '41', 'Oslo', '2023-11-30'],
+    ]);
+    expect(text('.ds-count')).toBe('4 of 4 rows');
+    expect(text('.ds-train-text')).toBe('Row 1, column «name»: not a number — every feature must be one (or delete the column).');
+    expect(host.querySelector('.ds-train')!.classList.contains('bad')).toBe(true);
+    ed.onTrain(); // training refuses, saying why
+    await settle();
+    expect(ed.runError()).toBe('Row 1, column «name»: not a number — every feature must be one (or delete the column).');
+    await new Promise((r) => setTimeout(r, 700)); // the live check runs once editing stops
+    await settle();
+    const told = ed.diagnosis()!.problems[0]; // the backend's "no rows yet", told in the table's words
+    expect([told.code, told.title, told.message]).toEqual([
+      'custom_missing',
+      'Training cannot take your table yet',
+      'Row 1, column «name»: not a number — every feature must be one (or delete the column).',
+    ]);
+    expect(api.previewed).toHaveLength(0); // nothing to check against the network yet
+  });
+
+  it('trains on the table: the features, the class by name; the split row by row; saved with the project', async () => {
+    await openCustom();
+    await paste(IRIS);
+    expect(types()).toEqual(['num', 'num', 'cat']);
+    expect(text('.ds-train-text')).toBe('Training takes 5 rows with 2 features each.');
+    expect(text('.ds-classes')).toBe('The classes by name: setosa → 0, versicolor → 1, virginica → 2.');
+    await new Promise((r) => setTimeout(r, 450)); // the preview follows the edit once typing stops
+    await settle();
+    const asked = api.previewed.at(-1)!;
+    expect(asked.train.custom_rows).toEqual([[5.1, 1.4, 0], [7, 4.7, 1], [6.3, 6, 2], [4.9, 1.4, 0], [6.4, 4.5, 1]]);
+    expect(page().toSpec().train.custom_rows).toEqual(asked.train.custom_rows);
+    expect(texts('.ds-row .ds-chip')).toEqual(['training', 'new data', 'training', 'final test', 'training']);
+    expect(texts('.ds-sp')).toEqual(['training · 3 · 60%', 'new data · 1 · 20%', 'final test · 1 · 20%']);
+    // saved with the project as its table — and opened back from it
+    const snap = page().snapshot();
+    const file = toProjectFile(snap);
+    expect(file.data!.columns).toEqual([
+      { name: 'sepal', type: 'number' },
+      { name: 'petal', type: 'number' },
+      { name: 'species', type: 'category' },
+    ]);
+    expect(file.data!.rows[1]).toEqual([7, 4.7, 'versicolor']);
+    expect('custom_rows' in file.train).toBe(false);
+    page().applySnapshot({ ...fromProjectFile(JSON.parse(JSON.stringify(file))), table: null });
+    await settle();
+    expect(ed.customTable()).toBeNull();
+    page().applySnapshot(fromProjectFile(JSON.parse(JSON.stringify(file))));
+    await settle();
+    expect(ed.customTable()).toEqual(file.data);
+    expect(page().toSpec().train.custom_rows).toEqual(asked.train.custom_rows);
+  });
+
+  it('edits cells, adds and deletes rows and columns — and undoes every edit', async () => {
+    await openCustom();
+    await paste(PEOPLE);
+    const before = ed.customTable();
+    cellEl(2, 1).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    const edit = () => host.querySelector('.ds-edit') as HTMLInputElement;
+    expect(document.activeElement).toBe(edit());
+    setValue(edit(), 'abc');
+    key('Enter', 'Enter', {}, edit());
+    await settle();
+    expect(edit().classList.contains('bad') && edit().title).toBe('Not a number');
+    key('Escape', 'Escape', {}, edit()); // Esc gives the cell up — the window stays
+    await settle();
+    expect(host.querySelector('.ds-edit')).toBeNull();
+    expect(ed.dataModalOpen()).toBe(true);
+    cellEl(2, 1).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    setValue(edit(), '31,5');
+    key('Enter', 'Enter', {}, edit());
+    await settle();
+    expect(rows()[2]).toEqual(['Eve', '31.5', 'Paris', '2024-02-01']);
+    expect(ed.customTable()!.rows[2][1]).toBe(31.5);
+    expect(before!.rows[2][1]).toBeNull(); // the table before the edit is kept as it was (undo uses it)
+    button('+ Row', sheet()).click();
+    await settle();
+    expect(rows()).toHaveLength(5);
+    const checks = host.querySelectorAll<HTMLInputElement>('.ds-row .ds-check');
+    checks[0].click();
+    checks[4].click();
+    await settle();
+    button('Delete 2 rows', sheet()).click();
+    await settle();
+    expect(rows().map((r) => r[0])).toEqual(['Bob', 'Eve', 'Max']);
+    button('+ Column', sheet()).click();
+    await settle();
+    expect(headers()).toEqual(['name', 'age', 'city', 'joined', 'new column']);
+    expect(text('.ds-colpanel b')).toBe('Column «new column»');
+    setValue(host.querySelector('.ds-col-name'), 'age', 'change');
+    await settle();
+    expect(text('.ds-err')).toBe('Another column has this name');
+    setValue(host.querySelector('.ds-col-name'), 'score', 'change');
+    await settle();
+    expect(headers()[4]).toBe('score');
+    // a type that does not fit every cell: the cells are kept and counted
+    (host.querySelectorAll<HTMLButtonElement>('.ds-th-name')[0]).click();
+    await settle();
+    setValue(host.querySelector('.ds-col-type'), 'number', 'change');
+    await settle();
+    expect(types()[0]).toBe('num');
+    expect(texts('.ds-notice')).toEqual(['3 cells do not fit the new type: kept as they are and marked.']);
+    expect(cellEl(0, 0).classList.contains('odd')).toBe(true);
+    button('Delete the column', sheet()).click();
+    await settle();
+    expect(headers()).toEqual(['age', 'city', 'joined', 'score']);
+    for (let i = 0; i < 7; i++) (host.querySelector('.ds-undo') as HTMLButtonElement).click();
+    await settle();
+    expect(ed.customTable()).toBe(before); // every edit taken back
+    (host.querySelector('.ds-redo') as HTMLButtonElement).click();
+    await settle();
+    expect(ed.customTable()!.rows[2][1]).toBe(31.5);
+  });
+
+  it('finds, filters and sorts — empty cells last either way', async () => {
+    await openCustom();
+    await paste(PEOPLE);
+    setValue(host.querySelector('.ds-search'), 'PAR');
+    await settle();
+    expect(rows().map((r) => r[0])).toEqual(['Anna', 'Eve']);
+    expect(text('.ds-count')).toBe('2 of 4 rows');
+    setValue(host.querySelector('.ds-search'), '');
+    button('+ Filter', sheet()).click();
+    await settle();
+    setValue(host.querySelector('.ds-f-col'), '1', 'change');
+    setValue(host.querySelector('.ds-f-op'), 'gt', 'change');
+    await settle();
+    setValue(host.querySelector('.ds-f-value'), '30');
+    await settle();
+    expect(rows().map((r) => r[0])).toEqual(['Bob', 'Max']);
+    (host.querySelector('.ds-f-x') as HTMLButtonElement).click();
+    await settle();
+    const sortAge = () => host.querySelectorAll<HTMLButtonElement>('.ds-sort')[1];
+    sortAge().click();
+    await settle();
+    expect(rows().map((r) => r[0])).toEqual(['Anna', 'Bob', 'Max', 'Eve']);
+    expect(sortAge().textContent!.trim()).toBe('▲');
+    sortAge().click();
+    await settle();
+    expect(rows().map((r) => r[0])).toEqual(['Max', 'Bob', 'Anna', 'Eve']);
+    sortAge().click();
+    await settle();
+    expect(rows().map((r) => r[0])).toEqual(['Anna', 'Bob', 'Eve', 'Max']); // as it was
+  });
+
+  it('describes every column: counts, a histogram, the class balance, dates from … to', async () => {
+    await openCustom();
+    await paste(PEOPLE);
+    button('Columns', sheet()).click();
+    await settle();
+    const cards = [...host.querySelectorAll('.ds-card')];
+    expect(parts('.ds-card-h')).toEqual(['name text', 'age number', 'city category', 'joined time']);
+    expect(texts('.ds-facts span', cards[1]).slice(0, 3)).toEqual(['3 values', '1 empty', '3 different']);
+    expect(texts('.ds-range span', cards[1])).toEqual(['29', '41']);
+    expect(texts('.ds-facts span', cards[1]).slice(3)).toEqual(['mean 35', 'σ 4.899']);
+    expect(cards[1].querySelectorAll('.ds-hist span')).toHaveLength(20);
+    expect(parts('.ds-bal', cards[2])).toEqual(['Oslo 2', 'Paris 2']);
+    expect(texts('.ds-range span', cards[3])).toEqual(['2022-01-15', '2024-02-01']);
+  });
+
+  it('draws only the rows in view: ten thousand rows scroll as smoothly as ten', async () => {
+    await openCustom();
+    const csv = 'x,y,label\n' + Array.from({ length: 10_000 }, (_, i) => `${i},${(i * 7) % 13},${i % 3}`).join('\n');
+    await paste(csv);
+    expect(text('.ds-count')).toBe('10,000 of 10,000 rows');
+    const drawn = host.querySelectorAll('.ds-row').length;
+    expect(drawn).toBeGreaterThan(5);
+    expect(drawn).toBeLessThan(40);
+    const box = host.querySelector('.ds-scroll') as HTMLElement;
+    expect(box.querySelector<HTMLElement>('.ds-inner')!.style.height).toBe(`${34 + 10_000 * 30}px`); // the whole height, for the scrollbar
+    Object.defineProperty(box, 'scrollTop', { value: 150_000, configurable: true, writable: true });
+    box.dispatchEvent(new Event('scroll'));
+    await settle();
+    const first = Number(text('.ds-row .ds-num'));
+    expect(first).toBeGreaterThan(4980);
+    expect(first).toBeLessThanOrEqual(5001);
+    expect(host.querySelectorAll('.ds-row').length).toBeLessThan(40);
+    expect(rows()[0]).toEqual([(first - 1).toLocaleString('en-US'), String(((first - 1) * 7) % 13), String((first - 1) % 3)]);
+  });
+
+  it('shows a built-in dataset a page at a time: pictures, a part, a class, a search — read only', async () => {
+    ed.setDataset('mnist');
+    ed.openData();
+    await settle();
+    expect(api.tabled[0]).toEqual({ offset: 0, limit: 100, part: null, label: null, search: '', stats: true });
+    expect(headers()).toEqual(['image', 'label']);
+    expect(types()).toEqual(['pic', 'cat']);
+    expect(text('.ds-count')).toBe('1,000 of 1,000 rows');
+    expect(host.querySelectorAll('.ds-row .ds-td.pic canvas').length).toBeGreaterThan(5); // painted straight on a canvas
+    expect(host.querySelector('.ds-tools')).toBeNull(); // read only: no tools to edit
+    expect(texts('.ds-sp')).toEqual(['training · 800 · 80%', 'new data · 200 · 20%']);
+    button('Pictures', sheet()).click();
+    await settle();
+    expect(host.querySelectorAll('.ds-gcell').length).toBeGreaterThan(5);
+    expect(texts('.ds-glabel').slice(0, 3)).toEqual(['0', '1', '2']);
+    const box = host.querySelector('.ds-scroll') as HTMLElement;
+    Object.defineProperty(box, 'scrollTop', { value: 2_000, configurable: true, writable: true });
+    box.dispatchEvent(new Event('scroll'));
+    await settle();
+    expect(api.tabled.slice(1).map((q) => [q['offset'], q['stats']])).toEqual([[100, false], [200, false]]); // the pages coming into view
+    setValue(host.querySelector('.ds-part-pick'), '1', 'change');
+    await settle();
+    expect(api.tabled.at(-1)).toMatchObject({ offset: 0, part: 1, stats: false });
+    expect(text('.ds-count')).toBe('200 of 1,000 rows');
+    setValue(host.querySelector('.ds-class-pick'), '7', 'change');
+    await settle();
+    expect(api.tabled.at(-1)).toMatchObject({ part: 1, label: 7 });
+    setValue(host.querySelector('.ds-search'), '3');
+    await new Promise((r) => setTimeout(r, 350)); // the backend is asked once typing stops
+    await settle();
+    expect(api.tabled.at(-1)).toMatchObject({ search: '3', label: 7 });
+    button('Columns', sheet()).click();
+    await settle();
+    const cards = [...host.querySelectorAll('.ds-card')];
+    expect(texts('.ds-facts span', cards[0]).slice(0, 2)).toEqual(['1,000 values', 'size 1×28×28']);
+    expect(parts('.ds-bal', cards[1]).slice(0, 2)).toEqual(['0 100', '1 100']); // the classes in their order
+    expect(parts('.ds-bp tbody tr')[7]).toBe('7 80 20 0');
+  });
+
+  it('draws a column over time, and saves the table as CSV or JSON', async () => {
+    await openCustom();
+    await paste(PEOPLE);
+    button('Chart', sheet()).click();
+    await settle();
+    expect((host.querySelector('.ds-chart-y') as HTMLSelectElement).selectedOptions[0].textContent!.trim()).toBe('age');
+    expect((host.querySelector('.ds-chart-x') as HTMLSelectElement).selectedOptions[0].textContent!.trim()).toBe('joined');
+    expect(host.querySelector('.ds-plot polyline')!.getAttribute('points')).toBe('0,100 440.7,200 640,0'); // Bob, Anna, Max in time
+    expect(texts('.ds-xaxis span')).toEqual(['2022-01-15', '2023-11-30']);
+    const saved: { name: string; blob: Blob }[] = [];
+    const url = URL as unknown as { createObjectURL?: (b: Blob) => string; revokeObjectURL?: (u: string) => void };
+    const keep = { create: url.createObjectURL, revoke: url.revokeObjectURL, click: HTMLAnchorElement.prototype.click };
+    let last: Blob | null = null;
+    url.createObjectURL = (b: Blob) => ((last = b), 'blob:test');
+    url.revokeObjectURL = () => undefined;
+    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+      saved.push({ name: this.download, blob: last! });
+    };
+    try {
+      button('CSV', sheet()).click();
+      button('JSON', sheet()).click();
+    } finally {
+      url.createObjectURL = keep.create;
+      url.revokeObjectURL = keep.revoke;
+      HTMLAnchorElement.prototype.click = keep.click;
+    }
+    expect(saved.map((s) => s.name)).toEqual(['Untitled.csv', 'Untitled.json']);
+    expect(await saved[0].blob.text()).toBe(PEOPLE);
+    expect(JSON.parse(await saved[1].blob.text())).toEqual(ed.customTable());
+  });
+
+  it('speaks Russian', async () => {
+    (host.querySelector('.lang-seg button[lang="ru"]') as HTMLButtonElement).click();
+    await settle();
+    await openCustom();
+    await paste(PEOPLE, 'Заменить таблицу');
+    expect(texts('.ds-view')).toEqual(['Таблица', 'График', 'Колонки']);
+    expect(types()).toEqual(['текст', 'чис', 'кат', 'время']);
+    expect(text('.ds-count')).toBe('4 из 4 строк');
+    expect(texts('.ds-notice')).toEqual(['Прочитано: 4 строки × 4 колонки (CSV).']);
+    expect((host.querySelector('.ds-search') as HTMLInputElement).placeholder).toBe('Найти в таблице…');
+    expect(text('.ds-train-text')).toBe('Строка 1, колонка «name»: не число, а признаки должны быть числами (или удалите колонку).');
   });
 });

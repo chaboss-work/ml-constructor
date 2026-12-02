@@ -1,0 +1,656 @@
+// Stage 27 — a dataset as a table: the tools, the split, the scrolled table (only the rows in view
+// are drawn), the picture grid, the chart and the columns' statistics. Tokens only.
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.ds {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ds-tools,
+.ds-bar,
+.ds-paste-actions,
+.ds-colpanel,
+.ds-filter,
+.ds-chart-tools,
+.ds-train {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.ds-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 2px;
+  background: var(--border);
+}
+
+.ds-grow {
+  flex: 1;
+}
+
+.ds-count {
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+.ds-search {
+  width: 190px;
+}
+
+.ds-paste {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px dashed var(--border);
+  border-radius: var(--r-md);
+}
+
+.ds-paste-ta {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+}
+
+.ds-colpanel {
+  padding: 6px 8px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+  font-size: var(--fs-sm);
+
+  label {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    color: var(--text-2);
+  }
+}
+
+.ds-col-name {
+  width: 150px;
+}
+
+.ds-err {
+  color: var(--danger);
+  font-size: var(--fs-xs);
+}
+
+.ds-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ds-f-value {
+  width: 140px;
+}
+
+// ------------------------------------------------------------------ the split
+.ds-split {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: var(--fs-xs);
+}
+
+.ds-split-l {
+  color: var(--text-3);
+}
+
+.ds-split-bar {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 2px;
+  min-width: 0;
+}
+
+// the pickers sit in a row: as wide as what they say
+.ds-bar .select,
+.ds-filter .select,
+.ds-colpanel .select,
+.ds-chart-tools .select {
+  width: auto;
+}
+
+.ds-chart-tools label {
+  white-space: nowrap;
+}
+
+.ds-sp {
+  flex: var(--pct) 1 auto; // its share of the bar, and never narrower than its words
+  padding: 2px 6px;
+  border-radius: var(--r-xs);
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+.p0 {
+  background: var(--surface-3);
+  color: var(--text-2);
+}
+
+.p1 {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.p2 {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+// ------------------------------------------------------------------ training on your table
+.ds-train {
+  padding: 4px 8px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.ds-train.bad {
+  background: var(--warning-soft);
+  color: var(--text);
+}
+
+// ------------------------------------------------------------------ the scrolled table
+.ds-scroll {
+  position: relative;
+  height: min(52vh, 460px);
+  min-height: 180px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+  overscroll-behavior: contain;
+}
+
+.ds-inner {
+  position: relative;
+  min-width: 100%;
+}
+
+.ds-head,
+.ds-row {
+  display: flex;
+  align-items: stretch;
+}
+
+.ds-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 34px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.ds-rows {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+
+.ds-row {
+  border-bottom: 1px solid var(--border);
+}
+
+.ds-row.sel {
+  background: var(--accent-soft);
+}
+
+.ds-row.flash {
+  background: var(--warning-soft);
+}
+
+.ds-row.loading .ds-num {
+  color: transparent;
+}
+
+.ds-row.loading {
+  background: var(--surface-2);
+}
+
+.ds-pad {
+  flex: none;
+}
+
+.ds-num {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  gap: 4px;
+  align-items: center;
+  width: 84px;
+  padding: 0 6px;
+  border-right: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+}
+
+.ds-th,
+.ds-td {
+  flex: none;
+  width: 140px;
+  min-width: 0;
+  border-right: 1px solid var(--border);
+}
+
+.ds-th {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 0 4px 0 6px;
+}
+
+.ds-th.picked {
+  background: var(--accent-soft);
+}
+
+.ds-th.label .ds-th-name {
+  color: var(--accent);
+}
+
+.ds-th-name {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semi);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ds-type {
+  flex: none;
+  padding: 0 4px;
+  border-radius: var(--r-xs);
+  background: var(--surface-3);
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+}
+
+.t-number {
+  color: var(--info);
+}
+
+.t-category {
+  color: var(--success);
+}
+
+.t-time {
+  color: var(--warning);
+}
+
+.ds-sort {
+  flex: none;
+  width: 18px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.ds-sort.on {
+  color: var(--accent);
+}
+
+.ds-td {
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-td.num {
+  justify-content: flex-end;
+  font-family: var(--font-mono);
+}
+
+.ds-td.odd {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.ds-td.pic canvas {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-xs);
+  background: var(--img-bg);
+  image-rendering: pixelated;
+}
+
+.ds-td.editing {
+  padding: 0;
+}
+
+.ds-edit {
+  width: 100%;
+  height: 100%;
+  padding: 0 6px;
+  border: 2px solid var(--accent);
+  outline: none;
+  background: var(--surface-1);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-xs);
+}
+
+.ds-edit.bad {
+  border-color: var(--danger);
+}
+
+.ds-part {
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: 112px;
+  padding: 0 6px;
+}
+
+.ds-h {
+  color: var(--text-3);
+  font-size: var(--fs-2xs);
+}
+
+.ds-chip {
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-2xs);
+  white-space: nowrap;
+}
+
+.ds-empty {
+  padding: 24px 8px;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+// ------------------------------------------------------------------ the picture grid
+.ds-ginner {
+  position: relative;
+}
+
+.ds-grid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--n), 88px);
+  justify-content: start;
+}
+
+.ds-gcell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+  height: 108px;
+  padding: 6px 4px;
+
+  canvas {
+    width: 72px;
+    height: 72px;
+    border-radius: var(--r-sm);
+    background: var(--img-bg);
+    image-rendering: pixelated;
+  }
+}
+
+.ds-gcell.loading::before {
+  width: 72px;
+  height: 72px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  content: '';
+}
+
+.ds-glabel {
+  max-width: 80px;
+  overflow: hidden;
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-gpart {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-pill);
+}
+
+// ------------------------------------------------------------------ the chart
+.ds-chart-tools label {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.ds-chart {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 8px;
+}
+
+.ds-yaxis,
+.ds-xaxis {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+}
+
+.ds-yaxis {
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.ds-xaxis {
+  grid-column: 2;
+}
+
+.ds-plot {
+  width: 100%;
+  height: 220px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface-1);
+
+  polyline {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 1.5;
+    vector-effect: non-scaling-stroke;
+  }
+}
+
+// ------------------------------------------------------------------ the columns
+.ds-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  max-height: min(52vh, 460px);
+  overflow: auto;
+}
+
+.ds-card {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.ds-card.label {
+  border-color: var(--accent-line);
+}
+
+.ds-card-h {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  margin-bottom: 4px;
+  font-size: var(--fs-sm);
+
+  b {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.ds-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+
+  .warn {
+    color: var(--warning);
+  }
+
+  .bad {
+    color: var(--danger);
+  }
+}
+
+.ds-hist {
+  display: flex;
+  gap: 1px;
+  align-items: flex-end;
+  height: 40px;
+  margin-top: 6px;
+
+  span {
+    flex: 1;
+    height: calc(var(--pct) * 100%);
+    min-height: 1px;
+    border-radius: 1px 1px 0 0;
+    background: var(--accent);
+  }
+}
+
+.ds-range {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 2px;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+}
+
+.ds-balance {
+  display: grid;
+  gap: 2px;
+  margin-top: 6px;
+}
+
+.ds-bal {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr) auto;
+  gap: 6px;
+  align-items: center;
+  font-size: var(--fs-2xs);
+}
+
+.ds-bal-l {
+  overflow: hidden;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-bal-bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+
+  i {
+    display: block;
+    width: calc(var(--pct) * 100%);
+    height: 100%;
+    background: var(--success);
+  }
+}
+
+.ds-bal-n {
+  color: var(--text-3);
+  font-family: var(--font-mono);
+}
+
+.ds-bypart {
+  margin-top: 8px;
+}
+
+.ds-sub {
+  margin-bottom: 4px;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.ds-bp {
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+
+  th,
+  td {
+    padding: 2px 10px;
+    border-bottom: 1px solid var(--border);
+    text-align: right;
+  }
+
+  th {
+    color: var(--text-3);
+    font-weight: var(--fw-medium);
+  }
+
+  td:first-child {
+    color: var(--text);
+    text-align: left;
+  }
+}

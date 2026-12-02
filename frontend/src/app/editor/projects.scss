@@ -83,6 +83,11 @@
 .sheet-wide {
   max-width: 860px;
 }
+// Stage 27 — the data as a table: as wide as the screen allows
+.sheet-data {
+  max-width: 1180px;
+  max-height: 92vh;
+}
 .sheet-h {
   display: flex;
   align-items: center;

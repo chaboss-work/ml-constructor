@@ -1,0 +1,440 @@
+<!-- Stage 27 — a dataset as a table: your data (edited here) or a built-in dataset (read page by page) -->
+<div class="ds" [class.ds-remote]="remote()">
+  @if (remote()) {
+    <div class="f-help ds-readonly">{{ T().table.readOnly }}</div>
+    @if (error()) {
+      <div class="callout err ds-error">{{ error() }}</div>
+    }
+  } @else {
+    <div class="ds-tools">
+      <label class="btn sm ds-open" [title]="T().table.openTitle">
+        {{ T().table.open }}
+        <input type="file" accept=".csv,.tsv,.txt,.json,text/*,application/json" (change)="onFile($event)" hidden />
+      </label>
+      <button type="button" class="btn sm ds-paste-btn" [class.on]="pasteOpen()" (click)="pasteOpen.set(!pasteOpen())">
+        {{ T().table.paste }}
+      </button>
+      <span class="ds-sep"></span>
+      @if (table()?.columns?.length) {
+        <button type="button" class="btn ghost sm ds-add-row" [title]="T().table.addRowTitle" (click)="newRow()">+ {{ T().table.addRow }}</button>
+      }
+      <button type="button" class="btn ghost sm ds-add-col" [title]="T().table.addColumnTitle" (click)="newColumn()">+ {{ T().table.addColumn }}</button>
+      @if (selected().size) {
+        <button type="button" class="btn ghost sm danger ds-del-rows" (click)="deleteSelected()">{{ T().table.deleteRows(selected().size) }}</button>
+      }
+      <span class="ds-sep"></span>
+      <button type="button" class="btn ghost sm icon ds-undo" [disabled]="!canUndo()" [title]="T().table.undo" (click)="undo()">↶</button>
+      <button type="button" class="btn ghost sm icon ds-redo" [disabled]="!canRedo()" [title]="T().table.redo" (click)="redo()">↷</button>
+      @if (table()?.columns?.length) {
+        <span class="ds-grow"></span>
+        <span class="f-help">{{ T().table.saveAs }}</span>
+        <button type="button" class="btn ghost sm ds-csv" (click)="download('csv')">CSV</button>
+        <button type="button" class="btn ghost sm ds-json" (click)="download('json')">JSON</button>
+      }
+    </div>
+    @if (pasteOpen()) {
+      <div class="ds-paste">
+        <div class="f-help">{{ T().table.pasteHint }}</div>
+        <textarea
+          class="textarea ds-paste-ta"
+          rows="6"
+          [placeholder]="T().table.pastePh"
+          [value]="pasteText()"
+          (input)="pasteText.set($any($event).target.value)"
+        ></textarea>
+        <div class="ds-paste-actions">
+          <button type="button" class="btn primary sm ds-replace" (click)="pasteApply('replace')">{{ T().table.replace }}</button>
+          @if (table()?.columns?.length) {
+            <button type="button" class="btn sm ds-append" [title]="T().table.appendTitle" (click)="pasteApply('append')">{{ T().table.append }}</button>
+          }
+        </div>
+      </div>
+    }
+    @if (problem()) {
+      <div class="callout err ds-problem">{{ problem() }}</div>
+    }
+    @for (n of notice(); track $index) {
+      <div class="f-help ds-notice">{{ n }}</div>
+    }
+    @if (pickedCol() !== null && table(); as t) {
+      @let j = pickedCol()!;
+      @if (t.columns[j]; as col) {
+        <div class="ds-colpanel">
+          <b>{{ T().table.column(col.name) }}</b>
+          <label>
+            {{ T().table.colName }}
+            <input class="input sm ds-col-name" [value]="col.name" (change)="renameCol($any($event).target.value)" />
+          </label>
+          <label>
+            {{ T().table.colType }}
+            <select class="select sm ds-col-type" (change)="setColType($any($event).target.value)">
+              @for (ty of EDIT_TYPES; track ty) {
+                <option [value]="ty" [selected]="ty === col.type">{{ T().table.type[ty] }}</option>
+              }
+            </select>
+          </label>
+          <button type="button" class="btn ghost sm ds-left" [disabled]="j === 0" (click)="moveCol(-1)">← {{ T().table.moveLeft }}</button>
+          <button type="button" class="btn ghost sm ds-right" [disabled]="j === t.columns.length - 1" (click)="moveCol(1)">
+            {{ T().table.moveRight }} →
+          </button>
+          <button type="button" class="btn ghost sm ds-make-last" [disabled]="j === t.columns.length - 1" [title]="T().table.makeLastTitle" (click)="makeLast()">
+            {{ T().table.makeLast }}
+          </button>
+          <button type="button" class="btn ghost sm danger ds-del-col" (click)="deleteCol()">{{ T().table.deleteColumn }}</button>
+          @if (colNameError()) {
+            <span class="ds-err">{{ colNameError() }}</span>
+          }
+        </div>
+      }
+    }
+  }
+
+  @if (columns().length) {
+    <div class="ds-bar">
+      <div class="seg ds-views">
+        @for (v of views(); track v) {
+          <button type="button" class="seg-btn ds-view" [class.on]="shownView() === v" (click)="setView(v)">{{ viewName(v) }}</button>
+        }
+      </div>
+      @if (canSearch()) {
+        <input
+          class="input sm ds-search"
+          type="search"
+          [placeholder]="T().table.search"
+          [title]="T().table.searchTitle"
+          [value]="search()"
+          (input)="setSearch($any($event).target.value)"
+        />
+      }
+      <select class="select sm ds-part-pick" (change)="setPart($any($event).target.value)">
+        <option value="" [selected]="part() === null">{{ T().table.partAll }}</option>
+        <option value="0" [selected]="part() === 0">{{ T().data.partTrain }}</option>
+        <option value="1" [selected]="part() === 1">{{ T().data.partNew }}</option>
+        <option value="2" [selected]="part() === 2">{{ T().data.partTest }}</option>
+      </select>
+      @if (remote() && classes(); as names) {
+        @if (names.length <= 50) {
+          <select class="select sm ds-class-pick" (change)="setClass($any($event).target.value)">
+            <option value="" [selected]="classFilter() === null">{{ T().table.classAll }}</option>
+            @for (n of names; track $index) {
+              <option [value]="$index" [selected]="classFilter() === $index">{{ show(n) }}</option>
+            }
+          </select>
+        }
+      }
+      @if (!remote()) {
+        <button type="button" class="btn ghost sm ds-add-filter" [title]="T().table.addFilterTitle" (click)="addFilter()">+ {{ T().table.addFilter }}</button>
+      }
+      <span class="ds-grow"></span>
+      <span class="ds-count">{{ T().table.shown(fmtInt(count()), fmtInt(total())) }}</span>
+    </div>
+
+    @if (filters().length) {
+      <div class="ds-filters">
+        @for (f of filters(); track $index; let i = $index) {
+          <div class="ds-filter">
+            <select class="select sm ds-f-col" (change)="setFilter(i, { col: +$any($event).target.value })">
+              @for (c of columns(); track $index) {
+                <option [value]="$index" [selected]="$index === f.col">{{ c.name }}</option>
+              }
+            </select>
+            <select class="select sm ds-f-op" (change)="setFilter(i, { op: $any($event).target.value })">
+              @for (op of FILTER_OPS; track op) {
+                <option [value]="op" [selected]="op === f.op">{{ T().table.op[op] }}</option>
+              }
+            </select>
+            @if (opNeedsValue(f.op)) {
+              <input
+                class="input sm ds-f-value"
+                [placeholder]="T().table.filterValue"
+                [value]="f.value"
+                (input)="setFilter(i, { value: $any($event).target.value })"
+              />
+            }
+            <button type="button" class="btn ghost sm icon ds-f-x" [title]="T().table.removeFilter" (click)="removeFilter(i)">
+              <svg class="ico"><use href="#i-x"></use></svg>
+            </button>
+          </div>
+        }
+      </div>
+    }
+
+    <div class="ds-split" [title]="T().table.splitTitle">
+      <span class="ds-split-l">{{ T().table.split }}</span>
+      @if (splitKnown()) {
+        <div class="ds-split-bar">
+          @for (p of [0, 1, 2]; track p) {
+            @if (partCounts()[p]) {
+              <span class="ds-sp p{{ p }}" [style.--pct]="splitShares()[p]">{{ partName(p) }} · {{ fmtInt(partCounts()[p]) }} · {{ pct(splitShares()[p]) }}</span>
+            }
+          }
+        </div>
+      } @else {
+        <span class="f-help">{{ T().table.splitUnknown }}</span>
+      }
+    </div>
+  }
+
+  @if (!remote() && train(); as tr) {
+    <div class="ds-train" [class.bad]="!tr.ok">
+      <span class="ds-train-text">{{ trainText() }}</span>
+      @if (problemRow(); as row) {
+        <button type="button" class="btn ghost sm ds-show" (click)="showRow(row - 1)">{{ T().table.show }}</button>
+      }
+      @if (namedClasses(); as names) {
+        <span class="f-help ds-classes">{{ T().table.classesNamed(names) }}</span>
+      }
+    </div>
+  }
+
+  @switch (shownView()) {
+    @case ('table') {
+      @if (columns().length) {
+        <div class="ds-scroll" #scroller (scroll)="onScroll(scroller)">
+          <div class="ds-inner" [style.width.px]="innerW()" [style.height.px]="HEAD_H + count() * rowH()">
+            <div class="ds-head" [style.width.px]="innerW()">
+              <div class="ds-num ds-h">
+                @if (!remote()) {
+                  <input type="checkbox" class="ds-check-all" [checked]="allSelected()" [title]="T().table.selectAll" (change)="toggleAll()" />
+                }
+                #
+              </div>
+              <div class="ds-pad" [style.width.px]="colWin().start * COL_W"></div>
+              @for (j of shownCols(); track j) {
+                @let c = columns()[j];
+                <div class="ds-th" [class.picked]="pickedCol() === j" [class.label]="j === labelCol()">
+                  <button type="button" class="ds-th-name" [title]="colTitle(c.name)" (click)="pickColumn(j)">{{ c.name }}</button>
+                  <span class="ds-type t-{{ c.type }}" [title]="T().table.type[c.type]">{{ typeShort(c.type) }}</span>
+                  @if (!remote()) {
+                    <button type="button" class="ds-sort" [class.on]="sortMark(j)" [title]="T().table.sortTitle" (click)="sortBy(j)">{{ sortMark(j) || '⇅' }}</button>
+                  }
+                </div>
+              }
+              <div class="ds-pad" [style.width.px]="(columns().length - colWin().end) * COL_W"></div>
+              <div class="ds-part ds-h">{{ T().table.part }}</div>
+            </div>
+            <div class="ds-rows" [style.top.px]="HEAD_H + rowWin().start * rowH()">
+              @for (r of shownRows(); track $index) {
+                <!-- the rows are tracked by their place: scrolling fills the same rows with others -->
+                <div
+                  class="ds-row"
+                  [style.height.px]="rowH()"
+                  [class.sel]="selected().has(r.index)"
+                  [class.flash]="flashRow() === r.index"
+                  [class.loading]="!r.cells"
+                >
+                  <div class="ds-num">
+                    @if (!remote() && r.index >= 0) {
+                      <input type="checkbox" class="ds-check" [checked]="selected().has(r.index)" [title]="T().table.selectRow" (change)="toggleRow(r.index)" />
+                    }
+                    {{ r.index >= 0 ? r.index + 1 : '' }}
+                  </div>
+                  <div class="ds-pad" [style.width.px]="colWin().start * COL_W"></div>
+                  @for (j of shownCols(); track j) {
+                    @let v = r.cells?.[j] ?? null;
+                    @if (editing(); as e) {
+                      @if (e.row === r.index && e.col === j) {
+                        <div class="ds-td editing">
+                          <input
+                            #cellInput
+                            class="ds-edit"
+                            [class.bad]="e.error"
+                            [title]="e.error ?? ''"
+                            [value]="e.text"
+                            (input)="editText($any($event).target.value)"
+                            (keydown)="onEditKey($event)"
+                            (blur)="onEditBlur()"
+                          />
+                        </div>
+                      } @else {
+                        <div class="ds-td" [class.num]="c(j) === 'number'" [class.odd]="odd(v, j)" (dblclick)="startEdit(r.index, j)">{{ show(v) }}</div>
+                      }
+                    } @else {
+                      <div
+                        class="ds-td"
+                        [class.num]="c(j) === 'number'"
+                        [class.odd]="odd(v, j)"
+                        [class.pic]="isPic(v)"
+                        [title]="remote() ? '' : T().table.editTitle"
+                        (dblclick)="startEdit(r.index, j)"
+                      >
+                        @if (isPic(v)) {
+                          <canvas [mlcPicture]="asPic(v)"></canvas>
+                        } @else {
+                          {{ show(v) }}
+                        }
+                      </div>
+                    }
+                  }
+                  <div class="ds-pad" [style.width.px]="(columns().length - colWin().end) * COL_W"></div>
+                  <div class="ds-part">
+                    @if (r.part !== null) {
+                      <span class="ds-chip p{{ r.part }}">{{ partName(r.part) }}</span>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      }
+      @if (!count() && !busy()) {
+        <div class="ds-empty">{{ !remote() && !table()?.columns?.length ? T().table.empty : '—' }}</div>
+      }
+      @if (busy() && !meta()) {
+        <div class="f-help ds-loading">{{ T().table.loading }}</div>
+      }
+    }
+    @case ('grid') {
+      <div class="ds-scroll ds-gscroll" #scroller (scroll)="onScroll(scroller)">
+        <div class="ds-ginner" [style.height.px]="gridRows() * GRID_H">
+          <div class="ds-grid" [style.top.px]="gridWin().start * GRID_H" [style.--n]="gridCols()">
+            @for (r of gridItems(); track $index) {
+              <div class="ds-gcell" [class.loading]="!r.cells">
+                @if (r.cells) {
+                  <canvas [mlcPicture]="asPic(r.cells[picCol()])"></canvas>
+                  <span class="ds-glabel">{{ labelCol() !== null ? show(r.cells[labelCol()!]) : '' }}</span>
+                  <span class="ds-gpart p{{ r.part }}" [title]="partName(r.part)"></span>
+                }
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+    }
+    @case ('chart') {
+      <div class="ds-chart-tools">
+        <label>
+          {{ T().table.chartY }}
+          <select class="select sm ds-chart-y" (change)="setChartY($any($event).target.value)">
+            @for (col of numberCols(); track col.j) {
+              <option [value]="col.j" [selected]="col.j === yCol()">{{ col.name }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          {{ T().table.chartX }}
+          <select class="select sm ds-chart-x" (change)="setChartX($any($event).target.value)">
+            <option value="" [selected]="xCol() === null">{{ T().table.rowNumber }}</option>
+            @for (col of axisCols(); track col.j) {
+              <option [value]="col.j" [selected]="col.j === xCol()">{{ col.name }}</option>
+            }
+          </select>
+        </label>
+        @if (line(); as l) {
+          <span class="f-help">{{ T().table.points(fmtInt(l.n)) }}</span>
+        }
+      </div>
+      @if (line(); as l) {
+        <div class="ds-chart">
+          <div class="ds-yaxis">
+            <span>{{ fmtStat(l.ymax) }}</span>
+            <span>{{ fmtStat(l.ymin) }}</span>
+          </div>
+          <svg class="ds-plot" [attr.viewBox]="'0 0 ' + CHART_W + ' ' + CHART_H" preserveAspectRatio="none">
+            <polyline [attr.points]="l.points" />
+          </svg>
+          <div class="ds-xaxis">
+            <span>{{ axisText(l.xmin, xCol()) }}</span>
+            <span>{{ axisText(l.xmax, xCol()) }}</span>
+          </div>
+        </div>
+      } @else {
+        <div class="ds-empty">{{ T().table.noNumbers }}</div>
+      }
+    }
+    @case ('columns') {
+      <div class="ds-cards">
+        @for (col of columns(); track $index; let j = $index) {
+          @let st = stats()[j];
+          <div class="ds-card" [class.label]="j === labelCol()">
+            <div class="ds-card-h">
+              <b>{{ col.name }}</b>
+              <span class="ds-type t-{{ col.type }}">{{ T().table.type[col.type] }}</span>
+            </div>
+            @if (st) {
+              <div class="ds-facts">
+                <span>{{ fmtInt(st.count) }} {{ T().table.sCount }}</span>
+                @if (st.missing) {
+                  <span class="warn">{{ fmtInt(st.missing) }} {{ T().table.sMissing }}</span>
+                }
+                @if (st.invalid) {
+                  <span class="bad">{{ fmtInt(st.invalid) }} {{ T().table.sInvalid }}</span>
+                }
+                @if (col.type !== 'image') {
+                  <span>{{ fmtInt(st.unique) }} {{ T().table.sUnique }}</span>
+                }
+                @if (st.shape) {
+                  <span>{{ T().table.sShape }} {{ shapeText(st.shape) }}</span>
+                }
+              </div>
+              @if (col.type === 'category') {
+                <div class="ds-balance">
+                  @for (b of balance(st, j); track $index) {
+                    <div class="ds-bal">
+                      <span class="ds-bal-l">{{ b.label }}</span>
+                      <span class="ds-bal-bar"><i [style.--pct]="b.share"></i></span>
+                      <span class="ds-bal-n">{{ fmtInt(b.count) }}</span>
+                    </div>
+                  }
+                  @if (st.others) {
+                    <div class="f-help">{{ T().table.sOthers(st.others) }}</div>
+                  }
+                </div>
+              } @else if (st.hist) {
+                <div class="ds-hist">
+                  @for (h of bars(st); track $index) {
+                    <span [style.--pct]="h"></span>
+                  }
+                </div>
+                <div class="ds-range">
+                  <span>{{ statRange(st, col.type)[0] }}</span>
+                  <span>{{ statRange(st, col.type)[1] }}</span>
+                </div>
+                @if (col.type === 'number' || col.type === 'image') {
+                  <div class="ds-facts">
+                    <span>{{ T().table.sMean }} {{ fmtStat(st.mean) }}</span>
+                    <span>{{ T().table.sStd }} {{ fmtStat(st.std) }}</span>
+                  </div>
+                }
+                @if (col.type === 'text') {
+                  <div class="f-help">{{ T().table.sLength }} · {{ T().table.sMean }} {{ fmtStat(st.mean) }}</div>
+                }
+                @if (col.type === 'image') {
+                  <div class="f-help">{{ T().table.sBright }}</div>
+                }
+              }
+            } @else {
+              <div class="f-help">—</div>
+            }
+          </div>
+        }
+      </div>
+      @if (classSplit().length) {
+        <div class="ds-bypart">
+          <div class="ds-sub">{{ T().table.byClass }}</div>
+          <table class="ds-bp">
+            <thead>
+              <tr>
+                <th></th>
+                <th>{{ T().data.partTrain }}</th>
+                <th>{{ T().data.partNew }}</th>
+                <th>{{ T().data.partTest }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of classSplit(); track $index) {
+                <tr>
+                  <td>{{ show(row.label) }}</td>
+                  @for (n of row.counts; track $index) {
+                    <td>{{ fmtInt(n) }}</td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    }
+  }
+</div>

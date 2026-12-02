@@ -23,6 +23,8 @@ import {
   ProjectSaveResult,
   ProjectSummary,
   SuggestResult,
+  TableRequest,
+  TableView,
   PredictRequest,
   InspectRequest,
   InspectResult,
@@ -90,6 +92,11 @@ export class ApiService {
   /** A few real rows of the training set for a graph, plus its format (Stage 8). */
   dataPreview(spec: GraphSpec, rows = 6): Observable<DataPreview> {
     return this.http.post<DataPreview>(`${API_BASE}/data/preview?rows=${rows}`, spec);
+  }
+
+  /** Stage 27 — a dataset as a table: its columns and their statistics, a page of its rows. */
+  dataTable(req: TableRequest): Observable<TableView> {
+    return this.http.post<TableView>(`${API_BASE}/data/table`, req);
   }
 
   /** Standalone PyTorch source for a graph (Stage 8). */

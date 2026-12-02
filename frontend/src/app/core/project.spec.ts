@@ -72,17 +72,23 @@ const SNAP: EditorSnapshot = {
     lr: 0.003,
     batch_size: 32,
     samples: 256,
-    custom_rows: [
-      [1.5, 0, 0],
-      [0, 2.25, 1],
-    ],
     checkpoint: true,
     device: 'auto',
     val_fraction: 0.3,
     test_fraction: 0.2,
   },
   trainExtra: { optimizer: 'sgd', seed: 42, steps: null },
-  customText: '1.5, 0, 0\n0, 2.25, 1\n# комментарий',
+  table: {
+    columns: [
+      { name: 'рост', type: 'number' },
+      { name: 'note', type: 'text' },
+      { name: 'label', type: 'category' },
+    ],
+    rows: [
+      [1.5, 'ok', 'cat'],
+      [null, 'два слова', 0],
+    ],
+  },
   view: { pan_x: -40.5, pan_y: 12, zoom: 0.8 },
 };
 
@@ -141,10 +147,27 @@ describe('project file <-> editor state', () => {
     expect(fromProjectFile(file).view.zoom).toBe(MAX_ZOOM);
   });
 
+  it("opens Stage 9's rows (a hand-written format-3 file) as a table", () => {
+    const file = { ...toProjectFile(SNAP), data: null, train: { ...toProjectFile(SNAP).train, custom_rows: [[1.5, 0, 2]] } };
+    const s = fromProjectFile(file);
+    expect(s.table).toEqual({
+      columns: [
+        { name: 'x1', type: 'number' },
+        { name: 'x2', type: 'number' },
+        { name: 'label', type: 'category' },
+      ],
+      rows: [[1.5, 0, 2]],
+    });
+    expect('custom_rows' in s.train).toBe(false);
+  });
+
   it('splits train settings into editor-controlled and carried-along ones', () => {
     const s = fromProjectFile(toProjectFile(SNAP));
     expect(Object.keys(s.trainExtra).sort()).toEqual(['optimizer', 'seed', 'steps']);
-    expect(s.train.custom_rows).toEqual(SNAP.train.custom_rows);
+    expect(s.table).toEqual(SNAP.table); // Stage 27 — your data is the project's table ...
+    expect(toProjectFile(SNAP).data).toEqual(SNAP.table);
+    const withRows = toProjectFile({ ...SNAP, train: { ...SNAP.train, custom_rows: [[1, 0]] } });
+    expect('custom_rows' in withRows.train).toBe(false); // ... not rows in train
     expect(s.train.val_fraction).toBe(0.3); // Stage 15 — the hold-out share is an editor setting
     expect(toProjectFile(SNAP).train.val_fraction).toBe(0.3); // and travels in the file
     expect(s.train.test_fraction).toBe(0.2); // Stage 16 — so does the final-test share
@@ -168,6 +191,7 @@ describe('project file <-> editor state', () => {
     expect(readCurrentFormat(file)).not.toBeNull();
     expect(readCurrentFormat({ ...file, version: PROJECT_FORMAT_VERSION + 1 })).toBeNull(); // newer -> backend decides
     expect(readCurrentFormat({ ...file, version: 1 })).toBeNull(); // older -> the backend migrates it
+    expect(readCurrentFormat({ ...file, version: 2 })).toBeNull(); // Stage 27: its rows become a table there
     expect(readCurrentFormat({ nodes: [], edges: [] })).toBeNull(); // bare spec -> backend migrates
     expect(readCurrentFormat([1, 2])).toBeNull();
     expect(readCurrentFormat({ ...file, graph: { nodes: [{ id: 1 }], edges: [] } })).toBeNull();
@@ -182,7 +206,8 @@ describe('fingerprint (unsaved changes)', () => {
     const moved = toProjectFile({ ...SNAP, nodes: SNAP.nodes.map((n, i) => (i ? n : { ...n, x: n.x + 1 })) });
     expect(fingerprint(moved)).not.toBe(fingerprint(a));
     expect(fingerprint(toProjectFile({ ...SNAP, name: 'Другое имя' }))).not.toBe(fingerprint(a));
-    expect(fingerprint(toProjectFile({ ...SNAP, customText: 'edited' }))).not.toBe(fingerprint(a));
+    const edited = { ...SNAP.table!, rows: [SNAP.table!.rows[0], [2, 'два слова', 0]] };
+    expect(fingerprint(toProjectFile({ ...SNAP, table: edited }))).not.toBe(fingerprint(a)); // a cell of your data
   });
 
   it('does not count panning or zooming the canvas as a change', () => {
@@ -238,7 +263,7 @@ describe('browser storage', () => {
   it('fails a save cleanly when storage is full', () => {
     const st = storage(20_000);
     const small = toProjectFile(SNAP);
-    const big = toProjectFile({ ...SNAP, customText: 'x'.repeat(50_000) });
+    const big = toProjectFile({ ...SNAP, table: { columns: [{ name: 't', type: 'text' }], rows: [['x'.repeat(50_000)]] } });
     const kept = st.save(null, small);
     expect(() => st.save(null, big)).toThrow();
     expect(st.list().map((m) => m.id)).toEqual([kept.id]); // nothing half-saved

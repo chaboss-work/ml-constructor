@@ -636,6 +636,96 @@ export interface DataPreview {
   text_chars?: number | null;
   distinct_chars?: number | null;
   vocab_size?: number | null;
+  /** Stage 27 — your data: every row's part, in order (0 training, 1 validation, 2 test). */
+  parts?: number[] | null;
+}
+
+/** Stage 27 — what a column holds: numbers, categories (a few values, like classes), text,
+ * pictures or points in time. */
+export type ColumnType = 'number' | 'category' | 'text' | 'image' | 'time';
+
+/** One value of a column and how many rows have it. */
+export interface CategoryCount {
+  value: number | string;
+  count: number;
+}
+
+/** Stage 27 — what one column holds (mirrors schema.ColumnStats): values that fit its type,
+ * empty cells, cells of another type, different values; minimum … histogram of the numbers
+ * (text: lengths; time: milliseconds since 1970; pictures: mean brightness); a category's
+ * most frequent values; a picture's channels × height × width. */
+export interface ColumnStats {
+  count: number;
+  missing: number;
+  invalid: number;
+  unique: number;
+  min: number | null;
+  max: number | null;
+  mean: number | null;
+  std: number | null;
+  hist: Hist | null;
+  top: CategoryCount[];
+  others: number;
+  shape: number[] | null;
+}
+
+/** Stage 27 — a column of a table: its name and its type. */
+export interface TableColumn {
+  name: string;
+  type: ColumnType;
+}
+
+/** A cell of your table: a number, a text, or nothing. */
+export type TableCell = number | string | null;
+
+/** Stage 27 — your data as a table, saved with the project (``data``). */
+export interface DataTable {
+  columns: TableColumn[];
+  rows: TableCell[][];
+}
+
+/** A column of a dataset's table, with its statistics over all the rows. */
+export interface TableColumnInfo {
+  name: string;
+  type: ColumnType;
+  stats: ColumnStats | null;
+  /** the column of classes: each class's name, in the order of its number */
+  classes: string[] | null;
+}
+
+/** One row of a dataset's table: its number, its part (0 training, 1 validation, 2 test),
+ * its cells — a picture comes as one. */
+export interface TableRowOut {
+  index: number;
+  part: number;
+  cells: (number | string | GalleryImage | null)[];
+}
+
+export interface TableRequest {
+  spec: GraphSpec;
+  offset?: number;
+  limit?: number;
+  part?: number | null;
+  label?: number | null;
+  search?: string;
+  stats?: boolean;
+}
+
+/** Stage 27 — a dataset as a table (POST /data/table): its columns, one page of the rows
+ * that pass the filters (`matched` of `total`), rows per part, and per part rows per class. */
+export interface TableView {
+  ok: boolean;
+  dataset: string;
+  dataset_name: string;
+  description: string;
+  columns: TableColumnInfo[];
+  label_column: number | null;
+  total: number;
+  matched: number;
+  offset: number;
+  rows: TableRowOut[];
+  parts: number[];
+  part_classes: number[][] | null;
 }
 
 /** Export (Stage 8): standalone PyTorch source for the current graph. */
@@ -674,6 +764,8 @@ export interface ProjectFile {
   graph: { nodes: ProjectNode[]; edges: string[][]; edge_settings?: EdgeSetting[] };
   train: Partial<TrainCfg> & Record<string, unknown>;
   editor?: { custom_text?: string; view?: ProjectView };
+  /** Stage 27 — your data as a table (format 3). */
+  data?: DataTable | null;
 }
 
 /** Something worth telling the user when a project opens (it still opens). */

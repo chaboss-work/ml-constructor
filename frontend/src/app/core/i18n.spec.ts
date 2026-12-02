@@ -122,7 +122,8 @@ describe('the language', () => {
 });
 
 describe("the page's template", () => {
-  const html = read('app/editor/editor.page.html')
+  // the page and, since Stage 27, the data table it opens
+  const html = (read('app/editor/editor.page.html') + read('app/editor/data-sheet.html'))
     .replace(/<symbol[\s\S]*?<\/symbol>/g, '')
     .replace(/<!--[\s\S]*?-->/g, '');
 
@@ -154,7 +155,7 @@ describe("the page's template", () => {
     return out;
   }
   /** the words a template may hold as they are: names, keys, units */
-  const ALLOWED = new Set(['ML Constructor', 'HF', 'CPU', 'GPU (CUDA)', 'model.py', '?', '!']);
+  const ALLOWED = new Set(['ML Constructor', 'HF', 'CPU', 'GPU (CUDA)', 'model.py', '?', '!', 'CSV', 'JSON']);
 
   it('holds no words of its own: every visible text comes from the dictionaries', () => {
     const found: string[] = [];

@@ -10,11 +10,13 @@
  */
 
 import { tr } from './i18n';
-import { EdgeSetting, EditorEdge, EditorNode, ProjectFile, ProjectNode, TrainCfg } from './graph.models';
+import { DataTable, EdgeSetting, EditorEdge, EditorNode, ProjectFile, ProjectNode, TrainCfg } from './graph.models';
+import { tableFromRows } from './table';
 
 export const PROJECT_FORMAT = 'mlconstructor.project';
-/** 1 — Stage 13; 2 — Stage 14 adds per-connection settings (graph.edge_settings). */
-export const PROJECT_FORMAT_VERSION = 2;
+/** 1 — Stage 13; 2 — Stage 14 adds per-connection settings (graph.edge_settings); 3 — Stage 27
+ * keeps your data as a table (`data`) instead of rows under train.custom_rows. */
+export const PROJECT_FORMAT_VERSION = 3;
 /** A connection with no setting adapts shapes on its own. */
 export const AUTO = 'auto';
 export const PROJECT_FILE_SUFFIX = '.mlc.json';
@@ -61,7 +63,8 @@ export interface EditorSnapshot {
   train: Partial<TrainCfg>;
   /** Every other training setting, carried along untouched. */
   trainExtra: Record<string, unknown>;
-  customText: string;
+  /** Stage 27 — your data, as a table (null: none yet). */
+  table: DataTable | null;
   view: EditorView;
 }
 
@@ -74,7 +77,7 @@ export type ProjectOrigin = 'new' | 'browser' | 'server' | 'file';
 export function toProjectFile(s: EditorSnapshot): ProjectFile {
   const train: Record<string, unknown> = { ...s.trainExtra };
   for (const [key, value] of Object.entries(s.train)) {
-    if (value !== undefined) train[key] = value;
+    if (value !== undefined && key !== 'custom_rows') train[key] = value; // Stage 27: your rows live in `data`
   }
   return {
     format: PROJECT_FORMAT,
@@ -95,7 +98,8 @@ export function toProjectFile(s: EditorSnapshot): ProjectFile {
       edge_settings: edgeSettings(s.edges),
     },
     train,
-    editor: { custom_text: s.customText, view: { ...s.view } },
+    editor: { view: { ...s.view } },
+    data: s.table && s.table.columns.length ? s.table : null,
   };
 }
 
@@ -119,8 +123,16 @@ export function fromProjectFile(p: ProjectFile): EditorSnapshot {
   const train: Record<string, unknown> = {};
   const trainExtra: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(p.train ?? {})) {
+    if (key === 'custom_rows') continue; // Stage 27: they open as the table (below)
     (UI_TRAIN_KEYS.includes(key) ? train : trainExtra)[key] = value;
   }
+  const rows = p.train?.custom_rows;
+  const table: DataTable | null =
+    p.data && Array.isArray(p.data.columns) && Array.isArray(p.data.rows)
+      ? p.data
+      : Array.isArray(rows) && rows.length
+        ? tableFromRows(rows as number[][])
+        : null;
   const v = p.editor?.view;
   const view: EditorView =
     v && [v.pan_x, v.pan_y, v.zoom].every((x) => typeof x === 'number' && Number.isFinite(x))
@@ -139,7 +151,7 @@ export function fromProjectFile(p: ProjectFile): EditorSnapshot {
     }),
     train: train as Partial<TrainCfg>,
     trainExtra,
-    customText: p.editor?.custom_text ?? '',
+    table,
     view,
   };
 }

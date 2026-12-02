@@ -216,6 +216,13 @@ A model is a JSON graph of `nodes` + directed `edges` + a `train` block:
   each layer's weights and gradients over the epochs (`layers`) and warnings about vanishing
   or exploding gradients (`grad_warnings`); `train.early_stop` stops training once the
   held-out loss stops improving and keeps the best epoch.
+* Datasets as tables: `POST /data/table` (`{spec, offset, limit, part?, label?, search?,
+  stats?}`) shows any dataset as a table for this network — typed columns with their
+  statistics over all the rows, a page of the rows training sees (pictures for MNIST and
+  CIFAR-10), the split; `POST /data/preview` gives every row's part of your data. Your data
+  is a table saved with the project (`data`, project format 3): the editor reads CSV, TSV
+  and JSON, edits, finds, filters, sorts and describes it; training takes every column but
+  the last as the features and the last one as the class.
 * Every answer comes in the language the request asks for: `Accept-Language: ru` gives
   Russian (layer descriptions, errors and fixes, the library, datasets, training notes),
   anything else English; codes (`code`, `type`, `id`) stay the same in both. The Russian

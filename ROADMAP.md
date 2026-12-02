@@ -217,7 +217,7 @@ the original later stages moved up by seven; the same day the flagships and your
 | 24 | C | Russian interface (EN / RU) — **done** | The app in Russian |
 | 25 | D | Try the model: draw a digit, see the prediction — **done** | Draw a digit — it guesses |
 | 26 | D | Inside the model: confusion matrix, activations, early stopping — **done** | What is inside a neural network |
-| 27 | E | Datasets as tables: browse, statistics, edit, import | Fix your data like a spreadsheet |
+| 27 | E | Datasets as tables: browse, statistics, edit, import — **done** | Fix your data like a spreadsheet |
 | 28 | E | Column → input mapper with warnings; regression | Plug any table into a network |
 | 29 | E | Bigger texts: a BPE vocabulary, pdf / docx, tokens in colour | Feed it a book |
 | 30 | E | Time series from exported candles (e.g. SOLUSDT) | A network on SOLUSDT candles |
@@ -789,20 +789,51 @@ See what the network has learned — and where it struggles.
   stack of Sigmoids told, a learning rate of 10 000 stopped at step 3 with a stream of
   plain JSON.
 
-### Stage 27 — Datasets as tables · *planned*
+### Stage 27 — Datasets as tables · **DONE (2026-12-02)**
 A real view of the data instead of a few preview rows.
-- One table model for every dataset — columns with types (number, category, text,
-  image, time) and rows — built-in datasets included.
-- Visual browsing: images as a thumbnail grid, text as text, time series as charts,
-  numbers as a table.
-- Column statistics: min / max / mean / standard deviation, missing values, unique
-  values, histograms, class balance.
-- **Editing:** cells, add / delete rows and columns, filter, sort, search.
-- Import CSV / TSV / JSON (more formats later), export, and a preview of the train /
-  validation / test split (the split itself arrived in Stages 15–16).
-- *Done when:* a CSV can be imported, inspected, edited and saved with the project, and
-  large tables page smoothly.
-- *Video:* look at and fix your data like in a spreadsheet.
+- **One table model for every dataset:** typed columns — number, category, text, picture,
+  time — and rows. `POST /data/table` shows any built-in dataset that way, a page at a
+  time: the very rows training sees for the network, in its split; MNIST and CIFAR-10 as
+  pictures, Your text as its windows, the classes by name (CIFAR-10's in Russian too).
+- **Your data is a table**, saved with the project (`data`, project format 3; an older
+  project's rows open as columns `x1 … xk` and `label`). It is read from **CSV, TSV or
+  JSON** — a file, or pasted straight from a spreadsheet: the separator, the header, decimal
+  commas, quotes, "NA"-like empty cells and every column's type are found out — and saved
+  back as CSV or JSON.
+- **Edited like a spreadsheet:** a double-click edits a cell (read by its column's type);
+  rows and columns are added and deleted, columns renamed, moved and retyped (nothing is
+  lost: cells that do not fit are kept and marked); every edit can be undone. **Find** in
+  any cell, **filter** by a column (=, ≠, <, >, contains, empty, filled), **sort** by any
+  column (empty cells last, either way).
+- **Views:** the table draws only the rows in view, so ten thousand rows scroll at the
+  screen's rate; pictures as a thumbnail grid; numbers over time as a chart; **Columns** —
+  each column's values, empty and misfit cells, different values, min / max / mean / σ and a
+  histogram, a category's class balance. The editor counts your columns exactly as the
+  backend counts the built-in ones: both are tested on the same cases.
+- **The split, previewed:** every row's part (training / new data / final test), the
+  shares, and each class in each part.
+- **Training on your table** follows Stage 9's rule: every column but the last gives the
+  features (numbers), the last one the class — whole numbers as they are, names numbered in
+  order (setosa → 0, versicolor → 1 …). The window says what training takes, or which cell
+  it cannot take (Show leads to it), and so does the live check.
+- *Video:* a chapter of compilation 1 (stages 23–27).
+- **Shipped:** `mlconstructor/tables.py` (`column_stats`, `dataset_table`, `time_value`,
+  `table_from_rows`), `POST /data/table`, every row's part of your data in `/data/preview`,
+  project format 3 with its migration; the editor's `core/table.ts` (reading, statistics,
+  edits, finding and filtering, the rows training takes, the scrolling window, charts) and
+  the Data window's table (`editor/data-sheet.ts`, pictures painted straight on canvases);
+  API level 27. Tested: a column's statistics on the backend's own cases
+  (`table-cases.json`, dates included), every kind of dataset as a table (the rows, split
+  and classes training uses), pages, filters and search, format 3 and its migration;
+  reading CSV / TSV / JSON, edits, finding, sorting, the rows training takes; the window end
+  to end — import, edit, undo, the split, save and reopen, ten thousand rows, a built-in
+  dataset page by page, in Russian — 223 unit and 60 end-to-end tests, 149 backend
+  tests; the tests caught all 56 bugs planted on purpose in the code. **Done when**,
+  checked live in the browser: a real CSV (semicolons, decimal commas, Cyrillic names, a
+  blank cell and a typo) read as 150 rows × 5 columns, the blank and the typo found with Show
+  and fixed in their cells, trained (93.3 % on new data), saved on the server (format 3,
+  10 KB) and opened back; ten thousand rows scroll at the screen's rate (a typical frame
+  13 ms, 95 % within 20 ms, even flung 30 rows a frame), and so do all 60 000 MNIST pictures.
 
 ### Stage 28 — Column mapper & data warnings · *planned*
 A universal editor that wires table columns to the model.
@@ -1018,7 +1049,7 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
 | 24 | C | Русский интерфейс (EN / RU) — **готово** | Приложение на русском |
 | 25 | D | Проверка модели: нарисуй цифру — увидишь предсказание — **готово** | Нарисовал цифру — сеть угадала |
 | 26 | D | Внутри модели: матрица ошибок, активации, ранняя остановка — **готово** | Что внутри у нейросети |
-| 27 | E | Датасеты как таблицы: просмотр, статистика, правка, импорт | Правим данные, как в таблице |
+| 27 | E | Датасеты как таблицы: просмотр, статистика, правка, импорт — **готово** | Правим данные, как в таблице |
 | 28 | E | Редактор «колонки → входы» с предупреждениями; регрессия | Подключаем любую таблицу к сети |
 | 29 | E | Большие тексты: словарь BPE, pdf / docx, токены цветом | Скормили книгу |
 | 30 | E | Временные ряды из выгруженных свечей (например, SOLUSDT) | Нейросеть на свечах SOLUSDT |
@@ -1585,21 +1616,55 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
   цветные фильтры, затухание у глубокой сигмоидной сети, скорость обучения 10 000
   остановлена на шаге 3, а поток остался чистым JSON.
 
-#### Этап 27 — Датасеты как таблицы
+#### Этап 27 — Датасеты как таблицы · ГОТОВО (02.12)
 Настоящий просмотр данных вместо пары строк превью.
-- Единая табличная модель для любого датасета — колонки с типами (число, категория,
-  текст, изображение, время) и строки, — включая встроенные датасеты.
-- Визуальный просмотр: картинки — сеткой миниатюр, текст — текстом, временные ряды —
-  графиками, числа — таблицей.
-- Статистика колонок: минимум / максимум / среднее / разброс, пропуски, уникальные
-  значения, гистограммы, баланс классов.
-- **Редактирование:** ячейки, добавить / удалить строки и колонки, фильтр, сортировка,
-  поиск.
-- Импорт CSV / TSV / JSON (другие форматы — позже), экспорт и предпросмотр разбиения на
-  обучение / валидацию / тест (само разбиение появилось в Этапах 15–16).
-- *Готово, когда:* CSV импортируется, просматривается, правится и сохраняется вместе с
-  проектом, а большие таблицы листаются плавно.
-- *Ролик:* смотрим и правим свои данные, как в таблице.
+- **Единая табличная модель для любого датасета:** колонки с типами — число, категория,
+  текст, картинка, время — и строки. `POST /data/table` показывает так любой встроенный
+  датасет, страница за страницей: те самые строки, которые видит обучение для этой сети, в
+  её разбиении; MNIST и CIFAR-10 — картинками, «Ваш текст» — его окнами, классы — по именам
+  (у CIFAR-10 — и по-русски).
+- **Ваши данные — таблица**, она хранится вместе с проектом (`data`, формат проекта 3;
+  строки старого проекта открываются колонками `x1 … xk` и `label`). Таблица читается из
+  **CSV, TSV или JSON** — из файла или вставкой прямо из электронной таблицы: разделитель,
+  заголовок, десятичная запятая, кавычки, пустые ячейки вроде «NA» и тип каждой колонки
+  определяются сами — и сохраняется обратно в CSV или JSON.
+- **Правка, как в электронной таблице:** двойной щелчок правит ячейку (значение читается по
+  типу колонки); строки и колонки добавляются и удаляются, колонки переименовываются,
+  передвигаются и меняют тип (ничего не теряется: неподходящие ячейки остаются и
+  отмечаются); любую правку можно отменить. **Поиск** по любой ячейке, **фильтры** по
+  колонке (=, ≠, <, >, содержит, пусто, заполнено), **сортировка** по любой колонке (пустые
+  ячейки — в конце, в обе стороны).
+- **Виды:** таблица рисует только видимые строки, поэтому десять тысяч строк листаются с
+  частотой экрана; картинки — сеткой миниатюр; числа во времени — графиком; **«Колонки»** —
+  у каждой колонки значения, пустые и неподходящие ячейки, разные значения, минимум /
+  максимум / среднее / σ и гистограмма, у категории — баланс классов. Редактор считает ваши
+  колонки ровно так же, как бэкенд — встроенные: обе стороны проверены на одних и тех же
+  случаях.
+- **Предпросмотр разбиения:** часть каждой строки (обучение / новые данные / финальный
+  тест), доли и каждый класс в каждой части.
+- **Обучение на вашей таблице** идёт по правилу Этапа 9: все колонки, кроме последней, —
+  признаки (числа), последняя — класс; целые числа берутся как есть, имена нумеруются по
+  порядку (setosa → 0, versicolor → 1 …). Окно говорит, что возьмёт обучение или какую
+  ячейку оно взять не может («Показать» ведёт к ней), и живая проверка говорит то же.
+- *Ролик:* глава сборника 1 (этапы 23–27).
+- **Сделано:** `mlconstructor/tables.py` (`column_stats`, `dataset_table`, `time_value`,
+  `table_from_rows`), `POST /data/table`, часть каждой строки ваших данных в
+  `/data/preview`, формат проекта 3 с миграцией; в редакторе — `core/table.ts` (чтение,
+  статистика, правки, поиск и фильтры, строки для обучения, окно прокрутки, графики) и
+  таблица окна «Данные» (`editor/data-sheet.ts`, картинки рисуются прямо на холсте); уровень
+  API 27. Проверено: статистика колонок на случаях самого бэкенда (`table-cases.json`,
+  включая даты), любой вид датасета таблицей (строки, разбиение и классы, как у обучения),
+  страницы, фильтры и поиск, формат 3 и миграция; чтение CSV / TSV / JSON, правки, поиск,
+  сортировка, строки для обучения; окно целиком — импорт, правка, отмена, разбиение,
+  сохранение и открытие, десять тысяч строк, встроенный датасет страницами, по-русски —
+  всего 223 юнит-тестов и 60 сквозных, 149 тестов бэкенда; тесты поймали все 56
+  ошибок, нарочно внесённых в код. **Готово, когда** — проверено вживую в браузере:
+  настоящий CSV (точка с запятой, десятичная запятая, русские имена колонок, пустая ячейка
+  и опечатка) прочитан как 150 строк × 5 колонок, пропуск и опечатка найдены кнопкой
+  «Показать» и исправлены в своих ячейках, сеть обучилась (93,3 % на новых данных), проект
+  сохранён на сервере (формат 3, 10 КБ) и открыт обратно; десять тысяч строк листаются с
+  частотой экрана (обычный кадр 13 мс, 95 % — до 20 мс, даже рывками по 30 строк за кадр),
+  и все 60 000 картинок MNIST — тоже.
 
 #### Этап 28 — Редактор «колонки → входы» и предупреждения
 Универсальный редактор, который подключает колонки таблицы к модели.

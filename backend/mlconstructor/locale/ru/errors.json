@@ -322,5 +322,9 @@
  "The activation grows explosively": "Активация растёт взрывообразно",
  "Between x = -10 and 10 the formula reaches more than 10,000: numbers that big make the gradients huge and training unstable.": "Между x = -10 и 10 формула превышает 10 000: из-за таких больших чисел градиенты огромны, а обучение неустойчиво.",
  "Let it grow slower — like x rather than exp(x) — or cap it with clamp.": "Пусть она растёт медленнее — как x, а не как exp(x), — или ограничьте её через clamp.",
- "Open the formula editor": "Открыть редактор формулы"
+ "Open the formula editor": "Открыть редактор формулы",
+ "L-BFGS cannot train a generative network": "L-BFGS не может обучать генеративную сеть",
+ "L-BFGS evaluates the loss several times per step and needs the same loss each time. A generative network draws new noise (or a new sample) at every evaluation, so its evaluations would contradict each other.": "L-BFGS вычисляет потерю по нескольку раз за шаг, и каждый раз она должна быть одной и той же. Генеративная сеть при каждом вычислении берёт новый шум (или новую выборку), поэтому вычисления противоречили бы друг другу.",
+ "Choose another optimizer — AdamW or Adam.": "Выберите другой оптимизатор — AdamW или Adam.",
+ "Train with AdamW": "Учить с AdamW"
 }

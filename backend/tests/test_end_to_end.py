@@ -3685,6 +3685,9 @@ def test_every_code_is_explained_with_a_fix():
         ("mapping_no_target", {}, mlp), ("mapping_unknown_column", {}, mlp), ("mapping_no_inputs", {}, mlp),
         ("mapping_target_input", {}, mlp), ("mapping_not_numeric", {}, mlp), ("mapping_missing", {}, mlp),
         ("mapping_log_negative", {}, mlp), ("regression_output", {"outputs": 10}, mlp),
+        # Stage 29 — a document that cannot be read as text (raised for real in test_documents_become_text)
+        ("text_file_unknown", {}, mlp), ("text_file_broken", {}, mlp), ("text_file_empty", {}, mlp),
+        ("text_file_protected", {}, mlp), ("text_file_too_big", {}, mlp),
     ):
         p = mlc.describe_error(GraphError("x", code=code, facts=facts), spec)
         fixes.setdefault(code, []).extend(p["fixes"])
@@ -5186,8 +5189,234 @@ def test_stage28_http_and_projects():
     moved = t.model_copy(update={"mapping": ColumnMapping.model_validate({**_IRIS_WIRING, "inputs": _IRIS_WIRING["inputs"][:3]})})
     assert data_key(t, (4,), 3) != data_key(moved, (4,), 3)  # another wiring: other rows
     st, health = _asgi("GET", "/health")
-    assert health["api"] == mlc.API_LEVEL == 28
+    assert health["api"] == mlc.API_LEVEL >= 28
     print("[stage28] HTTP: a wired table trains in Russian (R² with a comma); the wiring is saved; API 28")
+
+
+# --------------------------------------------------------------------------- #
+# Stage 29 — bigger texts: a BPE vocabulary learned from the text, PDF / DOCX, top-k / top-p
+# --------------------------------------------------------------------------- #
+import zipfile  # noqa: E402
+
+from mlconstructor import documents as DOCS  # noqa: E402
+
+
+def _pdf(*pages) -> bytes:
+    """A small, valid PDF: Helvetica, each page's lines one under another (Latin text)."""
+    objs = [b"<< /Type /Catalog /Pages 2 0 R >>",
+            ("<< /Type /Pages /Kids [" + " ".join(f"{4 + 2 * i} 0 R" for i in range(len(pages)))
+             + f"] /Count {len(pages)} >>").encode(),
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"]
+    for i, lines in enumerate(pages):
+        shown = " ".join("(" + ln.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)") + ") Tj T*" for ln in lines)
+        data = ("BT /F1 12 Tf 14 TL 72 720 Td " + shown + " ET").encode("latin-1")
+        objs.append((f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> "
+                     f"/Contents {5 + 2 * i} 0 R >>").encode())
+        objs.append(b"<< /Length " + str(len(data)).encode() + b" >>\nstream\n" + data + b"\nendstream")
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for k, body in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += f"{k} 0 obj\n".encode() + body + b"\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{off:010d} 00000 n \n".encode() for off in offsets)
+    out += f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    return bytes(out)
+
+
+def _docx(body: str) -> bytes:
+    """A DOCX holding `body` (its paragraphs) in word/document.xml."""
+    doc = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+           '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+           + body + "</w:body></w:document>")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml",
+                   '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>')
+        z.writestr("word/document.xml", doc)
+    return buf.getvalue()
+
+
+def _doc_code(name: str, data: bytes) -> str | None:
+    try:
+        mlc.extract_text(name, data)
+    except GraphError as exc:
+        return exc.code
+    return None
+
+
+def test_bpe_learns_words_and_pieces_from_the_text():
+    """Stage 29 — a BPE vocabulary learned from the text itself: its characters first, then pieces of
+    words merged inside words (never across them), the same every time; the text comes back exactly."""
+    text = "low lower lowest newer newest wider widest " * 3
+    vocab, merges = TX.bpe_learn(text, 60)
+    first = len(vocab) - len(merges)
+    assert vocab[:first] == TX.text_vocab(text, 60) and len(vocab) <= 60 and merges
+    assert {" low", " lowest", "st"} <= set(vocab), vocab  # whole words with the space before them, and pieces
+    assert all(t.isspace() or " " not in t[1:] for t in vocab), vocab  # never across words
+    assert TX.bpe_learn(text, 60) == (vocab, merges)  # the same every time
+    mixed = "Мороз и солнце; день чудесный!\n\tНомер_5:  12 345 — «ёлка» 🙂 end…  \n"
+    for t in (mixed, mlc.EXAMPLE_TEXT, mixed * 20 + mlc.EXAMPLE_TEXT):
+        v, m = TX.bpe_learn(t, 300)
+        assert TX.decode_text(TX.encode_text(t, v, m), v) == t  # nothing lost or changed
+    v, m = TX.bpe_learn(mlc.EXAMPLE_TEXT, 512)
+    ids = TX.encode_text(mlc.EXAMPLE_TEXT, v, m)
+    assert len(mlc.EXAMPLE_TEXT) / len(ids) > 3  # a token holds 3+ characters: a window reads 3× more text
+    assert len(v) < 512  # the example runs out of pairs that occur twice
+    cut_v, cut_m = TX.bpe_cut(v, m, 200)
+    assert cut_v == v[:200] and cut_m == m[: 200 - (len(v) - len(m))]
+    assert TX.decode_text(TX.encode_text(mlc.EXAMPLE_TEXT, cut_v, cut_m), cut_v) == mlc.EXAMPLE_TEXT
+    assert len(TX.encode_text(mlc.EXAMPLE_TEXT, cut_v, cut_m)) > len(ids)  # fewer merges: more tokens
+    small_v, small_m = TX.text_tokens(mlc.EXAMPLE_TEXT, 20, "bpe", 512)
+    assert small_m == [] and small_v == TX.text_vocab(mlc.EXAMPLE_TEXT, 20)  # no room for every character
+    long = "." * 10_000 + " the end"
+    lv, lm = TX.bpe_learn(long, 64)
+    assert TX.decode_text(TX.encode_text(long, lv, lm), lv) == long  # a very long piece is cut, not slow
+    print(f"[stage29] BPE from the text: {len(v)} tokens, {len(mlc.EXAMPLE_TEXT) / len(ids):.2f} characters a token")
+
+
+def test_top_k_and_top_p_draw_from_the_likeliest():
+    """Stage 29 — a token drawn among the top k only, and among the fewest likeliest that make up p of the
+    chances; temperature 0 is always the likeliest."""
+    logits = torch.tensor([3.0, 2.0, 1.0, 0.5, -1.0])  # chances 0.62, 0.23, 0.08, 0.05, 0.01
+    g = torch.Generator().manual_seed(0)
+    draws = lambda **kw: {TX.pick_token(logits, g=g, **kw) for _ in range(400)}  # noqa: E731
+    assert draws(temperature=1.0) == {0, 1, 2, 3, 4}
+    assert draws(temperature=1.0, top_k=2) == {0, 1}
+    assert draws(temperature=5.0, top_k=1) == {0}
+    assert draws(temperature=1.0, top_p=0.5) == {0}  # the likeliest alone already makes 0.5
+    assert draws(temperature=1.0, top_p=0.9) == {0, 1, 2}  # 0.62 + 0.23 < 0.9 ≤ 0.62 + 0.23 + 0.08
+    assert draws(temperature=0.0, top_k=3, top_p=0.9) == {0}
+    print("[stage29] top-k and top-p keep the draw to the likeliest tokens")
+
+
+def test_text_windows_by_tokens():
+    """Stage 29 — windows of L tokens: every label is the next token, a window and its labels stay in their
+    block, the choice is capped and fixed, the learning is kept; a text too short is told in tokens."""
+    cache = {}
+    X, y, groups = TX.text_windows(mlc.EXAMPLE_TEXT, 32, 512, 5000, 0, "bpe", 512, cache)
+    vocab, merges, ids = TX.text_ids(mlc.EXAMPLE_TEXT, 512, "bpe", 512, cache)
+    assert X.shape == y.shape == (len(groups), 32) and torch.equal(y[:, :-1], X[:, 1:].long())
+    ids = ids.tolist()
+    block = TX.text_block(len(ids), 32)
+    for row, g in zip(X.long().tolist()[::13], groups.tolist()[::13]):
+        start = next(i for i in range(g * block, (g + 1) * block) if ids[i:i + 32] == row)
+        assert start + 32 < (g + 1) * block, (start, g)  # a window and its labels stay inside the block
+    X2 = TX.text_windows(mlc.EXAMPLE_TEXT, 32, 512, 100, 0, "bpe", 512, cache)[0]
+    assert len(X2) == 100 and torch.equal(X2, TX.text_windows(mlc.EXAMPLE_TEXT, 32, 512, 100, 0, "bpe", 512)[0])
+    assert any(k[0] == "bpe" for k in cache) and any(k[0] == "ids" for k in cache)  # learned once, kept
+    spec = _TS(dataset="text", text=mlc.EXAMPLE_TEXT, tokenizer="bpe", bpe_vocab=512, samples=5000)
+    Xd, yd, gd = mlc.make_rows("text", (32,), 512, spec, torch.device("cpu"))
+    assert torch.equal(Xd, X) and torch.equal(yd, y) and torch.equal(gd, groups)  # the dataset cuts the same
+    short = _TS(dataset="text", text=mlc.EXAMPLE_TEXT[:600], tokenizer="bpe", bpe_vocab=512)
+    try:
+        mlc.make_rows("text", (64,), 512, short, torch.device("cpu"))
+        raise AssertionError("a text shorter than its windows trained")
+    except GraphError as exc:  # 600 characters pass for characters, not for tokens
+        assert exc.code == "text_too_short" and "tokens (BPE)" in str(exc), exc
+    print(f"[stage29] {len(X)} windows of 32 tokens, next-token labels, whole blocks; a short text told in tokens")
+
+
+def test_your_gpt_reads_and_writes_bpe():
+    """Stage 29 — Your GPT on BPE tokens: a vocabulary too large for the network is told, then the network
+    gets the BPE's size, trains and writes; top-k 1 is the most likely token (as temperature 0), top-p is
+    fixed by its seed."""
+    gpt = _your_gpt(text=mlc.EXAMPLE_TEXT, tokenizer="bpe", bpe_vocab=256, epochs=2, samples=1200)
+    st, res = _post("/train", gpt)
+    assert st == 200 and any("BPE vocabulary has 256 tokens, but the network scores 96" in w for w in res["warnings"]), res
+    for n in gpt["nodes"]:  # Fit vocabulary: the Embedding and the LM head get the BPE's 256
+        if n["type"] == "Embedding":
+            n["params"]["num_embeddings"] = 256
+        if n["type"] == "LMHead":
+            n["params"]["vocab"] = 256
+    st, res = _post("/train", gpt)
+    assert st == 200 and not any("BPE" in w for w in res["warnings"]), res["warnings"]
+    st, prev = _post("/data/preview", gpt)
+    assert st == 200 and prev["tokenizer"] == "bpe" and prev["bpe_size"] == 256 and prev["vocab_size"] == 256, prev
+    shown = "".join(prev["token_pieces"])
+    assert shown == mlc.EXAMPLE_TEXT[: len(shown)] and len(prev["token_pieces"]) == 400  # the text, as it is cut
+    assert prev["text_tokens"] < len(mlc.EXAMPLE_TEXT) / 2 and prev["text_chars"] == len(mlc.EXAMPLE_TEXT)
+    req = {"spec": gpt, "run_id": res["run_id"], "prompt": "Once", "length": 20}
+    st, greedy = _post("/generate", {**req, "temperature": 0})
+    st2, top1 = _post("/generate", {**req, "temperature": 1.5, "top_k": 1, "seed": 3})
+    assert st == st2 == 200 and top1["text"] == greedy["text"], (greedy, top1)
+    st, nucleus = _post("/generate", {**req, "temperature": 1.0, "top_p": 0.9, "seed": 1})
+    st2, again = _post("/generate", {**req, "temperature": 1.0, "top_p": 0.9, "seed": 1})
+    assert st == st2 == 200 and nucleus["text"] == again["text"] and nucleus["vocab_size"] == 256, nucleus
+    st, _bad = _post("/generate", {**req, "top_p": 0})
+    assert st == 422  # top-p is a share of the chances: above 0
+    print(f"[stage29] Your GPT on 256 BPE tokens writes: «Once{greedy['text'][:60]}»")
+
+
+def test_bpe_export_writes_like_the_app():
+    """Stage 29 — the exported model.py learns the same BPE, cuts the same windows and writes the same
+    text with top-k and top-p."""
+    spec = GraphSpec.model_validate(_your_gpt(samples=800, epochs=1, tokenizer="bpe", bpe_vocab=96))
+    model, _ = mlc.build_model(spec, seed=0)
+    code = mlc.generate_pytorch(spec, include_training=True)
+    assert "TOKENIZER = 'bpe'" in code and "BPE_SIZE = 96" in code and "def bpe_learn" in code, code[:300]
+    assert "mlconstructor" not in code and "BPE tokens" in code
+    ns = _exec_exported(code)
+    X, y, groups = ns["make_data"](800, (64,), 96, 0)
+    Xa, ya, ga = mlc.make_rows("text", (64,), 96, spec.train, torch.device("cpu"))
+    assert torch.equal(X, Xa) and torch.equal(y, ya) and torch.equal(groups, ga)  # the same rows
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "w.pt")
+        with open(path, "wb") as f:
+            f.write(W.weights_bytes(model, data=None))
+        gen = ns["load_weights"](ns["Model"](), path)
+    vocab, merges = TX.text_tokens(spec.train.text, 96, "bpe", 96)
+    app_text = TX.generate_text(model, vocab, 64, "Once", 30, 0.9, 0, merges, 10, 0.9)
+    assert ns["write"](gen, "Once", 30, 0.9, 10, 0.9) == app_text  # the exported file writes exactly like the app
+    print("[stage29] the exported model.py learns the same BPE and writes the same text (top-k, top-p)")
+
+
+def test_documents_become_text():
+    """Stage 29 — a PDF (pypdf) or a DOCX (the standard library) read as text: a book's lines put back
+    together, a word hyphenated across a line made whole, ligatures as letters; a scan, a password, a
+    broken or foreign file, one too large — each told with its code; over HTTP too."""
+    pdf = _pdf(["The cat sat on", "the mat. A dog", "ran away in a won-", "derful field."], ["Page two (here)."])
+    r = mlc.extract_text("book.pdf", pdf)
+    assert r.format == "pdf" and r.pages == 2 and not r.truncated, r
+    assert r.text == "The cat sat on the mat. A dog ran away in a wonderful field.\n\nPage two (here).", r.text
+    docx = _docx('<w:p><w:r><w:t>Привет,</w:t></w:r><w:r><w:tab/><w:t xml:space="preserve"> мир</w:t></w:r></w:p>'
+                 '<w:p><w:r><w:t>Вторая</w:t><w:br/><w:t>строка ﬁnal</w:t><w:delText>удалено</w:delText></w:r></w:p>')
+    r = mlc.extract_text("note.docx", docx)
+    assert r.format == "docx" and r.pages is None and r.text == "Привет,\t мир\nВторая\nстрока final", r.text
+    assert _doc_code("x.bin", b"\x00\x01 not a document") == "text_file_unknown"
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("hello.txt", "a zip, not a docx")
+    assert _doc_code("x.docx", buf.getvalue()) == "text_file_unknown"
+    assert _doc_code("x.pdf", b"%PDF-1.4\n%garbage, cut short") == "text_file_broken"
+    assert _doc_code("x.docx", b"PK\x03\x04 broken zip") == "text_file_broken"
+    assert _doc_code("scan.pdf", _pdf([])) == "text_file_empty"  # a page without letters, as a scan
+    from pypdf import PdfWriter
+
+    w = PdfWriter()
+    w.add_blank_page(200, 200)
+    w.encrypt(user_password="pw", algorithm="RC4-128")
+    locked = io.BytesIO()
+    w.write(locked)
+    assert _doc_code("locked.pdf", locked.getvalue()) == "text_file_protected"
+    keep = DOCS.MAX_DOCUMENT_BYTES
+    DOCS.MAX_DOCUMENT_BYTES = 10
+    try:
+        assert _doc_code("big.pdf", pdf) == "text_file_too_big"
+    finally:
+        DOCS.MAX_DOCUMENT_BYTES = keep
+    long = mlc.extract_text("long.docx", _docx("<w:p><w:r><w:t>" + "слово " * 200_000 + "</w:t></w:r></w:p>"))
+    assert long.truncated and len(long.text) == DOCS.MAX_TEXT_CHARS < long.chars, (long.chars, len(long.text))
+    st, res = _post("/text/extract", {"name": "note.docx", "data": base64.b64encode(docx).decode()})
+    assert st == 200 and res["text"].startswith("Привет") and res["format"] == "docx", res
+    st, res = _post("/text/extract", {"name": "x.bin", "data": base64.b64encode(b"nothing").decode()})
+    assert st == 422 and res["error"]["code"] == "text_file_unknown", res
+    st, res = _post("/text/extract", {"name": "x.pdf", "data": "%%% not base64"})
+    assert st == 422, res
+    st, health = _asgi("GET", "/health")
+    assert st == 200 and health["api"] == mlc.API_LEVEL >= 29, health
+    print("[stage29] PDF and DOCX read as text (lines joined, hyphens mended); scans, passwords, broken files told")
 
 
 if __name__ == "__main__":
@@ -5349,8 +5578,14 @@ if __name__ == "__main__":
     test_a_number_is_split_by_its_quantiles()
     test_preview_and_export_of_a_wired_table()
     test_stage28_http_and_projects()
+    test_bpe_learns_words_and_pieces_from_the_text()
+    test_top_k_and_top_p_draw_from_the_likeliest()
+    test_text_windows_by_tokens()
+    test_your_gpt_reads_and_writes_bpe()
+    test_bpe_export_writes_like_the_app()
+    test_documents_become_text()
     print(
         "\nALL CHECKS PASSED (v1 + Stage 1 + Stage 2 + Stage 3 + Stage 4 + Stage 5 + Stage 6 "
         "+ Stage 7 + Stage 8 + Stage 9 + Stage 10 offline + Stage 11 + Stage 12 + Stage 13 + Stage 14 "
-        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22 + Stage 23 + Stage 24 + Stage 25 + Stage 26 + Stage 27 + Stage 28)"
+        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22 + Stage 23 + Stage 24 + Stage 25 + Stage 26 + Stage 27 + Stage 28 + Stage 29)"
     )

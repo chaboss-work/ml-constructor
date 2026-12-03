@@ -3694,6 +3694,8 @@ def test_every_code_is_explained_with_a_fix():
         ("formula_syntax", {"pos": 1}, mlp), ("formula_name", {"pos": 0}, mlp), ("formula_function", {"pos": 0}, mlp),
         ("formula_arity", {"pos": 0}, mlp), ("formula_size", {}, mlp), ("formula_coeff", {}, mlp), ("formula_no_x", {}, mlp),
         ("formula_nan", {}, mlp), ("formula_dead", {}, mlp), ("formula_explodes", {}, mlp),
+        # Stage 31 (addition) — L-BFGS and a generative network (raised for real in test_lbfgs_cannot_train_...)
+        ("optimizer_full_loss", {}, mlp),
     ):
         p = mlc.describe_error(GraphError("x", code=code, facts=facts), spec)
         fixes.setdefault(code, []).extend(p["fixes"])
@@ -6091,6 +6093,179 @@ def test_formula_http_and_projects():
     print("[stage31] /formula/check over HTTP, the palette's formulas, My layers kept with the project")
 
 
+# --------------------------------------------------------------------------- #
+# Stage 31 (addition) — every optimizer this loop can use, and a hint for every layer
+# --------------------------------------------------------------------------- #
+import contextlib as _contextlib  # noqa: E402
+import copy as _copy  # noqa: E402
+from typing import get_args as _get_args  # noqa: E402
+
+from mlconstructor import optimizers as OPT  # noqa: E402
+from mlconstructor.guide import LAYER_GUIDE  # noqa: E402
+
+
+def test_every_layer_has_a_hint():
+    """Stage 31 (addition) — every layer of the palette has a hint on hover: its strengths and when to take
+    it, none copied from another layer, told in Russian too; the guide holds no layer that is gone."""
+    assert set(LAYER_GUIDE) == set(mlc.LAYER_REGISTRY), sorted(set(LAYER_GUIDE) ^ set(mlc.LAYER_REGISTRY))
+    en = {li.type: li for li in mlc.catalog()}
+    assert all(li.pros and li.use and li.pros != li.use and li.pros != li.doc for li in en.values())
+    assert len({li.pros for li in en.values()}) == len(en) and len({li.use for li in en.values()}) == len(en)
+    with language("ru"):
+        ru = {li.type: li for li in mlc.catalog()}
+    for t, li in ru.items():
+        assert _CYR.search(li.pros) and _CYR.search(li.use) and li.pros != en[t].pros, (t, li.pros)
+    st, layers = _asgi("GET", "/layers")
+    assert st == 200 and all(li["pros"] and li["use"] for li in layers)
+    print(f"[stage31+] {len(en)} layers, each with a hint on hover: its strengths and when to take it (EN and RU)")
+
+
+def test_every_optimizer_is_its_torch_class_and_descends():
+    """Stage 31 (addition) — the 16 optimizers: each is the torch class it names with its own settings
+    (momentum, Nesterov, AMSGrad, L-BFGS' line search), the learning rate given and the weight decay —
+    AdamW's 0.01 unless set (0 too), none for Rprop and L-BFGS; from the same start on the same batch each
+    one lowers the loss (L-BFGS through its closure); a step of L-BFGS that breaks puts the weights back."""
+    assert set(_get_args(TrainSpec.model_fields["optimizer"].annotation)) == set(OPT.IDS) and len(OPT.IDS) == 16
+    torch.manual_seed(0)
+    X = torch.randn(96, 6)
+    y = (X[:, 0] + X[:, 1] > 0).long() + 2 * (X[:, 2] > 0).long()
+    start = torch.nn.Sequential(torch.nn.Linear(6, 16), torch.nn.Tanh(), torch.nn.Linear(16, 4))
+    loss_fn = torch.nn.CrossEntropyLoss()
+    drops = {}
+    for o in OPT.OPTIMIZERS:
+        model = _copy.deepcopy(start)
+        opt = OPT.make_optimizer(model.parameters(), TrainSpec(optimizer=o.id, lr=o.lr))
+        g = opt.param_groups[0]
+        assert type(opt) is getattr(torch.optim, o.cls) and g["lr"] == o.lr, (o.id, type(opt))
+        assert all(g[k] == v for k, v in o.kwargs.items()), (o.id, g)
+        assert g.get("weight_decay", 0.0) == (0.01 if o.id == "adamw" else 0.0), (o.id, g.get("weight_decay"))
+        before = float(loss_fn(model(X), y))
+        for _ in range(15):
+            opt.zero_grad()
+            loss = loss_fn(model(X), y)
+            loss.backward()
+            assert OPT.take_step(opt, model, loss, lambda: loss_fn(model(X), y)), o.id
+        after = float(loss_fn(model(X), y))
+        assert after < before, (o.id, before, after)
+        drops[o.id] = before - after
+    want = {"sgd": ("SGD", {"momentum": 0}), "momentum": ("SGD", {"momentum": 0.9, "nesterov": False}),
+            "nesterov": ("SGD", {"momentum": 0.9, "nesterov": True}), "adam": ("Adam", {"amsgrad": False}),
+            "adamw": ("AdamW", {"weight_decay": 0.01}), "amsgrad": ("Adam", {"amsgrad": True}),
+            "lbfgs": ("LBFGS", {"line_search_fn": "strong_wolfe", "history_size": 10, "max_iter": 10})}
+    for oid, (cls, kv) in want.items():  # what each one is, said apart from the table it comes from
+        opt = OPT.make_optimizer(start.parameters(), TrainSpec(optimizer=oid))
+        assert type(opt).__name__ == cls and all(opt.param_groups[0][k] == v for k, v in kv.items()), (oid, opt.param_groups[0])
+    for oid, decay, want_decay in (("adamw", 0.1, 0.1), ("adamw", 0.0, 0.0), ("adam", 0.05, 0.05), ("sgd", 0.0, 0.0)):
+        g = OPT.make_optimizer(start.parameters(), TrainSpec(optimizer=oid, weight_decay=decay)).param_groups[0]
+        assert g["weight_decay"] == want_decay, (oid, decay, g["weight_decay"])
+    for oid in ("rprop", "lbfgs"):
+        assert "weight_decay" not in OPT.settings(TrainSpec(optimizer=oid, weight_decay=0.1))[1]
+    try:
+        TrainSpec(weight_decay=2.0)
+        raise AssertionError("a weight decay of 2 was accepted")
+    except ValueError:
+        pass
+    # L-BFGS: a loss that stops being a number is not taken — the weights stay as they were
+    model = _copy.deepcopy(start)
+    opt = OPT.make_optimizer(model.parameters(), TrainSpec(optimizer="lbfgs", lr=1.0))
+    keep = [p.detach().clone() for p in model.parameters()]
+    opt.zero_grad()
+    loss = loss_fn(model(X), y)
+    loss.backward()
+    assert not OPT.take_step(opt, model, loss, lambda: (model(X) * float("nan")).sum())
+    assert all(torch.equal(a, b) for a, b in zip(keep, model.parameters()))
+    print(f"[stage31+] {len(drops)} optimizers, each its torch class with its settings, each lowers the loss "
+          f"(L-BFGS by {drops['lbfgs']:.2f}, Adam by {drops['adam']:.3f}); a broken L-BFGS step is not taken")
+
+
+def test_optimizers_train_export_and_are_told():
+    """Stage 31 (addition) — through the app: AdamW and L-BFGS train a network (L-BFGS on the whole batch; on
+    small batches with a warning); GET /optimizers, in Russian too; the export names the optimizer with its
+    settings and trains with it — L-BFGS through its closure; the learning rate is judged against the
+    optimizer's own (1 is right for Adadelta and L-BFGS, too far for Adam)."""
+    import shutil
+
+    def spec_with(**train):
+        return GraphSpec.model_validate({**RUN_MLP, "train": {**RUN_MLP["train"], **train}})
+
+    def run(**train):
+        spec = spec_with(**train)
+        model, build = mlc.build_model(spec, seed=0)
+        return mlc.train_model(model, tuple(build.layers[0].out_shape), spec.train)
+
+    adamw = run(optimizer="adamw", lr=0.003, epochs=4)
+    full = run(optimizer="lbfgs", lr=1.0, batch_size=4096, epochs=8)
+    assert adamw.final_accuracy > 0.8 and full.final_accuracy > 0.8 and not full.warnings, \
+        (adamw.final_accuracy, full.final_accuracy, full.warnings)
+    small = run(optimizer="lbfgs", lr=1.0, batch_size=64, epochs=1)
+    assert any(w.startswith("L-BFGS takes every batch for the whole data") for w in small.warnings), small.warnings
+    st, cat = _asgi("GET", "/optimizers")
+    assert st == 200 and [o["id"] for o in cat] == list(OPT.IDS), cat
+    assert all(o["summary"] and o["pros"] and o["best_for"] and o["watch"] and o["lr"] > 0 for o in cat)
+    by = {o["id"]: o for o in cat}
+    assert by["adamw"]["torch"] == "AdamW" and by["adamw"]["decay"] == 0.01 and not by["lbfgs"]["takes_decay"], by["adamw"]
+    with language("ru"):
+        ru = mlc.optimizer_catalog()
+    assert all(_CYR.search(o.summary) and _CYR.search(o.pros) and _CYR.search(o.best_for) and _CYR.search(o.watch) for o in ru)
+    assert {o.id: o.name for o in ru}["momentum"] == "SGD + импульс"
+    code = mlc.generate_pytorch(spec_with(optimizer="adamw"), include_training=True)
+    assert "OPTIMIZER = torch.optim.AdamW" in code and "OPTIMIZER_KW = {'weight_decay': 0.01}" in code, code[:200]
+    assert code.count("lr=LR, **OPTIMIZER_KW)") == 1  # the settings reach the optimizer
+    gen = mlc.generate_pytorch(GraphSpec.model_validate({**_AUTOENCODER, "train": {**_AUTOENCODER["train"], "optimizer": "adamw"}}),
+                               include_training=True)
+    assert "OPTIMIZER = torch.optim.AdamW" in gen and gen.count("lr=LR, **OPTIMIZER_KW)") == 1  # the generative loop too
+    code = mlc.generate_pytorch(spec_with(optimizer="lbfgs", lr=1.0, batch_size=4096, epochs=3), include_training=True)
+    assert "OPTIMIZER = torch.optim.LBFGS" in code and "'line_search_fn': 'strong_wolfe'" in code and "opt.step(closure)" in code
+    ns = _exec_exported(code)
+    out = io.StringIO()
+    d = tempfile.mkdtemp()
+    cwd = os.getcwd()
+    try:
+        os.chdir(d)
+        with _contextlib.redirect_stdout(out):
+            ns["main"]()
+    finally:
+        os.chdir(cwd)
+        shutil.rmtree(d, ignore_errors=True)
+    accs = [float(a) for a in _re.findall(r"train_acc ([0-9.]+)", out.getvalue())]
+    assert len(accs) == 3 and accs[-1] > 0.8, out.getvalue()
+
+    def lr_warned(**train):
+        return [w for w in mlc.diagnose(spec_with(**train)).warnings if w.code == "lr_extreme"]
+
+    assert not lr_warned(optimizer="adadelta", lr=1.0) and not lr_warned(optimizer="lbfgs", lr=1.0)
+    w = lr_warned(optimizer="adam", lr=1.0)
+    assert w and w[0].fixes[0].label == "Set the learning rate to 0.001", w
+    w = lr_warned(optimizer="adadelta", lr=50.0)
+    assert w and w[0].fixes[0].label == "Set the learning rate to 1", w
+    print(f"[stage31+] AdamW {adamw.final_accuracy:.0%}, L-BFGS on the whole batch {full.final_accuracy:.0%}; "
+          f"/optimizers in EN and RU; the export trains with L-BFGS ({accs[-1]:.0%}); the learning rate judged per optimizer")
+
+
+def test_lbfgs_cannot_train_a_generative_network():
+    """Stage 31 (addition) — L-BFGS needs the same loss at every evaluation, and a generative network draws new
+    noise at each: training refuses it with a code (over HTTP too), the editor tells it before training with a
+    one-click fix (AdamW), and the fixed graph has nothing left to tell."""
+    vae = GraphSpec.model_validate({**_AUTOENCODER, "train": {**_AUTOENCODER["train"], "optimizer": "lbfgs", "lr": 1.0}})
+    for call in (lambda: mlc.check_trainable(vae),
+                 lambda: mlc.train_model(mlc.build_model(vae, seed=0)[0], (8,), vae.train)):
+        try:
+            call()
+            raise AssertionError("trained")
+        except GraphError as exc:
+            assert exc.code == "optimizer_full_loss", exc.code
+    d = mlc.diagnose(vae)
+    assert d.train_issue is not None and d.train_issue.code == "optimizer_full_loss", d.train_issue
+    assert [f.label for f in d.train_issue.fixes] == ["Train with AdamW"], d.train_issue.fixes
+    fixed = mlc.apply_fix(vae, d.train_issue.fixes[0].model_dump())
+    assert fixed.train.optimizer == "adamw" and mlc.diagnose(fixed).train_issue is None
+    st, res = _post("/train", vae.model_dump())
+    assert st == 422 and res["error"]["code"] == "optimizer_full_loss", res
+    st, res = _post("/train", fixed.model_dump())
+    assert st == 200, res
+    print("[stage31+] L-BFGS refused for a generative network: at training, over HTTP, and told before with AdamW as the fix")
+
+
 if __name__ == "__main__":
     test_layer_catalog()
     test_build_summary_shapes()
@@ -6273,6 +6448,10 @@ if __name__ == "__main__":
     test_a_formula_layer_trains_and_exports()
     test_formula_mistakes_are_told()
     test_formula_http_and_projects()
+    test_every_layer_has_a_hint()
+    test_every_optimizer_is_its_torch_class_and_descends()
+    test_optimizers_train_export_and_are_told()
+    test_lbfgs_cannot_train_a_generative_network()
     print(
         "\nALL CHECKS PASSED (v1 + Stage 1 + Stage 2 + Stage 3 + Stage 4 + Stage 5 + Stage 6 "
         "+ Stage 7 + Stage 8 + Stage 9 + Stage 10 offline + Stage 11 + Stage 12 + Stage 13 + Stage 14 "

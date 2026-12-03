@@ -3688,6 +3688,8 @@ def test_every_code_is_explained_with_a_fix():
         # Stage 29 — a document that cannot be read as text (raised for real in test_documents_become_text)
         ("text_file_unknown", {}, mlp), ("text_file_broken", {}, mlp), ("text_file_empty", {}, mlp),
         ("text_file_protected", {}, mlp), ("text_file_too_big", {}, mlp),
+        # Stage 30 — candles that cannot train (raised for real in test_candles_mistakes_are_told)
+        ("candles_missing", {}, mlp), ("candles_columns", {}, mlp), ("candles_too_short", {"candles": 30, "windows": 3}, mlp),
     ):
         p = mlc.describe_error(GraphError("x", code=code, facts=facts), spec)
         fixes.setdefault(code, []).extend(p["fixes"])
@@ -5419,6 +5421,422 @@ def test_documents_become_text():
     print("[stage29] PDF and DOCX read as text (lines joined, hyphens mended); scans, passwords, broken files told")
 
 
+# --------------------------------------------------------------------------- #
+# Stage 30 — time series: price candles
+# --------------------------------------------------------------------------- #
+import typing as _typing  # noqa: E402
+
+from mlconstructor import series as SER  # noqa: E402
+from mlconstructor.datasets import candle_data as _candle_data  # noqa: E402
+from mlconstructor.datasets import split_for as _split_for  # noqa: E402
+from mlconstructor.schema import CandleFeature as _CandleFeature  # noqa: E402
+
+_CANDLE_SETTINGS = {"lookback": 8, "features": ["ret", "range", "vol", "rsi"], "period": 14, "horizon": 1}
+
+
+def _candle_table(n: int = 900, seed: int = 1, ar: float = -0.8, step: int = 3600, drop: tuple[int, int] | None = None,
+                  names: tuple = ("Open time", "Open", "High", "Low", "Close", "Volume")) -> dict:
+    """Hourly candles whose next move leans against the last one (``ar`` < 0): a rule a network can find."""
+    rng = _np.random.default_rng(seed)
+    r = _np.zeros(n)
+    for i in range(1, n):
+        r[i] = ar * r[i - 1] + rng.normal(0, 0.01)
+    c = 100 * _np.exp(_np.cumsum(r))
+    o = _np.r_[c[0], c[:-1]]
+    h = _np.maximum(o, c) * (1 + rng.uniform(0, 0.003, n))
+    lo = _np.minimum(o, c) * (1 - rng.uniform(0, 0.003, n))
+    v = rng.uniform(100, 200, n)
+    rows = [[1704067200 + step * i, round(float(o[i]), 4), round(float(h[i]), 4), round(float(lo[i]), 4),
+             round(float(c[i]), 4), round(float(v[i]), 2)] for i in range(n)]
+    if drop:
+        del rows[drop[0]:drop[1]]
+    return {"columns": [{"name": x, "type": "number"} for x in names], "rows": rows}
+
+
+def _candle_net(shape, out: int, hidden: int = 32) -> dict:
+    return {"nodes": [{"id": "in", "type": "Input", "params": {"shape": [shape] if isinstance(shape, int) else list(shape)}},
+                      {"id": "flat", "type": "Flatten", "params": {}},
+                      {"id": "fc1", "type": "Linear", "params": {"out_features": hidden}},
+                      {"id": "act", "type": "ReLU", "params": {}},
+                      {"id": "fc2", "type": "Linear", "params": {"out_features": out}},
+                      {"id": "out", "type": "Output", "params": {}}],
+            "edges": [["in", "flat"], ["flat", "fc1"], ["fc1", "act"], ["act", "fc2"], ["fc2", "out"]]}
+
+
+def _candle_dict(out: int = 2, shape=32, table: dict | None = None, candles: dict | None = None, **train) -> dict:
+    return {**_candle_net(shape, out), "train": {
+        "dataset": "candles", "table": table or _candle_table(), "candles": {**_CANDLE_SETTINGS, **(candles or {})},
+        "epochs": 10, "lr": 0.01, "seed": 0, "samples": 2000, **train}}
+
+
+def _candle_spec(*args, **kw) -> GraphSpec:
+    return GraphSpec.model_validate(_candle_dict(*args, **kw))
+
+
+def _code_of(fn) -> str | None:
+    try:
+        fn()
+    except GraphError as exc:
+        return exc.code
+    return None
+
+
+def test_candle_columns_and_moments_are_read_as_exported():
+    """Stage 30 — the columns are found by their names as exchanges and terminals export them
+    (Binance, Yahoo, Finam's <DATE> <TIME>, MetaTrader, MOEX, Russian names); a moment is read from
+    epoch seconds / ms / µs, ISO, 05.01.2024, 2024.01.05 or 20240105 — and a time of day kept in a
+    column of its own from 10:00, 100000 (hhmmss) or 1000 (hhmm)."""
+    fc = SER.find_columns
+    assert fc(["Open time", "Open", "High", "Low", "Close", "Volume", "Close time"]) == {
+        "time": 0, "open": 1, "high": 2, "low": 3, "close": 4, "volume": 5, "clock": None}
+    yahoo = fc(["Date", "Open", "High", "Low", "Close", "Adj Close", "Volume"])
+    assert yahoo["time"] == 0 and yahoo["close"] == 4 and yahoo["volume"] == 6 and yahoo["clock"] is None, yahoo
+    assert fc(["<TICKER>", "<PER>", "<DATE>", "<TIME>", "<OPEN>", "<HIGH>", "<LOW>", "<CLOSE>", "<VOL>"]) == {
+        "time": 2, "clock": 3, "open": 4, "high": 5, "low": 6, "close": 7, "volume": 8}
+    moex = fc(["open", "close", "high", "low", "value", "volume", "begin", "end"])
+    assert moex["time"] == 6 and moex["open"] == 0 and moex["close"] == 1 and moex["volume"] == 5, moex
+    assert fc(["Дата", "Открытие", "Максимум", "Минимум", "Закрытие", "Объём"]) == {
+        "time": 0, "open": 1, "high": 2, "low": 3, "close": 4, "volume": 5, "clock": None}
+    assert fc(["price"]) == {"time": None, "open": None, "high": None, "low": None, "close": 0, "volume": None, "clock": None}
+    day = SER._day_ms
+    jan5 = 1704412800000.0
+    assert day("2024-01-05") == day(20240105) == day("2024.01.05") == day("2024/01/05") == day("05.01.2024") == jan5
+    assert day(1704412800) == day(1704412800000) == day(1704412800000000) == day("1704412800000") == jan5
+    assert day(20240230) is None and day("2024.02.30") is None and day("soon") is None and day(True) is None
+    clock = SER._clock_ms
+    assert clock(100000) == clock("10:00") == clock("100000") == clock(1000, True) == 36_000_000.0
+    assert clock(93000) == 34_200_000.0 and clock("10:00:05.5") == 36_005_500.0
+    assert clock(250000) is None and clock("24:00") is None and clock(1060, True) is None
+    hours = [jan5 + 3_600_000.0 * (10 + h) for h in range(6)]
+    for rows, names in (  # Finam in numbers; MetaTrader in text; hhmm (no number past 2359); the moment in "Time"
+        ([[20240105, 100000 + 10000 * h, 1, 1, 1, 1 + h, 1] for h in range(6)],
+         ["<DATE>", "<TIME>", "<OPEN>", "<HIGH>", "<LOW>", "<CLOSE>", "<VOL>"]),
+        ([["2024.01.05", f"{10 + h}:00", 1, 1, 1, 1 + h, 1] for h in range(6)],
+         ["Date", "Time", "Open", "High", "Low", "Close", "Volume"]),
+        ([[20240105, 1000 + 100 * h, 1, 1, 1, 1 + h, 1] for h in range(6)],
+         ["date", "time", "open", "high", "low", "close", "vol"]),
+        ([["2024-01-05", f"2024-01-05 1{h}:00", 1, 1, 1, 1 + h, 1] for h in range(6)],
+         ["Date", "Time", "Open", "High", "Low", "Close", "Volume"]),
+    ):
+        got = SER.candle_series(rows, fc(names))
+        assert list(got["t"]) == hours and got["bad"] == 0 and got["dupes"] == 0, (names, got["t"])
+        assert list(got["c"]) == [1.0 + h for h in range(6)], names
+    print("[stage30] candle columns found by name (Binance, Yahoo, Finam, MetaTrader, MOEX, Russian); moments as exported")
+
+
+def test_candle_series_sorts_and_leaves_out_what_is_no_candle():
+    """Stage 30 — the candles are taken in time order (the table may not be), a repeated moment keeps
+    its first row, a row with no time or no positive price is left out; a missing open / high / low
+    is the close and a missing volume 0; every candle remembers its table row."""
+    rows = [[None if t is None else 1704067200 + t, c] for t, c in
+            ((180, 10.0), (60, 11.0), (120, 12.0), (120, 13.0), (None, 1.0), (240, -1.0), (300, "1,5"), (360, "x"))]
+    got = SER.candle_series(rows, {"time": 0, "close": 1})
+    assert got["unsorted"] and got["dupes"] == 1 and got["bad"] == 3, got
+    assert list(got["c"]) == [11.0, 12.0, 10.0, 1.5] and got["order"] == [1, 2, 0, 6], got
+    assert list(got["o"]) == list(got["h"]) == list(got["l"]) == list(got["c"]) and list(got["v"]) == [0.0] * 4
+    calm = SER.candle_series(sorted(r for r in rows if r[0] is not None and r[0] % 120 == 0), {"time": 0, "close": 1})
+    assert not calm["unsorted"], calm
+    print("[stage30] candles sorted by time; repeated moments and rows with no time or price left out, and counted")
+
+
+def test_candle_gaps_and_the_windows_across_them():
+    """Stage 30 — a step several times the usual one is a gap in time (a weekend between daily candles
+    is not); a window that spans a gap — or whose label does — is left out, unless asked to keep them."""
+    t = _np.arange(100) * 60e3
+    t[50:] += 600e3  # ten minutes missing
+    assert SER.time_gaps(t) == (60e3, [(50, 10)])
+    days = _np.arange(30) * 86_400e3
+    days[5:] += 2 * 86_400e3  # a weekend
+    assert SER.time_gaps(days)[1] == [] and SER.time_gaps(t[:2]) == (0.0, [])
+    rng = _np.random.default_rng(0)
+    feats = rng.normal(size=(300, 2))
+    feats[0] = _np.nan  # the first candle has no return yet
+    y = _np.r_[rng.integers(0, 2, 298).astype(float), _np.nan, _np.nan]  # horizon 2: the last labels unknown
+    ends = SER.candle_windows(feats, y, 10, 2)
+    assert ends[0] == 10 and ends[-1] == 297 and len(ends) == 288, (ends[0], ends[-1], len(ends))
+    kept = SER.candle_windows(feats, y, 10, 2, [(150, 5)], True)
+    # the gap sits between candles 149 and 150: windows ending 148…158 hold both, or label across it
+    assert set(ends.tolist()) - set(kept.tolist()) == set(range(148, 159)), sorted(set(ends.tolist()) - set(kept.tolist()))
+    assert len(SER.candle_windows(feats, y, 10, 2, [(150, 5)], False)) == 288
+    feats[100, 1] = _np.nan  # an unknown feature breaks the windows over it
+    assert not [e for e in SER.candle_windows(feats, y, 10, 2) if e - 9 <= 100 <= e]
+    w = SER.window_rows(feats, kept[:2], 10)
+    assert w.shape == (2, 10, 2) and _np.array_equal(w[0], feats[1:11]) and SER.window_rows(feats, [], 10).shape == (0, 10, 2)
+    print("[stage30] gaps in time found (weekends are not); windows across a gap or with a label across it left out")
+
+
+def test_candle_features_and_labels_never_look_ahead():
+    """Stage 30 — the leak check: every feature of a candle comes from it and the candles before it,
+    so changing what comes later changes no earlier feature; the label looks exactly ``horizon``
+    candles ahead. RSI is Wilder's; SMA and EMA the usual means."""
+    rng = _np.random.default_rng(3)
+    n = 400
+    c = 100 * _np.exp(_np.cumsum(rng.normal(0, 0.01, n)))
+    o = _np.r_[c[0], c[:-1]]
+    h, lo, v = _np.maximum(o, c) * 1.002, _np.minimum(o, c) * 0.998, rng.uniform(1, 2, n)
+    every = list(_typing.get_args(_CandleFeature))
+    assert every == ["ret", "logp", "vol", "range", "body", "sma", "ema", "rsi", "volat"]
+    f1 = SER.candle_features(o, h, lo, c, v, every, 14)
+    for cut in (30, 200, n - 1):
+        o2, h2, l2, c2, v2 = o.copy(), h.copy(), lo.copy(), c.copy(), v.copy()
+        o2[cut:] *= 1.3
+        h2[cut:] *= 1.9
+        l2[cut:] *= 0.5
+        c2[cut:] *= 1.7
+        v2[cut:] *= 9
+        f2 = SER.candle_features(o2, h2, l2, c2, v2, every, 14)
+        assert _np.allclose(f1[:cut], f2[:cut], equal_nan=True), cut  # the past never moves
+        assert not _np.allclose(f1[cut:], f2[cut:], equal_nan=True), cut
+        y1, y2 = SER.candle_target(c, 3, "return"), SER.candle_target(c2, 3, "return")
+        assert _np.allclose(y1[:cut - 3], y2[:cut - 3], equal_nan=True) and y1[cut - 3] != y2[cut - 3], cut
+    known = ~_np.isnan(f1)
+    assert not known[0, 0] and known[1:, 0].all()  # a return from the second candle on
+    assert not known[:13, 5].any() and known[13:, 5].all() and not known[:14, 7].any() and known[14:, 7].all()
+    assert _np.abs(f1[14:, 7]).max() <= 0.5  # RSI as −0.5 … 0.5
+    assert abs(SER._sma(c, 14)[20] - c[7:21].mean()) < 1e-12
+    ema = SER._ema(c, 14)
+    assert abs(ema[13] - c[:14].mean()) < 1e-12 and abs(ema[14] - (2 / 15 * c[14] + 13 / 15 * ema[13])) < 1e-12
+    rsi = SER._rsi(_np.array([1, 2, 3, 2, 3, 4, 3.0]), 3)  # changes 1, 1, −1, 1, 1, −1
+    au, ad = 2 / 3, 1 / 3
+    assert _np.isnan(rsi[:3]).all() and abs(rsi[3] - (100 - 100 / (1 + au / ad))) < 1e-9
+    au, ad = (au * 2 + 1) / 3, (ad * 2 + 0) / 3
+    assert abs(rsi[4] - (100 - 100 / (1 + au / ad))) < 1e-9 and SER._rsi(_np.arange(1, 6.0), 3)[3] == 100.0
+    r = 100 * _np.log(c[1:] / c[:-1])
+    assert _np.array_equal(SER.candle_target(c, 1, "direction", 0.5)[:-1], _np.where(r > 0.5, 2, _np.where(r < -0.5, 0, 1)))
+    assert _np.array_equal(SER.candle_target(c, 1)[:-1], (r > 0).astype(float)) and _np.isnan(SER.candle_target(c, 1)[-1])
+    assert _np.isnan(SER.candle_target(c[:3], 5)).all()
+    print("[stage30] features use only the candle and the ones before it; the label looks exactly horizon candles ahead")
+
+
+def test_candle_split_keeps_time_order_and_purges_the_horizon():
+    """Stage 30 — the leak check of the split: in time order (training, validation, test), with
+    ``horizon`` windows left out before each held-out part, so no training label reaches into a
+    held-out window's future — on the windows of real candles, gaps and all."""
+    for n, val, test, h in ((100, 0.2, 0.1, 1), (100, 0.2, 0.1, 5), (57, 0.25, 0.0, 3), (57, 0.0, 0.2, 2),
+                            (30, 0.0, 0.0, 4), (10, 0.5, 0.5, 3)):
+        tr_, va, te = (p.tolist() for p in SER.split_in_time(n, val, test, h))
+        flat = tr_ + va + te
+        assert flat == sorted(set(flat)), (n, val, test, h)  # in time order, no window twice
+        assert len(te) == (round(n * test) if test else 0) and te == list(range(n - len(te), n))
+        if va and tr_:
+            assert va[0] - tr_[-1] == h + 1, (n, val, test, h)
+        if te and (va or tr_):
+            assert te[0] - (va or tr_)[-1] == h + 1, (n, val, test, h)
+    for horizon in (1, 4):
+        spec = _candle_spec(table=_candle_table(700, drop=(400, 406)), candles={"horizon": horizon}).train
+        d = _candle_data(spec)
+        used = d["used"]
+        tr_, va, te = (used[p.numpy()] for p in d["split"])
+        assert len(tr_) and len(va) and len(te)
+        assert tr_.max() + horizon < va.min() and va.max() + horizon < te.min(), horizon  # no label reaches across
+        p = mlc.data_preview(_candle_spec(table=_candle_table(700, drop=(400, 406)), candles={"horizon": horizon}))
+        assert p.candles.purged == 2 * horizon and p.train_samples == len(tr_) and p.test_samples == len(te)
+        parts = [x for x in p.candles.window_parts if x >= 0]
+        assert [x for x in parts if x != 3] == sorted(x for x in parts if x != 3) and parts.count(3) == 2 * horizon
+    few = _candle_data(_candle_spec(samples=100).train)  # Samples: the newest windows are taken
+    assert list(few["used"]) == list(few["ends"][-100:]) and len(few["ends"]) > 100
+    assert any("the newest 100 are taken" in w for w in mlc.data_preview(_candle_spec(samples=100)).candles.warnings)
+    print("[stage30] split in time order with horizon windows purged before validation and test: no label crosses")
+
+
+def test_candle_scaling_looks_at_training_windows_only():
+    """Stage 30 — the leak check of the scaling: every feature is put on the training windows' own
+    mean and spread; the held-out candles are not looked at, so changing them changes no training row."""
+    rng = _np.random.default_rng(5)
+    x = rng.normal(3.0, 2.0, size=(50, 4, 2))
+    s1 = SER.scale_windows(x, _np.arange(30))
+    x2 = x.copy()
+    x2[30:] *= 100
+    s2 = SER.scale_windows(x2, _np.arange(30))
+    assert _np.allclose(s1[:30], s2[:30]) and not _np.allclose(s1[30:], s2[30:])
+    flat = s1[:30].reshape(-1, 2)
+    assert _np.allclose(flat.mean(0), 0, atol=1e-9) and _np.allclose(flat.std(0), 1)
+    table = _candle_table(600)
+    later = json.loads(json.dumps(table))
+    for row in later["rows"][-40:]:  # the newest candles (all in the test part) change wildly
+        row[1:5] = [v * 3 for v in row[1:5]]
+        row[5] *= 50
+    d1, d2 = _candle_data(_candle_spec(table=table).train), _candle_data(_candle_spec(table=later).train)
+    tr1 = d1["split"][0].numpy()
+    assert _np.array_equal(d1["X"][tr1], d2["X"][tr1]) and _np.array_equal(d1["y"][tr1], d2["y"][tr1])
+    assert not _np.array_equal(d1["X"][-5:], d2["X"][-5:])
+    print("[stage30] features scaled by the training windows alone: held-out candles change no training row")
+
+
+def test_candles_train_and_predict_the_held_out_period():
+    """Stage 30 — your candles from preview to a trained network and its predictions over the test
+    period, window by window, next to what happened and the baseline it has to beat (always the most
+    frequent direction); a return predicted as a number; three classes with a threshold; a sequence
+    Input either way round."""
+    spec = _candle_spec()
+    p = mlc.data_preview(spec)
+    ci = p.candles
+    assert p.dataset == "candles" and p.task == "classification" and p.classes == ["down", "up"], (p.task, p.classes)
+    assert ci.columns["time"] == "Open time" and ci.columns["close"] == "Close" and ci.candles == 900
+    assert ci.windows == ci.used == 900 - (14 + 8 - 1) - 1 and ci.purged == 2 and ci.order == list(range(900))
+    assert p.train_samples + p.val_samples + p.test_samples + 2 == ci.used and p.features == _CANDLE_SETTINGS["features"]
+    assert len(ci.targets) == 900 and ci.targets[-1] is None and set(ci.targets[:-1]) == {0, 1}
+    assert len(ci.c) == len(ci.t) == 900 and ci.t == sorted(ci.t) and all(lo <= c <= h for lo, c, h in zip(ci.l, ci.c, ci.h))
+    model, _ = mlc.build_model(spec, seed=0)
+    res = mlc.save_trained(model, (32,), spec.train, mlc.train_model(model, (32,), spec.train))
+    pr = mlc.candle_predict(spec, res.run_id)
+    assert pr.part == "test" and len(pr.ends) == p.test_samples and pr.ends == sorted(pr.ends) and not pr.warnings
+    assert all(ci.window_parts[e] == 2 for e in pr.ends)  # the very windows of the test part
+    assert pr.actual == [float(ci.targets[e]) for e in pr.ends] and len(pr.confidence) == len(pr.ends)
+    assert pr.accuracy > pr.baseline + 0.1 and pr.baseline_class in ("down", "up"), (pr.accuracy, pr.baseline)
+    assert f"{round(100 * pr.accuracy)}%" in pr.note and "No better" not in pr.note and pr.verdict == "beats"
+    walk = mlc.candle_predict(_candle_spec(table=_candle_table(900, seed=5, ar=0.0)), res.run_id)  # a random walk: no rule
+    from mlconstructor.trainer import _verdict  # 52 % against 51 % over 195 windows is luck; 70 % is not
+    assert [_verdict(a, 0.51, 195)[0] for a in (0.50, 0.51, 0.52, 0.58, 0.70)] == ["worse", "worse", "chance", "chance", "beats"]
+    assert _verdict(0.53, 0.51, 100_000)[0] == "beats" and abs(_verdict(0.6, 0.5, 100)[1] - 0.05) < 1e-12
+    assert walk.verdict in ("chance", "worse") and ("Within chance" in walk.note or "No better" in walk.note), walk.note
+    assert abs(mlc.test_run(spec, res.run_id).accuracy - pr.accuracy) < 1e-9  # the very test part of the final test
+    common = max(range(2), key=lambda c: ci.class_counts[0][c])  # the training part's most frequent direction
+    assert pr.baseline_class == p.classes[common] and abs(pr.baseline - pr.actual.count(common) / len(pr.actual)) < 1e-6
+    other = _candle_spec(table=_candle_table(900, seed=2))  # other candles: the weights may have seen these windows
+    assert mlc.candle_predict(other, res.run_id).warnings
+    sv = _candle_spec(test_fraction=0.0)
+    assert mlc.candle_predict(sv, res.run_id).part == "validation"
+    assert _code_of(lambda: mlc.candle_predict(_candle_spec(test_fraction=0.0, val_fraction=0.0), res.run_id)) == "no_test_part"
+    sr = _candle_spec(out=1, candles={"target": "return", "loss": "mae"})
+    pre = mlc.data_preview(sr)
+    assert pre.task == "regression" and pre.classes is None and pre.candles.classes is None
+    m2, _ = mlc.build_model(sr, seed=0)
+    r2 = mlc.save_trained(m2, (32,), sr.train, mlc.train_model(m2, (32,), sr.train))
+    assert r2.task == "regression" and r2.metric == "r2", (r2.task, r2.metric)
+    q = mlc.candle_predict(sr, r2.run_id)
+    assert q.r2 > 0.1 and q.sign_right > 0.6 and q.mae > 0 and q.classes is None and q.baseline <= 0.01, (q.r2, q.sign_right)
+    assert q.verdict == "beats" and "No better" not in q.note
+    flat = mlc.candle_predict(_candle_spec(out=1, table=_candle_table(900, seed=5, ar=0.0), candles={"target": "return", "loss": "mae"}), r2.run_id)
+    assert (flat.verdict == "worse") == ("No better than always giving the training mean" in flat.note), flat.note
+    final = mlc.test_run(sr, r2.run_id)  # in % of the price, as the final test tells them
+    assert abs(final.accuracy - q.r2) < 1e-6 and abs(final.mae - q.mae) < 1e-6, (final.accuracy, q.r2, final.mae, q.mae)
+    assert abs(q.sign_right - sum((a > 0) == (b > 0) for a, b in zip(q.actual, q.predicted)) / len(q.actual)) < 1e-9
+    s3 = _candle_spec(out=3, candles={"threshold": 0.5})
+    p3 = mlc.data_preview(s3)
+    assert p3.classes == ["down", "flat", "up"] and all(len(c) == 3 for c in p3.candles.class_counts)
+    for prev in (p, p3):  # "always the same answer" is told exactly when the classes lean one way (5 points or more)
+        c0 = prev.candles.class_counts[0]
+        lean = 100 * max(c0) / sum(c0) >= 100 / len(c0) + 5
+        assert lean == any("Always saying" in w for w in prev.candles.warnings), (c0, prev.candles.warnings)
+    first = {}
+    for loss in ("mse", "mae"):  # a return learns by the error the candles ask for
+        s_ = _candle_spec(out=1, epochs=1, candles={"target": "return", "loss": loss})
+        m_, _ = mlc.build_model(s_, seed=0)
+        first[loss] = mlc.train_model(m_, (32,), s_.train).loss_curve[0]
+    assert first["mse"] != first["mae"], first
+    for shape in ((8, 4), (4, 8)):  # a sequence of candles, or features first (as a Conv1d reads them)
+        s = _candle_spec(shape=shape, epochs=3)
+        m, _ = mlc.build_model(s, seed=0)
+        assert mlc.train_model(m, shape, s.train).final_accuracy > 0.6, shape
+    X1, _y1, _ = mlc.make_rows("candles", (8, 4), 2, _candle_spec(shape=(8, 4)).train, torch.device("cpu"))
+    X2, _y2, _ = mlc.make_rows("candles", (4, 8), 2, _candle_spec(shape=(4, 8)).train, torch.device("cpu"))
+    assert torch.equal(X1.transpose(1, 2), X2)
+    print(f"[stage30] candles train: {pr.accuracy:.0%} over the test period vs {pr.baseline:.0%} always «{pr.baseline_class}»; "
+          f"a return R² {q.r2:.2f}, sign right {q.sign_right:.0%}")
+
+
+def test_candles_mistakes_are_told():
+    """Stage 30 — what keeps candles from training is told with its code and a fix: no table, no time or
+    close column, a chosen column gone, the volume feature without a volume column, too few candles, an
+    Input the window does not fit, too few outputs for the classes, a return with several outputs; Try it
+    sends you to the period's predictions."""
+    def preview(**kw):
+        return lambda: mlc.data_preview(_candle_spec(**kw))
+
+    no_table = _candle_dict()
+    no_table["train"]["table"] = None
+    assert _code_of(lambda: mlc.data_preview(GraphSpec.model_validate(no_table))) == "candles_missing"
+    assert _code_of(preview(table=_candle_table(names=("a", "b", "c", "d", "e", "f")))) == "candles_columns"
+    assert _code_of(preview(candles={"close": "gone"})) == "candles_columns"
+    assert _code_of(preview(table=_candle_table(names=("time", "open", "high", "low", "close", "turnover")))) == "candles_columns"
+    assert _code_of(preview(table=_candle_table(names=("time", "open", "high", "low", "close", "turnover")),
+                            candles={"features": ["ret", "range"]}, shape=16)) is None
+    assert _code_of(preview(table=_candle_table(40))) == "candles_too_short"
+    try:
+        mlc.data_preview(_candle_spec(table=_candle_table(40)))
+    except GraphError as exc:
+        assert exc.facts == {"candles": 40, "windows": 18} and "18 windows" in str(exc), (exc.facts, str(exc))
+    session = {"columns": [{"name": n, "type": "number"} for n in ("<DATE>", "<TIME>", "<OPEN>", "<HIGH>", "<LOW>", "<CLOSE>", "<VOL>")],
+               "rows": [[20260601 + day, 100000 + 10000 * h, 1 + (h % 3) / 10, 1.3, 0.9, 1 + ((h + day) % 4) / 10, 5]
+                        for day in range(26) for h in range(9)]}  # 10:00–18:00 every day: each night a gap
+    try:
+        mlc.data_preview(_candle_spec(table=session, candles={"lookback": 16}, shape=64))  # 16 > 9 candles a day
+        raise AssertionError("the nights left no window, and nothing was said")
+    except GraphError as exc:
+        assert exc.code == "candles_too_short" and "untick" in str(exc) and exc.facts["windows"] == 0, (exc.code, str(exc))
+        assert exc.facts["with_gaps"] > 20, exc.facts
+    assert mlc.data_preview(_candle_spec(table=session, candles={"skip_gaps": False})).candles.gaps == 25
+    unfit = mlc.data_preview(_candle_spec(shape=30))  # the candles show before the network fits a window
+    assert unfit.candles.candles == 900 and unfit.rows == [] and unfit.input_shape == [30], unfit.input_shape
+    assert unfit.train_samples + unfit.val_samples + unfit.test_samples + unfit.candles.purged == unfit.candles.used
+    assert _code_of(lambda: mlc.data_preview(_candle_spec(table=_candle_table(40), shape=30))) == "candles_too_short"
+    d = mlc.diagnose(_candle_spec(shape=30))
+    row = [x for x in d.problems + ([d.train_issue] if d.train_issue else []) if x.code == "custom_row_length"]
+    assert row and [f.label for f in row[0].fixes][:2] == [
+        "Set the Input to 32: 8 candles × 4 features in one row", "Set the Input to [8, 4]: a sequence of candles"], row
+    fixed = FX.apply_fix(_candle_spec(shape=30), row[0].fixes[1].model_dump())
+    assert not [x for x in mlc.diagnose(fixed).problems if x.code == "custom_row_length"]
+    d3 = mlc.diagnose(_candle_spec(out=2, candles={"threshold": 0.5}))
+    assert [x for x in d3.problems + ([d3.train_issue] if d3.train_issue else []) if x.code == "custom_label_range"]
+    dr = mlc.diagnose(_candle_spec(out=2, candles={"target": "return"}))
+    assert [x for x in dr.problems + ([dr.train_issue] if dr.train_issue else []) if x.code == "regression_output"]
+    spec = _candle_spec(epochs=1)
+    model, _ = mlc.build_model(spec, seed=0)
+    run = mlc.save_trained(model, (32,), spec.train, mlc.train_model(model, (32,), spec.train)).run_id
+    assert _code_of(lambda: mlc.predict(spec, run, input=[0.0] * 32)) == "predict_input"
+    blobs = GraphSpec.model_validate({**_candle_net(32, 2), "train": {"dataset": "blobs"}})
+    assert _code_of(lambda: mlc.candle_predict(blobs, run)) == "candles_missing"
+    print("[stage30] candles that cannot train are told with a code and a fix (Input flat or as a sequence)")
+
+
+def test_candles_http_and_projects():
+    """Stage 30 — the candles over HTTP: the preview with the candles, training, the period's
+    predictions (404 for a run that is gone, 422 with a code for no candles); a project keeps them."""
+    spec = _candle_dict(epochs=3)
+    st, prev = _post("/data/preview", spec)
+    assert st == 200 and prev["candles"]["candles"] == 900 and prev["classes"] == ["down", "up"], (st, prev.get("error"))
+    st, res = _post("/train", spec)
+    assert st == 200 and res["run_id"], res
+    st, pr = _post("/candles/predict", {"spec": spec, "run_id": res["run_id"]})
+    assert st == 200 and pr["part"] == "test" and len(pr["ends"]) == prev["test_samples"], pr
+    st, gone = _post("/candles/predict", {"spec": spec, "run_id": "0123456789abcdef"})
+    assert st == 404, gone
+    empty = _candle_dict()
+    empty["train"]["table"] = None
+    st, bad = _post("/candles/predict", {"spec": empty, "run_id": res["run_id"]})
+    assert st == 422 and bad["error"]["code"] == "candles_missing", bad
+    st, health = _asgi("GET", "/health")
+    assert st == 200 and health["api"] == mlc.API_LEVEL >= 30, health
+    st, ds = _asgi("GET", "/datasets")
+    assert st == 200 and any(d["id"] == "candles" and "not financial advice" in d["description"] for d in ds)
+    project = _project_from({**spec, "train": {k: v for k, v in spec["train"].items() if k != "table"}}, name="Свечи")
+    project["data"] = spec["train"]["table"]  # the table is kept once, as for "Your data"
+    st, norm = _post("/projects/normalize", project)
+    assert st == 200 and norm["project"]["train"]["candles"]["lookback"] == 8, norm
+    assert norm["project"]["train"]["dataset"] == "candles" and len(norm["project"]["data"]["rows"]) == 900
+    print("[stage30] candles over HTTP: preview, train, the period's predictions; kept in a project")
+
+
+def test_candles_export_builds_the_same_windows():
+    """Stage 30 — the exported model.py embeds your candles and builds the very windows, labels and
+    split in time the app trains on (the functions copied as they are); a return is a placeholder yet."""
+    spec = _candle_spec(table=_candle_table(500, drop=(200, 204)), candles={"horizon": 2, "features": ["ret", "ema", "volat"]},
+                        shape=24, samples=300)
+    code = mlc.generate_pytorch(spec, include_training=True)
+    assert "CANDLES = {" in code and "def candle_windows" in code and "HORIZON = 2" in code and "mlconstructor" not in code
+    assert "not financial advice" in code
+    ns = _exec_exported(code)
+    X, y = ns["make_data"](300, (24,), 2, 0)
+    Xa, ya, _ = mlc.make_rows("candles", (24,), 2, spec.train, torch.device("cpu"))
+    assert torch.allclose(X, Xa) and torch.equal(y, ya), (X.shape, Xa.shape)  # the same windows and labels
+    parts = ns["split_rows"](y, None, spec.train.val_fraction, spec.train.test_fraction, spec.train.seed)
+    assert all(torch.equal(a, b) for a, b in zip(parts, _split_for(spec.train, ya, None)))
+    ret = mlc.generate_pytorch(_candle_spec(out=1, candles={"target": "return"}), include_training=True)
+    assert "placeholder" in ret and "CANDLES" not in ret
+    print("[stage30] the exported model.py builds the same candle windows, labels and split in time as the app")
+
+
 if __name__ == "__main__":
     test_layer_catalog()
     test_build_summary_shapes()
@@ -5584,8 +6002,18 @@ if __name__ == "__main__":
     test_your_gpt_reads_and_writes_bpe()
     test_bpe_export_writes_like_the_app()
     test_documents_become_text()
+    test_candle_columns_and_moments_are_read_as_exported()
+    test_candle_series_sorts_and_leaves_out_what_is_no_candle()
+    test_candle_gaps_and_the_windows_across_them()
+    test_candle_features_and_labels_never_look_ahead()
+    test_candle_split_keeps_time_order_and_purges_the_horizon()
+    test_candle_scaling_looks_at_training_windows_only()
+    test_candles_train_and_predict_the_held_out_period()
+    test_candles_mistakes_are_told()
+    test_candles_http_and_projects()
+    test_candles_export_builds_the_same_windows()
     print(
         "\nALL CHECKS PASSED (v1 + Stage 1 + Stage 2 + Stage 3 + Stage 4 + Stage 5 + Stage 6 "
         "+ Stage 7 + Stage 8 + Stage 9 + Stage 10 offline + Stage 11 + Stage 12 + Stage 13 + Stage 14 "
-        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22 + Stage 23 + Stage 24 + Stage 25 + Stage 26 + Stage 27 + Stage 28 + Stage 29)"
+        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22 + Stage 23 + Stage 24 + Stage 25 + Stage 26 + Stage 27 + Stage 28 + Stage 29 + Stage 30)"
     )

@@ -205,7 +205,7 @@ A model is a JSON graph of `nodes` + directed `edges` + a `train` block:
   probably wrong — each with a stable `code`, a title in plain words, why it happens (with
   a small glossary), what to do, where it is (`node_id` / `edge`) and one-click `fixes`:
   short lists of graph edits, each tried on a copy of the graph before it is offered.
-  `GET /errors` lists all 91 codes and the glossary; every 422 (and the 404 of weights
+  `GET /errors` lists all 101 codes and the glossary; every 422 (and the 404 of weights
   that are gone) carries the same explanation in `error`.
 * Live training on the canvas: the stream's first event says how many steps the run takes
   (`total_steps`, `epochs`), and every training result says how long it took on the server
@@ -259,6 +259,19 @@ A model is a JSON graph of `nodes` + directed `edges` + a `train` block:
   `model.py` embeds the candles and builds the very same windows. A learning and research
   example: not a trading system and not financial advice — nothing places orders or touches
   a wallet.
+* Your own activations: the `Formula` layer applies f(x) to every number — `params.formula`
+  (the formula as text) with `params.coeffs` (`[{name, value, trainable, min, max}]`). The
+  formula is read by an allow-list parser of its own and never run as code: numbers, `x`, the
+  coefficients, `pi`, `e`, `+ - * / ^`, comparisons, `exp log sqrt abs sin cos tan tanh sinh
+  cosh atan asinh sigmoid relu softplus erf sign step min max pow clamp where`; anything else
+  is an error at its place. A learned coefficient trains with the weights, a range keeps it
+  inside. `POST /formula/check` (`{formula, coeffs, lo, hi, points}`) reads a formula and gives
+  f and f' (autograd) over x and what is worth knowing — not a number somewhere, a dead
+  function, explosive growth, no x; `/layers` gives the built-in activations as formulas
+  (`formula`: ReLU, LeakyReLU, GELU, SiLU, Sigmoid, Tanh) — what "create a layer from…"
+  starts with. The export writes a class per formula. Your layers ("My layers") are kept with
+  the project (`layers`) and in the browser; the editor draws f and f' as you type, from a
+  reader of its own that the backend's cases keep in step.
 * Every answer comes in the language the request asks for: `Accept-Language: ru` gives
   Russian (layer descriptions, errors and fixes, the library, datasets, training notes),
   anything else English; codes (`code`, `type`, `id`) stay the same in both. The Russian

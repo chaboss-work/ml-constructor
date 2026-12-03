@@ -226,7 +226,7 @@ user's request):
 | 28 | E | Column → input mapper with warnings; regression — **done** | Plug any table into a network |
 | 29 | E | Bigger texts: a BPE vocabulary, pdf / docx, tokens in colour — **done** | Feed it a book |
 | 30 | E | Time series from exported candles (e.g. SOLUSDT) — **done** | A network on SOLUSDT candles |
-| 31 | F | Your own activations: a formula editor | Invent an activation function |
+| 31 | F | Your own activations: a formula editor — **done** | Invent an activation function |
 | 32 | F | Your own gradients and weighted layers | A layer from scratch |
 | 33 | G | Growing networks: GNG, SOINN, ESOINN, evolution — growth rules and limits exposed | Networks that grow themselves |
 | 34 | G | Growing networks in the graph: inputs and outputs, wired to layers | An encoder, a growing network, a classifier |
@@ -985,23 +985,58 @@ Your table (Stage 27) read as price candles — a learning and research example.
   `editor/candle-panel`). Tested: the columns found by name in exports of Binance, Yahoo, Finam, MetaTrader and MOEX, moments and times of day as exported; candles in time order, repeats and rows with no time or price left out; gaps found (a weekend is none) and the windows across them left out; the leakage checks — features and labels never look ahead, the split in time purges the horizon before each held-out part on real candle windows, the scaling looks at the training windows alone; from training to the period's predictions (the very test part of the final test, the baseline from the training part, a gap within chance told as such), a return in % (R² and the error as the final test gives them), three classes, a sequence Input either way round; the mistakes with codes and fixes (an exchange with sessions told what to untick); HTTP, a project, the export building the same windows; the editor end to end — the columns and the window sent, the chart, the window under the pointer, one-click fits, the predictions marked, in Russian — 254 unit and 74 end-to-end tests, 174 backend tests; the tests caught all 52 bugs planted on
   purpose in the code. **Done when**, checked live in the browser: a file laid out like Binance's archive (2,000 hourly candles, `Open time` in microseconds, 12 columns; made here: a real SOLUSDT export waits for a download to be allowed) read in one go — every column found and the chart at once, even before the network fits a window (the fit line offers Input 128 or [32, 4], one click). With all 1,954 windows (1,366 / 391 / 195, 2 left out) a 3-layer MLP trained in 1.5 s: 81 % on its own windows, 52 % on new ones, and the verdict says it learned them by heart; over the test period 52 % against 51 % for always «up» — told as within chance (±7 points over 195 windows), in yellow, not as a success. A return: R² −0.11 against the training mean, the sign right 53 %, «no better». A file laid out like Finam's (`<DATE>` `<TIME>`, trading hours only): 166 nights and weekends left no window of 32 candles and the message said what to untick; then 1,454 windows. The export (95 KB) carries the candles and the same windows; the project saved on the server (101 KB) and opened back with every setting; in English and in Russian. Found and fixed on the way: the preview failed until the network fitted a window (the candles now come first); after a one-click fix of the Input the facts stayed the old network's (the preview now follows the Input and the outputs); a gap within chance was coloured as a success; «1,954» read as a fraction in Russian; an hourly file with sessions gave no window and no hint.
 
-### Stage 31 — Your own activations: a formula editor · *planned*
-Create layers with your own math and keep them under your own names.
-- **Create a layer from…**: take any layer as the parent (ReLU, GELU, Sigmoid, …) and
-  open its formula.
-- Write `f(x; a, b, …)` with coefficients that are fixed or **trainable**, with initial
-  values and ranges. A **safe math parser** — an allow-list of operators and functions,
-  never executed as code — compiles it to torch operations.
-- A live plot of `f(x)` and its derivative `f'(x)` (via autograd), coefficient sliders
-  that redraw instantly, and checks for NaN / infinity, a gradient that vanishes over a
-  wide range (a "dead" function) and explosive growth.
-- Save to **My layers** with a name, a description and a family: the layer appears in
-  the palette and behaves like any other (shapes, parameters; the PyTorch export
-  generates a class with your formula).
-- Stored with the project and in a personal layer library.
-- *Done when:* a custom activation trains a network in the live app and exports to
-  standalone PyTorch, and the parser rejects anything outside the allow-list (tested).
-- *Video:* invent an activation function and train a network with it.
+### Stage 31 — Your own activations: a formula editor · **DONE (2026-12-03)**
+Layers with your own math, kept under your own names.
+- **A layer of your own:** "A layer of your own…" at the top of the palette, or "Create a layer
+  from ReLU" (LeakyReLU, GELU, SiLU, Sigmoid, Tanh) in the inspector of a built-in activation —
+  it opens as the formula it is in math (`max(x, a * x)` with that LeakyReLU's own slope), to
+  change.
+- **f(x; a, b, …):** a formula of `x` and coefficients, each with a value, a range it is kept in,
+  and fixed or **learned** with the weights. An allow-list parser of its own reads it — numbers,
+  x, the coefficients, pi and e, `+ - * / ^`, comparisons, 23 functions — and it is **never run
+  as code**: an attribute, a string, a bracket, `eval`, `__import__` are errors at their place,
+  and the place is marked. The backend computes it with torch operations; the editor reads the
+  same grammar itself, so f(x) and its slope f'(x) are redrawn on every keystroke and every
+  slider — and the backend's own cases keep the two in step: the same errors at the same
+  places, the same values and slopes as torch's autograd, kinks included.
+- **Checks:** not a number or infinite somewhere (a log or a square root of a negative number, a
+  division by zero), a slope of zero on most of x from -10 to 10 (a dead function), explosive
+  growth (above 10,000), no x — in the editor and, for the layers in the graph, in the Problems
+  panel, with a fix that opens the formula editor.
+- **My layers:** saved with a name, a description and a family; at the top of the palette, into
+  the graph with a click, kept with the project and in this browser, changed or removed. In the
+  graph a formula layer goes by its name and shows its formula; the inspector edits it in place
+  or in the editor (one undo step).
+- **Export:** a class per formula — learned coefficients as `nn.Parameter`, fixed ones as
+  buffers, the range kept by clamp — giving the very outputs of the app; the exported model.py
+  trains on its own.
+- *Video:* a chapter of compilation 2 (stages 28–32).
+- **Shipped:** `formula.py` (the parser, the torch evaluation, the checks, the export code, the
+  built-in activations as formulas), the `Formula` layer, `POST /formula/check`, `formula` in
+  `/layers`, `layers` in projects, 10 new error codes (101 in all), API level 31; the editor's
+  reader (`core/formula.ts`) with the shared cases, the formula editor, My layers. Tested: the
+  parser refusing anything outside the allow-list (attributes, strings, brackets, eval,
+  `__import__`, unknown names, Unicode lookalikes) with a code and its place, nothing in the
+  module running text as code, the export writing torch code from the tree; values by torch and
+  slopes by autograd, the six built-in activations as formulas giving their very values, ranges
+  keeping the coefficients; the checks; a network with a learned and a fixed coefficient
+  training and exporting to the very same outputs, one class per formula; mistakes told at their
+  node with a fix, warnings in the Problems panel; HTTP, the palette's formulas, My layers in a
+  project; the editor's reader against the backend's 42 mistakes, 41 formulas at 10 points and
+  12 checks; the editor end to end — a layer written, the plot, a mistake at its place,
+  coefficients by name, My layers, the inspector, one undo step, a layer from ReLU, a project's
+  layers, in Russian — 264 unit and 79 end-to-end tests, 181 backend tests; the tests caught all
+  28 bugs planted on purpose in the code. **Done when**, checked live in the browser: a project
+  Input → Linear → Formula → Linear → Output opened; the layer's editor drew max(x, 0) and its
+  slope with nothing to warn about; `x * __import__(x)` refused with its place marked, `exp(x)`
+  warned (22,030 at x = 10); Swish-β — x · sigmoid(b·x), b learned within 0.1…5 — applied to
+  the layer and kept among My layers (the palette, this browser, the project on the server); the
+  network trained in 1.7 s: 96.6 % on new data, 98.0 % on its own — «generalizes»; the export
+  carries the class Swish_7f15e4 with the formula; `x * eval(x)` typed in the inspector was told
+  there, and the Problems panel's «Open the formula editor» opened it at the mistake; «Create a
+  layer from LeakyReLU» opened max(x, a * x) with a = 0.01 in 0…1; the exported model.py ran on
+  its own — 4 epochs, 96.1 % on the final test, model.pt and model.onnx written; in Russian and
+  in English.
 
 ### Stage 32 — Your own gradients & weighted layers · *planned*
 - A **custom backward**: write your own derivative (a surrogate gradient) for step,
@@ -1217,7 +1252,7 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
 | 28 | E | Редактор «колонки → входы» с предупреждениями; регрессия — **готово** | Подключаем любую таблицу к сети |
 | 29 | E | Большие тексты: словарь BPE, pdf / docx, токены цветом — **готово** | Скормили книгу |
 | 30 | E | Временные ряды из выгруженных свечей (например, SOLUSDT) — **готово** | Нейросеть на свечах SOLUSDT |
-| 31 | F | Свои функции активации: редактор формул | Придумали свою активацию |
+| 31 | F | Свои функции активации: редактор формул — **готово** | Придумали свою активацию |
 | 32 | F | Свои градиенты и слои с весами | Слой с нуля |
 | 33 | G | Растущие сети: GNG, SOINN, ESOINN, эволюция — правила роста и лимиты на виду | Сети, которые растут сами |
 | 34 | G | Растущие сети в графе: входы и выходы, связь со слоями | Энкодер, растущая сеть и классификатор |
@@ -1975,24 +2010,57 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
   `editor/candle-panel`). Проверено: столбцы находятся по названиям в выгрузках Binance, Yahoo, «Финама», MetaTrader и MOEX, моменты и время суток — как в выгрузках; свечи по порядку времени, повторы и строки без времени или цены не берутся; пропуски находятся (выходные — не пропуск), окна через них не берутся; проверки утечки — признаки и метки не заглядывают вперёд, разбиение по времени вырезает горизонт перед каждой отложенной частью на окнах настоящих свечей, масштаб — только по обучающим окнам; от обучения до предсказаний периода (та же тестовая часть, что у финального теста, ориентир — по обучающей части, разница в пределах случайности так и названа), доходность в % (R² и ошибка — как у финального теста), три класса, вход-последовательность в любом порядке; ошибки с кодами и исправлениями (бирже с сессиями сказано, что снять); HTTP, проект, экспорт с теми же окнами; редактор целиком — столбцы и окно уходят на бэкенд, график, окно под курсором, подгонка одним щелчком, отметки предсказаний, по-русски — 254 юнит-теста и 74 сквозных, 174 теста бэкенда; тесты поймали все 52 ошибок, нарочно
   внесённых в код. **Готово, когда** — проверено вживую в браузере: файл в раскладке архива Binance (2 000 часовых свечей, `Open time` в микросекундах, 12 столбцов; сделан здесь: проверка на настоящей выгрузке SOLUSDT ждёт разрешения на скачивание) прочитан сразу — все столбцы найдены, график виден ещё до того, как сеть подходит окну (строка подгонки предлагает «Вход 128» или «Вход [32, 4]», один щелчок). На всех 1 954 окнах (1 366 / 391 / 195, 2 вырезаны) трёхслойный MLP обучился за 1,5 с: 81 % на своих окнах, 52 % на новых, и вердикт говорит, что он их зазубрил; на тестовом периоде 52 % против 51 % у «всегда вверх» — сказано «в пределах случайности» (±7 п. п. на 195 окнах), жёлтым, а не как успех. Доходность: R² −0,11 против средней обучения, знак угадан в 53 %, «не лучше». Файл в раскладке «Финама» (`<DATE>` `<TIME>`, только торговые часы): 166 ночей и выходных не оставили ни одного окна по 32 свечи, и сообщение сказало, что снять; затем 1 454 окна. Экспорт (95 КБ) несёт свечи и те же окна; проект сохранён на сервере (101 КБ) и открыт обратно со всеми настройками; по-английски и по-русски. Найдено и исправлено по ходу: превью падало, пока сеть не подходила окну (теперь сначала свечи); после подгонки входа одним щелчком сведения оставались от старой сети (превью теперь следует за входом и выходами); разница в пределах случайности подсвечивалась как успех; «1,954» по-русски читалось как дробь; часовой файл с сессиями не давал окон и подсказки.
 
-#### Этап 31 — Свои функции активации: редактор формул
-Создавать слои со своей математикой и хранить их под своими названиями.
-- **«Создать слой на основе…»:** берём любой слой как родительский (ReLU, GELU, Sigmoid и
-  т. д.) и открываем его формулу.
-- Пишем `f(x; a, b, …)` с коэффициентами — фиксированными или **обучаемыми**, с
-  начальными значениями и диапазонами. **Безопасный математический парсер** — белый
-  список операций и функций, никогда не исполняется как код — переводит формулу в
-  операции torch.
-- Живой график `f(x)` и её производной `f'(x)` (через autograd), слайдеры коэффициентов с
-  мгновенной перерисовкой и проверки на NaN / бесконечность, на градиент, который исчезает
-  на широком диапазоне («мёртвая» функция), и на взрывной рост.
-- Сохранение в **«Мои слои»** с названием, описанием и семейством: слой появляется в
-  палитре и ведёт себя как любой другой (формы, параметры; экспорт в PyTorch генерирует
-  класс с вашей формулой).
-- Хранится в проекте и в личной библиотеке слоёв.
-- *Готово, когда:* своя активация обучает сеть в живом приложении и экспортируется в
-  автономный PyTorch, а парсер отклоняет всё вне белого списка (проверено тестами).
-- *Ролик:* придумали свою функцию активации и обучили на ней сеть.
+#### Этап 31 — Свои функции активации: редактор формул · **ГОТОВО (2026-12-03)**
+Слои со своей математикой под своими названиями.
+- **Свой слой:** «Свой слой…» вверху палитры или «Создать слой из ReLU» (LeakyReLU, GELU, SiLU,
+  Sigmoid, Tanh) в инспекторе встроенной активации — она открывается формулой, как её пишут в
+  математике (`max(x, a * x)` с наклоном именно этого LeakyReLU), чтобы её изменить.
+- **f(x; a, b, …):** формула от `x` и коэффициентов, у каждого значение, диапазон, в котором
+  он держится, и признак — постоянный или **обучаемый** вместе с весами. Её читает свой
+  разборщик по белому списку — числа, x, коэффициенты, pi и e, `+ - * / ^`, сравнения,
+  23 функции, — и она **никогда не выполняется как код**: атрибут, строка, квадратная скобка,
+  `eval`, `__import__` — ошибки в своём месте, и место подсвечено. Бэкенд считает формулу
+  операциями torch; редактор читает ту же грамматику сам, поэтому f(x) и её наклон f'(x)
+  перерисовываются на каждое нажатие и каждый ползунок, а общие случаи бэкенда держат обе
+  стороны вместе: те же ошибки в тех же местах, те же значения и наклоны, что у autograd torch,
+  изломы тоже.
+- **Проверки:** не число или бесконечность где-то (логарифм или корень из отрицательного
+  числа, деление на ноль), нулевой наклон почти на всём x от -10 до 10 («мёртвая» функция),
+  взрывной рост (больше 10 000), нет x — в редакторе и, для слоёв графа, в панели проблем с
+  исправлением, которое открывает редактор формулы.
+- **«Мои слои»:** сохраняются с названием, описанием и семейством; вверху палитры, в граф —
+  одним щелчком, хранятся в проекте и в этом браузере, меняются и убираются. В графе слой-
+  формула называется своим именем и показывает формулу; инспектор правит её на месте или в
+  редакторе (один шаг отмены).
+- **Экспорт:** класс на формулу — обучаемые коэффициенты как `nn.Parameter`, постоянные как
+  буферы, диапазон держит clamp, — дающий в точности выход приложения; выгруженный model.py
+  учится сам.
+- *Ролик:* глава сборника 2 (этапы 28–32).
+- **Сделано:** `formula.py` (разборщик, вычисление torch, проверки, код для экспорта,
+  встроенные активации формулами), слой `Formula`, `POST /formula/check`, `formula` в
+  `/layers`, `layers` в проекте, 10 новых кодов ошибок (всего 101), уровень API 31; свой
+  разборщик редактора (`core/formula.ts`) с общими случаями, редактор формулы, «Мои слои».
+  Проверено: разборщик отклоняет всё вне белого списка (атрибуты, строки, скобки, eval,
+  `__import__`, незнакомые имена, похожие символы Юникода) с кодом и местом, в модуле ничто не
+  выполняет текст как код, экспорт пишет torch-код из дерева; значения — torch, наклоны —
+  autograd, шесть встроенных активаций формулами дают в точности свои значения, диапазоны держат
+  коэффициенты; проверки; сеть с обучаемым и постоянным коэффициентом учится и экспортируется в
+  тот же выход, по классу на формулу; ошибки — у своего узла с исправлением, предупреждения — в
+  панели проблем; HTTP, формулы в палитре, «Мои слои» в проекте; разборщик редактора — против
+  42 ошибок, 41 формулы в 10 точках и 12 проверок бэкенда; редактор целиком — свой слой,
+  график, ошибка в своём месте, коэффициенты по именам, «Мои слои», инспектор, один шаг отмены,
+  слой из ReLU, слои проекта, по-русски — 264 юнит-теста и 79 сквозных, 181 тест бэкенда;
+  тесты поймали все 28 ошибок, нарочно внесённых в код. **Готово, когда** — проверено вживую
+  в браузере: открыт проект Input → Linear → Formula → Linear → Output; редактор слоя нарисовал
+  max(x, 0) и её наклон, предупреждать не о чем; `x * __import__(x)` отклонено с подсветкой
+  места, `exp(x)` — предупреждение (22 030 при x = 10); Swish-β — x · sigmoid(b·x), b учится
+  в пределах 0,1…5 — применена к слою и сохранена в «Мои слои» (палитра, этот браузер, проект
+  на сервере); сеть обучилась за 1,7 с: 96,6 % на новых данных, 98,0 % на своих — «Обобщает»;
+  экспорт несёт класс Swish_7f15e4 с формулой; `x * eval(x)`, вписанное в инспектор, названо
+  там же, а «Открыть редактор формулы» из панели проблем открыло его на ошибке; «Создать слой
+  из LeakyReLU» открыл max(x, a * x) с a = 0,01 в пределах 0…1; выгруженный model.py сам
+  отработал — 4 эпохи, 96,1 % на финальном тесте, записаны model.pt и model.onnx; по-русски и
+  по-английски.
 
 #### Этап 32 — Свои градиенты и слои с весами
 - **Свой backward:** собственная формула производной (surrogate gradient) для

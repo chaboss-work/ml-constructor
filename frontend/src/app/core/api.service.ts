@@ -14,6 +14,7 @@ import {
   ExportResult,
   DrawResult,
   GenerateResult,
+  TextExtractResult,
   GraphSpec,
   HealthInfo,
   RunResult,
@@ -139,8 +140,10 @@ export class ApiService {
     return this.http.post<WeightsInfo>(`${API_BASE}/weights/upload`, { spec, data, name });
   }
 
-  /** Stage 18 — continue a prompt with weights trained on your text. */
-  generate(spec: GraphSpec, runId: string, prompt: string, length: number, temperature: number, seed: number) {
+  /** Stage 18 — continue a prompt with weights trained on your text (Stage 29: drawing among the top k tokens,
+   * and the most likely that make up top_p of the chances). */
+  generate(spec: GraphSpec, runId: string, prompt: string, length: number, temperature: number, seed: number,
+           topK = 0, topP = 1) {
     return this.http.post<GenerateResult>(`${API_BASE}/generate`, {
       spec,
       run_id: runId,
@@ -148,7 +151,14 @@ export class ApiService {
       length,
       temperature,
       seed,
+      top_k: topK,
+      top_p: topP,
     });
+  }
+
+  /** Stage 29 — a PDF or DOCX file (base64) read as text for Your text. */
+  textExtract(name: string, data: string): Observable<TextExtractResult> {
+    return this.http.post<TextExtractResult>(`${API_BASE}/text/extract`, { name, data });
   }
 
   /** Stage 20 — draw pictures with a run's weights (a diffusion model or a VAE). */

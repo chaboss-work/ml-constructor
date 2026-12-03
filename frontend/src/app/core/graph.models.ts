@@ -213,6 +213,10 @@ export interface TrainCfg {
   init_run?: string | null;
   /** Stage 18 — the text for the "text" dataset (Your text). */
   text?: string | null;
+  /** Stage 29 — how Your text becomes tokens: a character each, or BPE — words and pieces of words learned
+   * from the text; and how many tokens the BPE learns (the network takes as many as it scores). */
+  tokenizer?: 'char' | 'bpe';
+  bpe_vocab?: number;
   /** Stage 26 — early stopping: stop when the held-out loss has not improved for this many epochs (0 = off). */
   early_stop?: number;
   /** Stage 28 — your data as a table, and which of its columns feed the Input and which is the target. */
@@ -249,6 +253,18 @@ export interface GenerateResult {
   unknown: number;
   vocab_size: number;
   context: number;
+}
+
+/** Stage 29 — the text a PDF or DOCX holds (POST /text/extract). */
+export interface TextExtractResult {
+  ok: boolean;
+  format: 'pdf' | 'docx';
+  text: string;
+  /** the text's length in characters, before any cut */
+  chars: number;
+  pages: number | null;
+  /** longer than Your text takes: its first 1,000,000 characters */
+  truncated: boolean;
 }
 
 /** Stage 11 — one streamed progress event from POST /train/stream. */
@@ -677,6 +693,12 @@ export interface DataPreview {
   text_chars?: number | null;
   distinct_chars?: number | null;
   vocab_size?: number | null;
+  /** Stage 29 — the tokenizer, the text's length in tokens, how many tokens the BPE learned (all of them,
+   * whatever the network scores) and the text's first tokens as cut */
+  tokenizer?: 'char' | 'bpe' | null;
+  text_tokens?: number | null;
+  bpe_size?: number | null;
+  token_pieces?: string[] | null;
   /** Stage 27 — your data: every row's part, in order (0 training, 1 validation, 2 test; -1: it does not train). */
   parts?: number[] | null;
   /** Stage 28 — your table as wired: the task, the input features, the target, the classes, rows left out */

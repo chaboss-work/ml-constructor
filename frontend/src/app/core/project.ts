@@ -41,6 +41,8 @@ export const UI_TRAIN_KEYS: readonly string[] = [
   'test_fraction',
   'text',
   'mapping', // Stage 28: how your table's columns feed the network
+  'tokenizer', // Stage 29: how your text becomes tokens
+  'bpe_vocab',
 ];
 
 export interface EditorView {

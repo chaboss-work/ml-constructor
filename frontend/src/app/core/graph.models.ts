@@ -3,7 +3,8 @@
  * Keep these in sync with the FastAPI models.
  */
 
-export type ParamType = 'int' | 'float' | 'bool' | 'str' | 'intlist';
+/** Stage 31 — "formula": f(x) as text; "coeffs": its coefficients (FormulaCoeff[]). */
+export type ParamType = 'int' | 'float' | 'bool' | 'str' | 'intlist' | 'formula' | 'coeffs';
 
 export interface ParamDef {
   name: string;
@@ -25,6 +26,36 @@ export interface LayerInfo {
   params: ParamDef[];
   /** Stage 23 — the names of a several-input layer's inputs (empty: one input; a merge takes any number). */
   inputs?: string[];
+  /** Stage 31 — an activation as a formula: what "create a layer from…" starts with */
+  formula?: FormulaSpec | null;
+}
+
+/** Stage 31 — a coefficient of your formula: its value (a learned one starts there), learned with the network or
+ * fixed, and the range it is kept in (null: no bound). */
+export interface FormulaCoeff {
+  name: string;
+  value: number;
+  trainable: boolean;
+  min: number | null;
+  max: number | null;
+}
+
+/** Stage 31 — f(x) and its coefficients. */
+export interface FormulaSpec {
+  formula: string;
+  coeffs: FormulaCoeff[];
+}
+
+/** Stage 31 — a layer of yours ("My layers"): a formula with its coefficients, under a name, with a description and a
+ * family, and the activation it started from (null: from scratch). Kept with the project and in this browser. */
+export interface CustomLayer {
+  key: string;
+  name: string;
+  description: string;
+  family: string;
+  parent: string | null;
+  formula: string;
+  coeffs: FormulaCoeff[];
 }
 
 /** A node as held by the editor (adds canvas position). */
@@ -920,6 +951,8 @@ export interface ProjectFile {
   editor?: { custom_text?: string; view?: ProjectView };
   /** Stage 27 — your data as a table (format 3). */
   data?: DataTable | null;
+  /** Stage 31 — your own layers ("My layers") kept with the project. */
+  layers?: CustomLayer[];
 }
 
 /** Something worth telling the user when a project opens (it still opens). */

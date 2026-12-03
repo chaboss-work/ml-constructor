@@ -222,6 +222,89 @@ export interface TrainCfg {
   /** Stage 28 — your data as a table, and which of its columns feed the Input and which is the target. */
   table?: DataTable | null;
   mapping?: ColumnMapping | null;
+  /** Stage 30 — the "candles" dataset reads `table` as price candles, this way. */
+  candles?: CandleSettings | null;
+}
+
+/** Stage 30 — a candle's features (mirrors schema.CandleFeature): its log return, log price, log(1 + volume),
+ * (high − low) / close, (close − open) / open, the close against its SMA / EMA, RSI, the returns' spread. */
+export type CandleFeature = 'ret' | 'logp' | 'vol' | 'range' | 'body' | 'sma' | 'ema' | 'rsi' | 'volat';
+
+/** Stage 30 — your table read as price candles (mirrors schema.CandleSettings): the columns (null: found by
+ * name), the features, how many candles a window looks back and what it learns about the candle `horizon`
+ * steps ahead — its direction (down / flat / up by `threshold` %, else down / up) or its return in %. */
+export interface CandleSettings {
+  time?: string | null;
+  clock?: string | null;
+  open?: string | null;
+  high?: string | null;
+  low?: string | null;
+  close?: string | null;
+  volume?: string | null;
+  lookback: number;
+  features: CandleFeature[];
+  period: number;
+  horizon: number;
+  target: 'direction' | 'return';
+  threshold: number;
+  skip_gaps: boolean;
+  loss: 'mse' | 'mae';
+}
+
+/** Stage 30 — what the "candles" dataset makes of your table (mirrors schema.CandleInfo). Per candle, in time
+ * order: its table row, its label (null: the future is not known), its part as a window's end (0 training,
+ * 1 validation, 2 test, 3 left out between the parts, -1 no window ends there), and the candle itself. */
+export interface CandleInfo {
+  columns: Record<string, string | null>;
+  candles: number;
+  bad: number;
+  dupes: number;
+  unsorted: boolean;
+  step_ms: number;
+  gaps: number;
+  longest_gap: number;
+  gap_list: number[][];
+  order: number[];
+  targets: (number | null)[];
+  window_parts: number[];
+  windows: number;
+  used: number;
+  gap_windows: number;
+  purged: number;
+  features: string[];
+  classes: string[] | null;
+  class_counts: number[][];
+  part_times: (number[] | null)[];
+  warnings: string[];
+  t: number[];
+  o: number[];
+  h: number[];
+  l: number[];
+  c: number[];
+}
+
+/** Stage 30 — what a run says about the held-out period, window by window, next to what happened (POST
+ * /candles/predict): a direction — its share right and the baseline's (always the training part's most
+ * frequent class); a return — R², the sign right, the average error in %. */
+export interface CandlePredictions {
+  ok: boolean;
+  run_id: string;
+  part: 'test' | 'validation';
+  ends: number[];
+  actual: number[];
+  predicted: number[];
+  confidence?: number[] | null;
+  classes?: string[] | null;
+  accuracy?: number | null;
+  baseline?: number | null;
+  baseline_class?: string | null;
+  r2?: number | null;
+  mae?: number | null;
+  sign_right?: number | null;
+  note?: string | null;
+  warnings: string[];
+  /** against the baseline: beats it, within chance of it, or no better */
+  verdict?: 'beats' | 'chance' | 'worse' | null;
 }
 
 /** Stage 28 — a column feeding the network's Input, and how it becomes numbers (mirrors schema.MappedColumn):
@@ -707,6 +790,8 @@ export interface DataPreview {
   target?: string | null;
   classes?: string[] | null;
   dropped?: number;
+  /** Stage 30 — your table as price candles */
+  candles?: CandleInfo | null;
 }
 
 /** Stage 27 — what a column holds: numbers, categories (a few values, like classes), text,

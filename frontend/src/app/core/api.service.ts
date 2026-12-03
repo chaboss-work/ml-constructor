@@ -6,6 +6,7 @@ import { Observable } from 'rxjs';
 import {
   ArchitectureInfo,
   BuildResult,
+  CandlePredictions,
   Diagnosis,
   GraphErrorInfo,
   ConnectionOptions,
@@ -142,6 +143,11 @@ export class ApiService {
 
   /** Stage 18 — continue a prompt with weights trained on your text (Stage 29: drawing among the top k tokens,
    * and the most likely that make up top_p of the chances). */
+  /** Stage 30 — a run's predictions over the held-out period of your candles, next to what happened. */
+  candlePredict(spec: GraphSpec, runId: string): Observable<CandlePredictions> {
+    return this.http.post<CandlePredictions>(`${API_BASE}/candles/predict`, { spec, run_id: runId });
+  }
+
   generate(spec: GraphSpec, runId: string, prompt: string, length: number, temperature: number, seed: number,
            topK = 0, topP = 1) {
     return this.http.post<GenerateResult>(`${API_BASE}/generate`, {

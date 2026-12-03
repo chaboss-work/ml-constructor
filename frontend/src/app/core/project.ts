@@ -43,6 +43,7 @@ export const UI_TRAIN_KEYS: readonly string[] = [
   'mapping', // Stage 28: how your table's columns feed the network
   'tokenizer', // Stage 29: how your text becomes tokens
   'bpe_vocab',
+  'candles', // Stage 30: how your table is read as price candles
 ];
 
 export interface EditorView {

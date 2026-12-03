@@ -3690,6 +3690,10 @@ def test_every_code_is_explained_with_a_fix():
         ("text_file_protected", {}, mlp), ("text_file_too_big", {}, mlp),
         # Stage 30 — candles that cannot train (raised for real in test_candles_mistakes_are_told)
         ("candles_missing", {}, mlp), ("candles_columns", {}, mlp), ("candles_too_short", {"candles": 30, "windows": 3}, mlp),
+        # Stage 31 — your activation's formula (raised for real in test_formula_mistakes_are_told)
+        ("formula_syntax", {"pos": 1}, mlp), ("formula_name", {"pos": 0}, mlp), ("formula_function", {"pos": 0}, mlp),
+        ("formula_arity", {"pos": 0}, mlp), ("formula_size", {}, mlp), ("formula_coeff", {}, mlp), ("formula_no_x", {}, mlp),
+        ("formula_nan", {}, mlp), ("formula_dead", {}, mlp), ("formula_explodes", {}, mlp),
     ):
         p = mlc.describe_error(GraphError("x", code=code, facts=facts), spec)
         fixes.setdefault(code, []).extend(p["fixes"])
@@ -5837,6 +5841,256 @@ def test_candles_export_builds_the_same_windows():
     print("[stage30] the exported model.py builds the same candle windows, labels and split in time as the app")
 
 
+# --------------------------------------------------------------------------- #
+# Stage 31 — your own activations: a formula editor
+# --------------------------------------------------------------------------- #
+from mlconstructor import formula as FML  # noqa: E402
+from mlconstructor.layers.formula import FormulaModule  # noqa: E402
+from mlconstructor.schema import FormulaCheckRequest  # noqa: E402
+
+FORMULA_CASES_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                                  "frontend", "src", "app", "core", "formula-cases.json")
+_SWISH = [{"name": "b", "value": 1.0, "trainable": True, "min": 0.1, "max": 5.0}]
+_FX = [-7.3, -2.5, -1.0, -0.3, 0.0, 0.4, 1.0, 2.2, 6.1, 15.0]
+
+
+def _num(v: float):
+    """A number for JSON: not-a-number and infinities as words."""
+    v = float(v)
+    return v if math.isfinite(v) else ("nan" if v != v else ("inf" if v > 0 else "-inf"))
+
+
+def _formula_cases() -> dict:
+    """What the editor's reader (core/formula.ts) must say exactly as the backend does: the errors and their
+    places, f and f' (autograd) at points that include the kinks, the checks, the reserved names."""
+    errors = []
+    for text, coeffs in [
+        ("__import__('os')", []), ("x.__class__", []), ("eval(x)", []), ("open(x)", []), ("os.system", []), ("x[0]", []),
+        ("lambda", []), ("2x", []), ("exp", []), ("exp()", []), ("max(x)", []), ("clamp(x, 1)", []), ("x +", []), ("(x", []),
+        ("x)", []), ("x < 1 < 2", []), ("1e400", []), ("\u03b1*x", []), ("x; 1", []), ("x == 1", []), ("x & 1", []), ("", []),
+        ("   ", []), ("c * x", []), ("x * * 2", []), ("sin x", []), ("x ,1", []), ("\u0663 + x", []), ("x\u00a0+ 1", []),
+        ("(" * 41 + "x" + ")" * 41, []), ("x" + " + x" * 100, []), ("a * x", [{"name": "2a", "value": 1}]),
+        ("x", [{"name": "lambda", "value": 1}]), ("x", [{"name": "pi", "value": 1}]), ("x", [{"name": "exp", "value": 1}]),
+        ("x", [{"name": "a", "value": 1}, {"name": "a", "value": 2}]), ("x", [{"name": "a", "value": "1"}]),
+        ("x", [{"name": "a", "value": True}]), ("x", [{"name": "a", "value": 1, "min": 2, "max": 1}]),
+        ("x", [{"name": f"k{i}", "value": 1} for i in range(9)]), ("x", [{"name": "a_very_long_name17", "value": 1}]),
+        ("x", "not a list"),
+    ]:
+        try:
+            FML.parse(text, FML.read_coeffs(coeffs))
+            raise AssertionError(f"read without a word: {text!r}")
+        except FML.FormulaError as exc:
+            errors.append({"formula": text, "coeffs": coeffs, "code": exc.code, "pos": exc.pos})
+    values = []
+    for text, coeffs in [
+        ("max(x, 0)", []), ("max(x, a * x)", [{"name": "a", "value": 0.01, "min": 0.0, "max": 1.0}]),
+        ("0.5 * x * (1 + erf(x / sqrt(2)))", []), ("x * sigmoid(x)", []), ("1 / (1 + exp(-x))", []), ("tanh(x)", []),
+        ("x * sigmoid(b * x)", [{"name": "b", "value": 9.0, "trainable": True, "min": 0.1, "max": 5.0}]),
+        ("softplus(x)", []), ("softplus(3 * x)", []), ("log(1 + abs(x))", []), ("sqrt(x^2 + 1)", []), ("sqrt(x)", []),
+        ("log(x)", []), ("x^3 - 2*x", []), ("2^x", []), ("x^0.5", []), ("pow(abs(x), p)", [{"name": "p", "value": 1.5}]),
+        ("clamp(x, lo, hi)", [{"name": "lo", "value": -1.0}, {"name": "hi", "value": 1.0}]),
+        ("where(x > 0, x, a * (exp(x) - 1))", [{"name": "a", "value": 1.0}]), ("where(x > 0, sqrt(x), 0)", []),
+        ("step(x) * x", []), ("sign(x) * x^2", []), ("sin(x) + cos(2*x)", []), ("atan(x) + asinh(x)", []),
+        ("sinh(x) / cosh(x)", []), ("min(x, 1) - min(-x, 1)", []), ("x / (1 + abs(x))", []), ("erf(x)", []),
+        ("erf(x / 3) * 3", []), ("e^(-x^2)", []), ("pi * x", []), ("-x^2", []), ("2^-x", []), ("x ** 2", []),
+        ("(x > 1) * x + (x <= 1) * 0.5", []), ("tan(x)", []), ("relu(x - 1) + relu(-x)", []), ("abs(x)", []),
+        ("1 / x", []), ("x * 0 + c", [{"name": "c", "value": 2.0}]), ("exp(x) / (1 + exp(x))", []),
+    ]:
+        cs = FML.read_coeffs(coeffs)
+        tree, _used = FML.parse(text, cs)
+        x = torch.tensor(_FX, dtype=torch.float64, requires_grad=True)
+        y = FML.evaluate(tree, x, {c.name: torch.tensor(c.effective(), dtype=torch.float64) for c in cs})
+        if y.requires_grad:
+            (dy,) = torch.autograd.grad(y.sum(), x, allow_unused=True)
+            dy = torch.zeros_like(x) if dy is None else dy
+        else:
+            dy = torch.zeros_like(x)
+        values.append({"formula": text, "coeffs": coeffs, "x": _FX, "y": [_num(v) for v in y.tolist()],
+                       "dy": [_num(v) for v in dy.tolist()]})
+    checks = []
+    for text, coeffs in [("log(x)", []), ("step(x)", []), ("exp(x)", []), ("x * sigmoid(b * x)", _SWISH), ("1", []),
+                         ("x^5", []), ("tanh(5 * x)", []), ("sqrt(x)", []), ("relu(x)", []), ("1 / x", []),
+                         ("x * 0 + c", [{"name": "c", "value": 2.0}]), ("exp(x / 2) * step(x - 8)", [])]:
+        r = FML.check_formula(FormulaCheckRequest(formula=text, coeffs=coeffs, points=3))
+        found = FML.checks(*(lambda cs: (FML.parse(text, cs)[0], cs))(FML.read_coeffs(coeffs)))
+        checks.append({"formula": text, "coeffs": coeffs, "codes": [w.code for w in r.warnings],
+                       "facts": [{k: _num(v) for k, v in f.items()} for _c, f in found]})
+    return {"reserved": sorted(FML.RESERVED), "functions": FML.FUNCTIONS, "errors": errors, "values": values, "checks": checks}
+
+
+def test_formula_cases_match_the_editor():
+    """Stage 31 — the editor reads formulas itself (core/formula.ts) to draw f and f' as you type; the cases
+    it is tested against are the backend's: the same errors at the same places, the same values and slopes
+    (torch's autograd, kinks included), the same checks, the same reserved names."""
+    with open(FORMULA_CASES_PATH, encoding="utf-8") as f:
+        stored = json.load(f)
+    now = json.loads(json.dumps(_formula_cases()))
+    assert stored == now, "formula-cases.json is out of date: regenerate it from _formula_cases()"
+    assert len(stored["errors"]) >= 40 and len(stored["values"]) >= 40 and len(stored["checks"]) >= 12
+    print(f"[stage31] the editor's formula cases are the backend's ({len(stored['errors'])} mistakes, {len(stored['values'])} formulas)")
+
+
+def test_formulas_are_read_never_run():
+    """Stage 31 — the safe parser: anything outside the allow-list is refused with a code and its place —
+    attributes, strings, brackets, unknown functions and names, Unicode lookalikes; nothing in the module
+    runs text as code."""
+    refused = {"__import__('os')": "formula_syntax", "x.__class__": "formula_syntax", "eval(x)": "formula_function",
+               "open(x)": "formula_function", "os.system": "formula_syntax", "getattr(x, 1)": "formula_function",
+               "lambda": "formula_name", "exec": "formula_name", "x[0]": "formula_syntax", "{x}": "formula_syntax",
+               "x if 1 else 0": "formula_syntax", "\\x41": "formula_syntax", "\u0441os(x)": "formula_syntax",
+               "x" + " + x" * 100: "formula_size", "(" * 41 + "x" + ")" * 41: "formula_size"}
+    for text, code in refused.items():
+        try:
+            FML.parse(text, [])
+            raise AssertionError(f"accepted: {text!r}")
+        except FML.FormulaError as exc:
+            assert exc.code == code and exc.pos is not None, (text, exc.code, exc.pos)
+    import ast as _pyast
+    tree = _pyast.parse(open(FML.__file__, encoding="utf-8").read())
+    called = {n.func.id for n in _pyast.walk(tree) if isinstance(n, _pyast.Call) and isinstance(n.func, _pyast.Name)}
+    assert not called & {"eval", "exec", "compile", "__import__"}, called
+    # the export writes torch code from the tree: only torch calls, names it declared, numbers it formatted
+    code = FML.source(FML.parse("where(x > a, x, a * (exp(x) - 1)) + 2^x", FML.read_coeffs([{"name": "a", "value": 0.5}]))[0])
+    names = {n.id for n in _pyast.walk(_pyast.parse(code)) if isinstance(n, _pyast.Name)}
+    assert names <= {"x", "a", "torch", "_t"}, names
+    print("[stage31] formulas are read by the allow-list, never run: attributes, strings, unknown functions refused")
+
+
+def test_formula_values_slopes_and_parents():
+    """Stage 31 — a formula is computed by torch operations, its slope by autograd; the built-in activations
+    written as formulas ("create a layer from…") give their very values; coefficients stay in their ranges."""
+    x = torch.linspace(-8, 8, 801, dtype=torch.float64)
+    built_in = {"ReLU": torch.nn.ReLU(), "LeakyReLU": torch.nn.LeakyReLU(0.01), "GELU": torch.nn.GELU(), "SiLU": torch.nn.SiLU(),
+                "Sigmoid": torch.nn.Sigmoid(), "Tanh": torch.nn.Tanh()}
+    assert set(FML.PARENTS) == set(built_in)
+    for name, (text, coeffs) in FML.PARENTS.items():
+        cs = FML.read_coeffs(coeffs)
+        mod = FormulaModule(FML.parse(text, cs)[0], cs, text).double()
+        assert torch.allclose(mod(x), built_in[name](x), atol=1e-12), name
+    infos = {i.type: i for i in mlc.catalog()}
+    assert infos["GELU"].formula.formula == FML.PARENTS["GELU"][0] and infos["Linear"].formula is None
+    assert [p.type for p in infos["Formula"].params] == ["str", "formula", "coeffs"] and infos["Formula"].category == "activation"
+    cs = FML.read_coeffs([{"name": "b", "value": 9.0, "trainable": True, "min": 0.1, "max": 5.0}])
+    mod = FormulaModule(FML.parse("x * sigmoid(b * x)", cs)[0], cs, "x * sigmoid(b * x)")
+    assert abs(float(mod(torch.tensor([1.0]))[0]) - 1 / (1 + math.exp(-5.0))) < 1e-6  # 9 kept at 5
+    xs, ys, dys = FML.curve(FML.parse("x^3", [])[0], [], -2, 2, 5)
+    assert xs.tolist() == [-2, -1, 0, 1, 2] and ys.tolist() == [-8, -1, 0, 1, 8] and dys.tolist() == [12, 3, 0, 3, 12]
+    print("[stage31] formulas computed by torch, slopes by autograd; ReLU, LeakyReLU, GELU, SiLU, Sigmoid, Tanh as formulas match")
+
+
+def test_formula_checks_tell_what_breaks():
+    """Stage 31 — over x from -10 to 10: not a number or infinite somewhere, a dead function (no slope on
+    most of the range), explosive growth, no x at all."""
+    def codes(text, coeffs=()):
+        return [w.code for w in mlc.check_formula(FormulaCheckRequest(formula=text, coeffs=list(coeffs))).warnings]
+
+    assert codes("log(x)") == ["formula_nan"] and codes("1 / x") == ["formula_nan"]
+    assert codes("step(x)") == ["formula_dead"] and codes("exp(x)") == ["formula_explodes"]
+    assert codes("1") == ["formula_no_x", "formula_dead"] and codes("x * sigmoid(b * x)", _SWISH) == []
+    assert codes("relu(x)") == [] and codes("tanh(x)") == [] and codes("x^5") == ["formula_explodes"]
+    r = mlc.check_formula(FormulaCheckRequest(formula="sqrt(x)", coeffs=[], lo=-1, hi=1, points=5))
+    assert r.ok and r.y[:2] == [None, None] and r.y[2] == 0.0 and r.dy[2] is None and r.x == [-1, -0.5, 0, 0.5, 1]
+    bad = mlc.check_formula(FormulaCheckRequest(formula="x * eval(x)", coeffs=[]))
+    assert not bad.ok and bad.error.code == "formula_function" and bad.error.pos == 4
+    unused = mlc.check_formula(FormulaCheckRequest(formula="a * x", coeffs=[{"name": "a", "value": 1}, {"name": "k", "value": 2}]))
+    assert unused.used == ["a"] and unused.unused == ["k"]
+    print("[stage31] the checks: not a number, dead, explosive, no x — and where a formula cannot be read")
+
+
+def _formula_net(formula: str = "x * sigmoid(b * x)", coeffs=None, name: str = "Swish-β", **train) -> dict:
+    return {"nodes": [{"id": "in", "type": "Input", "params": {"shape": [8]}},
+                      {"id": "fc1", "type": "Linear", "params": {"out_features": 32}},
+                      {"id": "act", "type": "Formula", "params": {"name": name, "formula": formula,
+                                                                 "coeffs": _SWISH if coeffs is None else coeffs}},
+                      {"id": "fc2", "type": "Linear", "params": {"out_features": 4}},
+                      {"id": "out", "type": "Output", "params": {}}],
+            "edges": [["in", "fc1"], ["fc1", "act"], ["act", "fc2"], ["fc2", "out"]],
+            "train": {"dataset": "blobs", "epochs": 3, "lr": 0.01, "samples": 512, "seed": 0, **train}}
+
+
+def test_a_formula_layer_trains_and_exports():
+    """Stage 31 — a network with your activation trains (a learned coefficient moves, a fixed one stays), and
+    the exported model.py has a class with your formula that gives the very same outputs."""
+    spec = GraphSpec.model_validate(_formula_net(coeffs=_SWISH + [{"name": "k", "value": 1.0, "trainable": False}],
+                                                 formula="k * x * sigmoid(b * x)"))
+    model, build = mlc.build_model(spec, seed=0)
+    assert [s.out_shape for s in build.layers if s.id == "act"][0] == [32]
+    fm = [m for m in model.modules() if isinstance(m, FormulaModule)][0]
+    res = mlc.train_model(model, (8,), spec.train)
+    assert res.final_loss < res.loss_curve[0] and res.final_accuracy > 0.8, (res.loss_curve[0], res.final_loss)
+    assert abs(float(fm.coef["b"]) - 1.0) > 1e-4 and float(fm.fixed_k) == 1.0  # b learned, k fixed
+    assert set(model.state_dict()) >= {"_mods.n_act.coef.b", "_mods.n_act.fixed_k"}
+    code = mlc.generate_pytorch(spec, include_training=True)
+    assert "class Swish_" in code and "f(x) = k * x * sigmoid(b * x)" in code and "mlconstructor" not in code
+    ns = _exec_exported(code)
+    exported = ns["Model"]()
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "w.pt")
+        with open(path, "wb") as f:
+            f.write(W.weights_bytes(model, data=None))
+        ns["load_weights"](exported, path)
+    inp = torch.randn(6, 8)
+    model.eval()
+    exported.eval()
+    assert torch.allclose(model(inp), exported(inp), atol=1e-6)
+    two = GraphSpec.model_validate({**_formula_net(), "nodes": _formula_net()["nodes"][:3] + [
+        {"id": "act2", "type": "Formula", "params": {"formula": "max(x, 0.1 * x)", "coeffs": []}},
+        {"id": "act3", "type": "Formula", "params": {"name": "Swish-β", "formula": "x * sigmoid(b * x)", "coeffs": _SWISH}},
+    ] + _formula_net()["nodes"][3:], "edges": [["in", "fc1"], ["fc1", "act"], ["act", "act2"], ["act2", "act3"], ["act3", "fc2"], ["fc2", "out"]]})
+    code2 = mlc.generate_pytorch(two, include_training=False)
+    assert code2.count("class Swish_") == 1 and code2.count("class Formula_") == 1  # one class per formula
+    _exec_exported(code2)
+    print(f"[stage31] your activation trains ({res.final_accuracy:.0%}, b {float(fm.coef['b']):.3f}) and exports as a class of its own")
+
+
+def test_formula_mistakes_are_told():
+    """Stage 31 — a formula that cannot be read is told at its node, with its place and a fix that opens the
+    formula editor; one that breaks, dies or explodes is a warning."""
+    def problems(formula, coeffs=None):
+        d = mlc.diagnose(GraphSpec.model_validate(_formula_net(formula, coeffs)))
+        return d.problems + ([d.train_issue] if d.train_issue else []), d.warnings
+
+    errs, _ = problems("x * eval(x)")
+    e = [p for p in errs if p.code == "formula_function"][0]
+    assert e.node_id == "act" and [f.label for f in e.fixes] == ["Open the formula editor"], e
+    for formula, coeffs, code in [("2x", [], "formula_syntax"), ("c * x", [], "formula_name"), ("max(x)", [], "formula_arity"),
+                                  ("1", [], "formula_no_x"), ("x", [{"name": "x", "value": 1}], "formula_coeff")]:
+        errs, _ = problems(formula, coeffs)
+        assert [p.code for p in errs if p.node_id == "act"] == [code], (formula, [p.code for p in errs])
+    for formula, code in [("log(x)", "formula_nan"), ("step(x) * 3", "formula_dead"), ("exp(x)", "formula_explodes")]:
+        _, warns = problems(formula, [])
+        assert code in [w.code for w in warns if w.node_id == "act"], (formula, [w.code for w in warns])
+    try:
+        mlc.build_model(GraphSpec.model_validate(_formula_net("x +", [])))
+        raise AssertionError("built")
+    except GraphError as exc:
+        assert exc.code == "formula_syntax" and exc.node_id == "act" and exc.facts["pos"] == 3, (exc.code, exc.facts)
+    print("[stage31] formula mistakes told at their node with a fix; breaking, dead and explosive formulas warned")
+
+
+def test_formula_http_and_projects():
+    """Stage 31 — POST /formula/check over HTTP (not-a-number as null), the palette with the Formula layer and
+    the activations' formulas, and a project that keeps its own layers."""
+    st, r = _post("/formula/check", {"formula": "log(x)", "coeffs": [], "lo": -1, "hi": 1, "points": 3})
+    assert st == 200 and r["ok"] and r["y"][0] is None and r["warnings"][0]["code"] == "formula_nan", r
+    st, r = _post("/formula/check", {"formula": "x.__class__", "coeffs": []})
+    assert st == 200 and not r["ok"] and r["error"]["code"] == "formula_syntax" and r["error"]["pos"] == 1, r
+    st, layers = _asgi("GET", "/layers")
+    by = {li["type"]: li for li in layers}
+    assert st == 200 and by["Formula"]["params"][1]["type"] == "formula" and by["SiLU"]["formula"]["formula"] == "x * sigmoid(x)"
+    st, health = _asgi("GET", "/health")
+    assert st == 200 and health["api"] == mlc.API_LEVEL >= 31, health
+    mine = {"key": "swish-b", "name": "Swish-β", "description": "x · sigmoid(βx)", "family": "activation", "parent": "SiLU",
+            "formula": "x * sigmoid(b * x)", "coeffs": _SWISH}
+    project = _project_from(_formula_net(), name="Своя активация")
+    project["layers"] = [mine]
+    st, norm = _post("/projects/normalize", project)
+    assert st == 200 and norm["project"]["layers"][0]["key"] == "swish-b" and norm["project"]["layers"][0]["coeffs"][0]["trainable"], norm
+    st, trained = _post("/train", _formula_net())
+    assert st == 200 and trained["final_accuracy"] > 0.5, trained
+    print("[stage31] /formula/check over HTTP, the palette's formulas, My layers kept with the project")
+
+
 if __name__ == "__main__":
     test_layer_catalog()
     test_build_summary_shapes()
@@ -6012,8 +6266,15 @@ if __name__ == "__main__":
     test_candles_mistakes_are_told()
     test_candles_http_and_projects()
     test_candles_export_builds_the_same_windows()
+    test_formula_cases_match_the_editor()
+    test_formulas_are_read_never_run()
+    test_formula_values_slopes_and_parents()
+    test_formula_checks_tell_what_breaks()
+    test_a_formula_layer_trains_and_exports()
+    test_formula_mistakes_are_told()
+    test_formula_http_and_projects()
     print(
         "\nALL CHECKS PASSED (v1 + Stage 1 + Stage 2 + Stage 3 + Stage 4 + Stage 5 + Stage 6 "
         "+ Stage 7 + Stage 8 + Stage 9 + Stage 10 offline + Stage 11 + Stage 12 + Stage 13 + Stage 14 "
-        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22 + Stage 23 + Stage 24 + Stage 25 + Stage 26 + Stage 27 + Stage 28 + Stage 29 + Stage 30)"
+        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22 + Stage 23 + Stage 24 + Stage 25 + Stage 26 + Stage 27 + Stage 28 + Stage 29 + Stage 30 + Stage 31)"
     )

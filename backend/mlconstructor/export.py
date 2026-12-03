@@ -32,6 +32,7 @@ from . import series as SERIES
 from . import text as TEXTMOD
 from .datasets import split_parts, split_rows
 from .layers.attention import _PositionalEncoding, _SelfAttention
+from .layers.formula import FormulaModule
 from .layers.sequence import _EmbeddingModule, _RecurrentModule
 from .schema import GraphSpec
 
@@ -209,12 +210,30 @@ def _transformer_src(m: nn.TransformerEncoderLayer) -> str:
     )
 
 
+def _formula_class_name(m: FormulaModule) -> str:
+    """Your activation's class: its name in CamelCase (Latin letters and digits; "Formula" without
+    them) and a short mark of the formula, so two different formulas never share a class."""
+    import hashlib
+
+    words = re.findall(r"[A-Za-z0-9]+", m.title or "")
+    base = "".join(w[:1].upper() + w[1:] for w in words) or "Formula"
+    if not base[0].isalpha():
+        base = "Formula" + base
+    spec = repr((m.formula, [(c.name, c.trainable, c.min, c.max) for c in m.coeffs]))
+    return f"{base[:40]}_{hashlib.sha1(spec.encode('utf-8')).hexdigest()[:6]}"
+
+
 def _module_expr(m: nn.Module, needs: set[str], indent: str = "            ") -> str:
     """The constructor expression that re-creates module ``m`` in standalone code.
 
     Records any inlined helper the expression needs in ``needs``. Raises
     :class:`ExportError` for a module whose ``repr`` is not a single eval-able line
     (so an unsupported new layer fails loudly instead of emitting broken code)."""
+    if isinstance(m, FormulaModule):  # Stage 31: your activation, a class of its own
+        name = _formula_class_name(m)
+        needs.add(m.export_class(name))
+        args = ", ".join(f"{c.name}={c.value!r}" for c in m.coeffs)
+        return f"{name}({args})"
     if isinstance(m, _PositionalEncoding):
         needs.add("PositionalEncoding")
         embed = int(m.pe.shape[2])
@@ -827,6 +846,10 @@ def generate_pytorch(spec: GraphSpec, include_training: bool = True) -> str:
         out.append("")
     if "GEN" in needs:  # Stage 19: the image / 3-D / speech / vision blocks, exactly as in the app
         out.append(_gen_source())
+        out.append("")
+        out.append("")
+    for src in sorted(s for s in needs if s.startswith("class ")):  # Stage 31: your activations
+        out.append(src)
         out.append("")
         out.append("")
     out.append("class Model(nn.Module):")

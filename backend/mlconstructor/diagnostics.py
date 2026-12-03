@@ -38,6 +38,9 @@ from .shapes import GraphError, fmt
 MAX_FIXES = 4
 #: problems found only when the modules are made (the plan cannot see them)
 _BUILD_CODES = {"tie_no_embedding", "tie_size"}
+# Stage 31 — your activation's formula (imported here: the layers import the registry, not this module)
+from .formula import FormulaError, check_messages, checks as formula_checks, parse as parse_formula, read_coeffs  # noqa: E402
+from .layers.formula import DEFAULT_COEFFS as FORMULA_COEFFS, DEFAULT_FORMULA as FORMULA_DEFAULT  # noqa: E402
 #: problems that concern the whole graph, not one node (a fix may move where they show)
 _GLOBAL_CODES = {"no_input", "several_outputs", "cycle", "duplicate_id"}
 #: what training on the chosen data would say
@@ -857,6 +860,18 @@ def _lint(spec: GraphSpec, plan=None, build=None, task: str | None = None) -> li
                 warn("dropout_high", tr("“{id}” drops {v:.0%} of its numbers at every training step", id=n.id, v=float(v)), n.id,
                      [fx.set_param(n.id, param, 0.5 if param == "p" else 0.1),
                       fx.set_param(n.id, param, 0.2 if param == "p" else 0.0)], param)
+
+    # Stage 31 — your activation: where it breaks, a dead one, explosive growth
+    for n in spec.nodes:
+        if n.type != "Formula":
+            continue
+        try:
+            coeffs = read_coeffs(n.params.get("coeffs", FORMULA_COEFFS))
+            tree, _used = parse_formula(n.params.get("formula", FORMULA_DEFAULT), coeffs)
+        except FormulaError:
+            continue  # told as an error by the build
+        for code, message in check_messages(formula_checks(tree, coeffs)):
+            warn(code, f"“{n.id}”: " + message, n.id, [fx.ui("edit_formula", tr("Open the formula editor"))], "formula")
 
     out_id = c.output_node()
     classes = None

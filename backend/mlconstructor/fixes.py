@@ -36,7 +36,8 @@ OPS = (
     "remove_node", "add_edge", "remove_edge", "reorder_inputs", "rename_node", "set_train", "ui",
 )
 #: what a "ui" edit may ask the editor to do
-UI_ACTIONS = ("open_data", "use_example_text", "open_library", "open_weights", "train", "run_once", "draw_each", "try_clear")
+UI_ACTIONS = ("open_data", "use_example_text", "open_library", "open_weights", "train", "run_once", "draw_each", "try_clear",
+              "edit_formula")  # Stage 31: the formula editor of the node at fault
 
 
 def fix(label: str, *ops: dict) -> dict:

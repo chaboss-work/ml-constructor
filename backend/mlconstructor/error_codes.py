@@ -82,6 +82,7 @@ def _e(code, category, title, why, todo, severity="error", fixes=()):
 
 
 _OPEN_DATA = fx.ui("open_data", "Open Data")
+_EDIT_FORMULA = fx.ui("edit_formula", "Open the formula editor")  # Stage 31
 _TRAIN = fx.ui("train", "Train again")
 _LOAD = fx.ui("open_weights", "Load another weights file")
 _LIBRARY = fx.ui("open_library", "Open the library (each flagship has a mini version)")
@@ -416,6 +417,47 @@ _ENTRIES = [
        "Set the layers back to the sizes they had, load weights from this network, or train again.",
        fixes=[_TRAIN, _LOAD]),
     # ------------------------------------------------------------------ warnings
+    # Stage 31 — your own activation's formula
+    _e("formula_syntax", "params", "The formula cannot be read",
+       "A formula is numbers, x, your coefficients, pi and e, the operators + - * / ^, comparisons, parentheses and the allowed functions; something else is in it, or a part is missing.",
+       "Look at the place the message names: a missing bracket or operator (2 * x, not 2x), or a character a formula cannot have.",
+       fixes=[_EDIT_FORMULA]),
+    _e("formula_name", "params", "An unknown name in the formula",
+       "Every name in a formula is x, one of your coefficients, pi or e; this one is none of them.",
+       "Add it as a coefficient in the formula editor, or fix its spelling.",
+       fixes=[_EDIT_FORMULA]),
+    _e("formula_function", "params", "A function the formula may not use",
+       "Formulas are read, never run: only the allowed functions work — exp, log, sqrt, abs, sin, cos, tan, tanh, sinh, cosh, atan, asinh, sigmoid, relu, softplus, erf, sign, step, min, max, pow, clamp, where.",
+       "Use one of the allowed functions (write it with brackets: exp(x)).",
+       fixes=[_EDIT_FORMULA]),
+    _e("formula_arity", "params", "A function has the wrong number of arguments",
+       "Each function takes a fixed number of arguments: exp(x) one, max(a, b) two, clamp(x, low, high) and where(condition, then, else) three.",
+       "Give the function its arguments, separated by commas.",
+       fixes=[_EDIT_FORMULA]),
+    _e("formula_size", "params", "The formula is too big",
+       "A formula is at most 400 characters, 40 levels of brackets and 8 coefficients.",
+       "Write it shorter: a part that repeats can often be a coefficient.",
+       fixes=[_EDIT_FORMULA]),
+    _e("formula_coeff", "params", "A coefficient is not right",
+       "A coefficient has a name (a letter, then letters, digits or _), a number for its value and, when it has one, a range whose lower bound is not above the upper.",
+       "Fix the coefficient in the formula editor.",
+       fixes=[_EDIT_FORMULA]),
+    _e("formula_no_x", "params", "The formula does not use x",
+       "An activation turns every number x into f(x); without x every number comes out the same, and the network learns nothing.",
+       "Put x in the formula.",
+       fixes=[_EDIT_FORMULA]),
+    _e("formula_nan", "params", "The formula breaks somewhere",
+       "Somewhere between x = -10 and 10 the formula or its slope is not a number or infinite — the log or square root of a negative number, a division by zero. A network whose numbers land there stops training.",
+       "Keep the argument in range (log(1 + abs(x)), sqrt(x^2 + 1)) or avoid the division by zero.",
+       severity="warning", fixes=[_EDIT_FORMULA]),
+    _e("formula_dead", "params", "A dead activation",
+       "On most of x from -10 to 10 the formula's slope is zero: no gradient passes back through it, so the layers before it stop learning.",
+       "Give it a slope: a leaky part (max(x, 0.01 * x)) or a smooth one (softplus, sigmoid).",
+       severity="warning", fixes=[_EDIT_FORMULA]),
+    _e("formula_explodes", "params", "The activation grows explosively",
+       "Between x = -10 and 10 the formula reaches more than 10,000: numbers that big make the gradients huge and training unstable.",
+       "Let it grow slower — like x rather than exp(x) — or cap it with clamp.",
+       severity="warning", fixes=[_EDIT_FORMULA]),
     _e("dropout_high", "params", "A very high dropout",
        "[[dropout]] this high throws most numbers away at every step — the network barely learns.",
        "Use 0.1–0.5.", severity="warning"),

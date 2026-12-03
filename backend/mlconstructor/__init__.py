@@ -25,6 +25,7 @@ from .datasets import list_datasets, make_dataset, make_rows, split_indices, spl
 from .documents import MAX_DOCUMENT_BYTES, extract_text  # Stage 29: a PDF or DOCX as text
 from .example_text import EXAMPLE_TEXT
 from .export import generate_pytorch
+from .formula import check_formula  # Stage 31
 from .projects import (
     create_project,
     delete_project,
@@ -61,7 +62,7 @@ from .weights import MAX_WEIGHTS_BYTES, RunNotFound, read_weights, run_path, wei
 __version__ = "0.1.0"
 #: The latest stage whose HTTP contract this backend serves (``GET /health`` reports
 #: it), so the editor can tell when the server runs an older backend than the page.
-API_LEVEL = 30
+API_LEVEL = 31
 
 __all__ = [
     "extract_text",
@@ -77,6 +78,7 @@ __all__ = [
     "train_iter",
     "data_preview",
     "candle_predict",
+    "check_formula",
     "catalog",
     "get_layer_cls",
     "suggest_for_graph",

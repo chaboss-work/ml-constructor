@@ -254,7 +254,8 @@ class ParamDef(BaseModel):
     """One editable parameter of a layer, so the UI can render the right control."""
 
     name: str
-    type: Literal["int", "float", "bool", "str", "intlist"]
+    #: Stage 31 — "formula": f(x) as text; "coeffs": its coefficients (a list of FormulaCoeff)
+    type: Literal["int", "float", "bool", "str", "intlist", "formula", "coeffs"]
     default: Any = None
     label: str | None = None
     min: float | None = None
@@ -262,6 +263,24 @@ class ParamDef(BaseModel):
     help: str | None = None
     #: Stage 14 — a fixed set of allowed values (the editor shows a selector).
     choices: list[str] | None = None
+
+
+class FormulaCoeff(BaseModel):
+    """Stage 31 — a coefficient of your formula: its value (a learned one starts there), learned with
+    the network or fixed, and the range it is kept in (None: no bound)."""
+
+    name: str = Field(min_length=1, max_length=16)
+    value: float = 0.0
+    trainable: bool = False
+    min: float | None = None
+    max: float | None = None
+
+
+class FormulaSpec(BaseModel):
+    """Stage 31 — f(x) and its coefficients."""
+
+    formula: str = Field(max_length=400)
+    coeffs: list[FormulaCoeff] = Field(default_factory=list, max_length=8)
 
 
 class LayerInfo(BaseModel):
@@ -273,6 +292,52 @@ class LayerInfo(BaseModel):
     #: Stage 23 — the names of a several-input layer's inputs, in connection order (empty: it
     #: takes one input; a merge takes any number). The editor highlights where a wire can go.
     inputs: list[str] = Field(default_factory=list)
+    #: Stage 31 — an activation as a formula: what "create a layer from…" starts with (None: none)
+    formula: FormulaSpec | None = None
+
+
+class FormulaCheckRequest(BaseModel):
+    """Stage 31 — read a formula and look at it over x from ``lo`` to ``hi``."""
+
+    formula: str = Field(max_length=2000)
+    coeffs: list[dict] = Field(default_factory=list)
+    lo: float = Field(default=-10.0, ge=-1e4, le=1e4)
+    hi: float = Field(default=10.0, ge=-1e4, le=1e4)
+    points: int = Field(default=401, ge=3, le=4001)
+
+
+class FormulaProblem(BaseModel):
+    code: str
+    message: str
+    #: where in the formula it goes wrong (from 0), None: not at one place
+    pos: int | None = None
+
+
+class FormulaCheckResult(BaseModel):
+    """The formula read (or why not), the coefficients it uses and leaves unused, f and f' (autograd)
+    over the grid — None where not a number — and what is worth knowing."""
+
+    ok: bool
+    error: FormulaProblem | None = None
+    used: list[str] = Field(default_factory=list)
+    unused: list[str] = Field(default_factory=list)
+    x: list[float] = Field(default_factory=list)
+    y: list[float | None] = Field(default_factory=list)
+    dy: list[float | None] = Field(default_factory=list)
+    warnings: list[FormulaProblem] = Field(default_factory=list)
+
+
+class CustomLayer(BaseModel):
+    """Stage 31 — a layer of yours ("My layers"): a formula with its coefficients, under a name, with a
+    description and a family, and the activation it started from (None: from scratch)."""
+
+    key: str = Field(min_length=1, max_length=40)
+    name: str = Field(min_length=1, max_length=60)
+    description: str = Field(default="", max_length=300)
+    family: str = Field(default="activation", max_length=24)
+    parent: str | None = Field(default=None, max_length=40)
+    formula: str = Field(max_length=400)
+    coeffs: list[FormulaCoeff] = Field(default_factory=list, max_length=8)
 
 
 # --------------------------------------------------------------------------- #
@@ -1295,6 +1360,8 @@ class ProjectFile(BaseModel):
     editor: ProjectEditorState = Field(default_factory=ProjectEditorState)
     #: Stage 27 — your data ("Your data"), as a table: training takes its rows from it.
     data: DataTable | None = None
+    #: Stage 31 — your own layers ("My layers") kept with the project
+    layers: list[CustomLayer] = Field(default_factory=list, max_length=200)
 
 
 class ProjectWarning(BaseModel):

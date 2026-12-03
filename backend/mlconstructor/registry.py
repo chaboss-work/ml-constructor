@@ -52,6 +52,8 @@ def summary(doc: str | None) -> str:
 
 def catalog() -> list[LayerInfo]:
     """The full palette the UI draws from (``GET /layers``)."""
+    from .formula import PARENTS  # Stage 31: an activation as a formula (no import cycle at load)
+
     infos: list[LayerInfo] = []
     for name, cls in sorted(LAYER_REGISTRY.items()):
         infos.append(
@@ -62,6 +64,7 @@ def catalog() -> list[LayerInfo]:
                 doc=tr(summary(cls.__doc__)),  # Stage 24: the first sentence, whole, in the request's language
                 params=[p.model_copy(update={"label": tr_opt(p.label), "help": tr_opt(p.help)}) for p in cls.param_defs()],
                 inputs=list(cls.ports),  # Stage 23: a several-input layer's inputs
+                formula=({"formula": PARENTS[name][0], "coeffs": PARENTS[name][1]} if name in PARENTS else None),
             )
         )
     return infos

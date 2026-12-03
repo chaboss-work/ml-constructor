@@ -518,5 +518,18 @@
  "your target has {n} classes, but the network gives {outputs} scores: give its last layer {n} outputs (one per class)": "в вашей цели классов: {n}, а сеть выдаёт оценок: {outputs} — дайте её последнему слою {n} выходов (по одному на класс)",
  "your values, made into the network's {n} features the way training made them": "ваши значения, превращённые в признаки сети ({n}) так же, как при обучении",
  "{column!r} cannot be below zero (it is read as log(1 + x))": "{column!r} не может быть меньше нуля (читается как log(1 + x))",
- "{column!r} has no value {value!r} in the table it learned from; it knows: {known}": "в таблице, на которой училась сеть, у {column!r} нет значения {value!r}; она знает: {known}"
+ "{column!r} has no value {value!r} in the table it learned from; it knows: {known}": "в таблице, на которой училась сеть, у {column!r} нет значения {value!r}; она знает: {known}",
+ "Your BPE vocabulary has {full} tokens, but the network scores {num_classes}: it keeps the first {num_classes} (fewer whole words). Press \"Fit vocabulary\" in Data to give the network all {full}.": "В вашем словаре BPE {full} токенов, а сеть оценивает {num_classes}: остаются первые {num_classes} (меньше целых слов). Нажмите «Подогнать словарь» в разделе «Данные», чтобы дать сети все {full}.",
+ "not a document upload: {exc}": "это не загрузка документа: {exc}",
+ "the DOCX could not be read ({exc}): it may be damaged — save it again, or its text as .txt": "DOCX не удалось прочитать ({exc}): возможно, он повреждён — сохраните его заново или его текст в .txt",
+ "the DOCX's text is too large to read here": "текст DOCX слишком велик, чтобы прочитать его здесь",
+ "the PDF could not be read ({exc}): it may be damaged — save it again, or its text as .txt": "PDF не удалось прочитать ({exc}): возможно, он повреждён — сохраните его заново или его текст в .txt",
+ "the PDF is protected with a password: open it, save a copy without the password, and try again": "PDF защищён паролем: откройте его, сохраните копию без пароля и попробуйте снова",
+ "the file": "файл",
+ "the file did not arrive intact (bad base64)": "файл пришёл повреждённым (неверный base64)",
+ "the file is a zip, but not a DOCX (it has no word/document.xml): open a PDF, a DOCX, or a plain text (.txt)": "файл — это zip, но не DOCX (в нём нет word/document.xml): откройте PDF, DOCX или обычный текст (.txt)",
+ "the file is over {v} MB: save a part of it, or its text as .txt": "файл больше {v} МБ: сохраните его часть или его текст в .txt",
+ "the text is too short for windows of {length} tokens: it makes {tokens:,} tokens (BPE), and they need at least {need:,}. Paste more text, make the Input shorter, or read the text by characters": "текст слишком короткий для окон по {length} токенов: из него выходит {tokens:,} токенов (BPE), а нужно хотя бы {need:,}. Вставьте больше текста, сделайте Input короче или читайте текст по символам",
+ "{name} holds no text to read — a scanned book is pictures of pages: its text needs recognising (OCR) first": "{name}: в нём нет текста — отсканированная книга это картинки страниц, сначала текст нужно распознать (OCR)",
+ "{name} is neither a PDF nor a DOCX file: open a PDF, a DOCX, or a plain text (.txt)": "{name}: это не PDF и не DOCX — откройте PDF, DOCX или обычный текст (.txt)"
 }

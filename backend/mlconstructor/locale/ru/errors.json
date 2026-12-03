@@ -267,5 +267,20 @@
  "Turn the column's log off.": "Выключите у этой колонки логарифм.",
  "A number to predict needs one output": "Чтобы предсказывать число, нужен один выход",
  "Predicting a number, the network gives one value per row: its last layer has a single output.": "Предсказывая число, сеть выдаёт одно значение на строку: у её последнего слоя один выход.",
- "Give the last layer 1 output.": "Дайте последнему слою 1 выход."
+ "Give the last layer 1 output.": "Дайте последнему слою 1 выход.",
+ "Not a document this can read": "Этот документ не прочитать",
+ "Your text reads a plain text, a PDF or a DOCX; it tells a file by its first bytes, and these are neither.": "«Свой текст» читает обычный текст, PDF и DOCX; файл узнаётся по первым байтам, а здесь ни то ни другое.",
+ "Open a PDF, a DOCX or a .txt — or paste the text itself.": "Откройте PDF, DOCX или .txt — или вставьте сам текст.",
+ "The document could not be read": "Документ не удалось прочитать",
+ "The file is a PDF or a DOCX, but something inside it is damaged or cut short.": "Это PDF или DOCX, но внутри что-то повреждено или обрезано.",
+ "Save the document again (or export its text as .txt), then open it.": "Сохраните документ заново (или его текст в .txt) и откройте снова.",
+ "The document holds no text": "В документе нет текста",
+ "A scanned book is pictures of its pages: there are no letters in the file to read until a program recognises them (OCR).": "Отсканированная книга — это картинки страниц: в файле нет букв, пока программа их не распознает (OCR).",
+ "Recognise the text first (OCR), or open another copy of the book.": "Сначала распознайте текст (OCR) или откройте другой экземпляр книги.",
+ "The PDF is protected": "PDF защищён",
+ "Its text is locked with a password, so it cannot be read.": "Его текст закрыт паролем, поэтому прочитать его нельзя.",
+ "Open the PDF, save a copy without the password, and open that.": "Откройте PDF, сохраните копию без пароля и откройте её.",
+ "The document is too large": "Документ слишком большой",
+ "This server reads documents of up to 30 MB.": "Этот сервер читает документы до 30 МБ.",
+ "Save a part of the book, or its text as .txt.": "Сохраните часть книги или её текст в .txt."
 }

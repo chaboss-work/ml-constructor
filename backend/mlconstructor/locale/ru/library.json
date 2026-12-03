@@ -56,5 +56,7 @@
  "MNIST (digits)": "MNIST (цифры)",
  "Handwritten digits, 28x28 grayscale, 10 classes. Needs Input [1, 28, 28]. Auto-downloaded (~11 MB) on first use.": "Рукописные цифры, 28×28 в оттенках серого, 10 классов. Нужен Input [1, 28, 28]. Скачивается сам (~11 MB) при первом использовании.",
  "CIFAR-10": "CIFAR-10",
- "Color images, 32x32 RGB, 10 classes. Needs Input [3, 32, 32]. Auto-downloaded (~170 MB) on first use; heavy on CPU.": "Цветные картинки, 32×32 RGB, 10 классов. Нужен Input [3, 32, 32]. Скачивается сам (~170 MB) при первом использовании; на CPU обучается медленно."
+ "Color images, 32x32 RGB, 10 classes. Needs Input [3, 32, 32]. Auto-downloaded (~170 MB) on first use; heavy on CPU.": "Цветные картинки, 32×32 RGB, 10 классов. Нужен Input [3, 32, 32]. Скачивается сам (~170 MB) при первом использовании; на CPU обучается медленно.",
+ "Candles": "Свечи",
+ "Price candles from your table (time, open, high, low, close, volume — e.g. a CSV exported from an exchange or a trading terminal): windows of the last candles' features, and what the price does a few candles later — its direction or its return. Split in time order. A learning example, not a trading system and not financial advice.": "Ценовые свечи из вашей таблицы (время, открытие, максимум, минимум, закрытие, объём — например, CSV, выгруженный с биржи или из торгового терминала): окна признаков последних свечей и то, что цена делает через несколько свечей, — её направление или доходность. Разбиение — по порядку во времени. Учебный пример, а не торговая система и не финансовый совет."
 }

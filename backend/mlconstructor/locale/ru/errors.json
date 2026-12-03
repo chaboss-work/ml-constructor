@@ -282,5 +282,14 @@
  "Open the PDF, save a copy without the password, and open that.": "Откройте PDF, сохраните копию без пароля и откройте её.",
  "The document is too large": "Документ слишком большой",
  "This server reads documents of up to 30 MB.": "Этот сервер читает документы до 30 МБ.",
- "Save a part of the book, or its text as .txt.": "Сохраните часть книги или её текст в .txt."
+ "Save a part of the book, or its text as .txt.": "Сохраните часть книги или её текст в .txt.",
+ "There are no candles yet": "Свечей пока нет",
+ "Candles read your table as price candles: the table is empty, or the network did not train on candles.": "«Свечи» читают вашу таблицу как ценовые свечи: таблица пуста или сеть обучалась не на свечах.",
+ "Open Data and open a CSV of candles exported from an exchange or a terminal (time, open, high, low, close, volume).": "Откройте «Данные» и загрузите CSV со свечами, выгруженный с биржи или из терминала (время, открытие, максимум, минимум, закрытие, объём).",
+ "A candle column is missing": "Не хватает столбца свечей",
+ "Candles need at least a time and a closing price. The columns are found by their names, or chosen by hand.": "Свечам нужны хотя бы время и цена закрытия. Столбцы находятся по названиям или выбираются вручную.",
+ "Name the columns (time, open, high, low, close, volume), or choose them in Data → Candles.": "Назовите столбцы (time, open, high, low, close, volume или время, открытие, максимум, минимум, закрытие, объём) или выберите их в «Данные → Свечи».",
+ "Too few candles": "Слишком мало свечей",
+ "A window needs its own candles, the candles before them for the features and the candles after it for the label: too few candles leave fewer than 20 windows to learn from.": "Окну нужны свои свечи, свечи перед ними — для признаков и свечи после него — для метки: из слишком малого числа свечей выходит меньше 20 окон для обучения.",
+ "Open more candles, or shorten the window, the period or the horizon.": "Откройте больше свечей или сократите окно, период либо горизонт."
 }

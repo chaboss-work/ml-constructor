@@ -205,6 +205,51 @@
   font-family: var(--font-text);
   font-size: var(--fs-md);
 }
+// Stage 29 — characters or BPE, and the text cut into tokens: each one coloured
+.text-notice {
+  margin-top: 6px;
+}
+.tok-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  .tok-size {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-2);
+    font-size: var(--fs-sm);
+  }
+  .select {
+    width: auto;
+    height: 28px;
+  }
+}
+.tok-view {
+  max-height: 180px;
+  margin-top: 8px;
+  padding: 8px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+  font-family: var(--font-text);
+  font-size: var(--fs-sm);
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tk {
+  border-radius: var(--r-xs);
+}
+.tk0 { background: var(--accent-soft); }
+.tk1 { background: var(--success-soft); }
+.tk2 { background: var(--warning-soft); }
+.tk3 { background: var(--info-soft); }
+.tk4 { background: var(--danger-soft); }
+.tk5 { background: var(--surface-3); }
 .text-stats {
   display: flex;
   flex-wrap: wrap;

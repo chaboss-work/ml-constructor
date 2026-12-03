@@ -1471,6 +1471,20 @@
                       <option value="1.2" [selected]="genTemperature() === 1.2">{{ T().fit.b12 }}</option>
                     </select>
                   </label>
+                  <label [title]="T().fit.topKTitle">{{ T().fit.topK }}
+                    <select class="select gen-topk" (change)="genTopK.set(+$any($event).target.value)">
+                      @for (k of TOP_K; track k) {
+                        <option [value]="k" [selected]="genTopK() === k">{{ k === 0 ? T().fit.all : k }}</option>
+                      }
+                    </select>
+                  </label>
+                  <label [title]="T().fit.topPTitle">{{ T().fit.topP }}
+                    <select class="select gen-topp" (change)="genTopP.set(+$any($event).target.value)">
+                      @for (p of TOP_P; track p) {
+                        <option [value]="p" [selected]="genTopP() === p">{{ p === 1 ? T().fit.all : (p | number : '1.2-2' : loc()) }}</option>
+                      }
+                    </select>
+                  </label>
                   <button type="button" class="btn primary sm" [disabled]="genBusy()" (click)="onGenerate()">
                     <svg class="ico"><use href="#i-pen"></use></svg>{{ genBusy() ? T().fit.writing : T().fit.write }}
                   </button>
@@ -1850,29 +1864,63 @@
               rows="9"
               [placeholder]="T().data.textPh"
               [value]="textData()"
-              (input)="setTextData($any($event).target.value)"
+              (input)="textNotice.set(null); setTextData($any($event).target.value)"
             ></textarea>
             <div class="custom-actions">
               <button type="button" class="btn primary sm" (click)="applyText()">{{ T().data.apply }}</button>
-              <label class="link-btn file-btn">
-                {{ T().data.uploadTxt }}
-                <input type="file" accept=".txt,.md,text/*" (change)="onTextFile($event)" hidden />
+              <label class="link-btn file-btn text-file">
+                {{ textReading() ? T().data.reading : T().data.uploadTxt }}
+                <input type="file" accept=".txt,.md,.pdf,.docx,text/*,application/pdf" (change)="onTextFile($event)" hidden />
               </label>
               <button type="button" class="link-btn" (click)="useExampleText()">{{ T().data.useExample }}</button>
+            </div>
+            @if (textNotice()) {
+              <div class="f-help text-notice">{{ textNotice() }}</div>
+            }
+            <!-- Stage 29: how the text becomes tokens -->
+            <div class="tok-pick">
+              <span class="f-label">{{ T().data.tokens }}</span>
+              <div class="seg">
+                <button type="button" class="seg-btn tok-char" [class.on]="tokenizer() === 'char'" [title]="T().data.tokCharTitle"
+                  (click)="setTokenizer('char')">{{ T().data.tokChar }}</button>
+                <button type="button" class="seg-btn tok-bpe" [class.on]="tokenizer() === 'bpe'" [title]="T().data.tokBpeTitle"
+                  (click)="setTokenizer('bpe')">{{ T().data.tokBpe }}</button>
+              </div>
+              @if (tokenizer() === 'bpe') {
+                <label class="tok-size" [title]="T().data.bpeSizeTitle">
+                  {{ T().data.bpeSize }}
+                  <select class="select bpe-size" (change)="setBpeVocab(+$any($event).target.value)">
+                    @for (n of bpeSizes(); track n) {
+                      <option [value]="n" [selected]="bpeVocab() === n">{{ n | number : undefined : loc() }}</option>
+                    }
+                  </select>
+                </label>
+              }
             </div>
             @if (textData()) {
               <div class="text-stats">
                 {{ T().data.textStats(textData().length, (textData().length | number : undefined : loc()) ?? '', textDistinct()) }}
+                @if (dataPreview()?.text_tokens; as nt) {
+                  <span class="tok-stats">
+                    {{ T().data.tokStats(nt, (nt | number : undefined : loc()) ?? '', (textData().length / nt | number : '1.1-1' : loc()) ?? '') }}
+                  </span>
+                }
+                @if (tokenizer() === 'bpe' && dataPreview()?.bpe_size; as b) {
+                  {{ T().data.bpeLearned(b) }}
+                }
                 @if (networkVocab(); as nv) {
                   {{ T().data.netScores(nv) }}
                 }
-                @if (networkVocab() != null && textDistinct() > networkVocab()!) {
-                  <button type="button" class="btn sm" (click)="fitVocabulary()"
-                    [title]="T().data.fitVocabTitle">
-                    {{ T().data.fitVocab(textDistinct()) }}
+                @if (networkVocab() != null && textVocabWanted() != null && textVocabWanted()! > networkVocab()!) {
+                  <button type="button" class="btn sm fit-vocab" (click)="fitVocabulary()"
+                    [title]="tokenizer() === 'bpe' ? T().data.fitVocabTitleBpe : T().data.fitVocabTitle">
+                    {{ T().data.fitVocab(textVocabWanted()!) }}
                   </button>
                 }
               </div>
+            }
+            @if (dataPreview()?.token_pieces; as pcs) {
+              <div class="tok-view" [title]="T().data.tokPreviewTitle">@for (p of pcs; track $index) {<span class="tk tk{{ $index % 6 }}">{{ showToken(p) }}</span>}</div>
             }
             @if (textError()) {
               <div class="callout err">{{ textError() }}</div>

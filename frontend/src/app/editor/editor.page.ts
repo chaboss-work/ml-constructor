@@ -534,12 +534,32 @@ export class EditorPage {
   genPrompt = signal('');
   genLength = signal(200);
   genTemperature = signal(0.8);
+  /** Stage 29 — draw among the k most likely tokens (0 = all), and the most likely that make up p (1 = all) */
+  genTopK = signal(0);
+  genTopP = signal(1);
+  /** Stage 29 — how Your text becomes tokens, and how many tokens the BPE learns */
+  tokenizer = signal<'char' | 'bpe'>('char');
+  bpeVocab = signal(512);
+  /** the BPE sizes to choose from (a project's own size too) */
+  bpeSizes = computed(() => [...new Set([256, 512, 1024, 2048, 4096, this.bpeVocab()])].sort((a, b) => a - b));
+  readonly TOP_K = [0, 5, 10, 20, 40, 100];
+  readonly TOP_P = [1, 0.95, 0.9, 0.8, 0.5];
+  /** Stage 29 — what was read from a PDF or DOCX (a line under the text), and while it is being read */
+  textNotice = signal<string | null>(null);
+  textReading = signal(false);
   genBusy = signal(false);
   genError = signal<string | null>(null);
   genResult = signal<GenerateResult | null>(null);
   private genSeed = 0;
   /** the text's different characters (code points, as the backend counts them) */
   textDistinct = computed(() => new Set(Array.from(this.textData())).size);
+  /** Stage 29 — the vocabulary "Fit vocabulary" gives the network: the text's characters, or the BPE's tokens
+   * (known once the preview has learned them) */
+  textVocabWanted = computed<number | null>(() => {
+    if (this.tokenizer() !== 'bpe') return this.textDistinct();
+    const p = this.dataPreview();
+    return p?.tokenizer === 'bpe' && p.bpe_size ? p.bpe_size : null;
+  });
   /** how many tokens the network scores: its LM head (else its Embedding) */
   networkVocab = computed(() => {
     const head = this.nodes().find((n) => n.type === 'LMHead');
@@ -1337,6 +1357,7 @@ export class EditorPage {
         this.testFraction(),
         this.dataset() === 'custom' ? this.dataKey() : 0, // Stage 28: your table and its wiring
         this.textData().length,
+        this.dataset() === 'text' ? `${this.tokenizer()}:${this.bpeVocab()}` : '', // Stage 29
       ],
     }),
   );
@@ -3183,7 +3204,11 @@ export class EditorPage {
       train.table = this.customTable()!;
       train.mapping = this.customWiring();
     }
-    if (this.dataset() === 'text') train.text = this.textData();
+    if (this.dataset() === 'text') {
+      train.text = this.textData();
+      train.tokenizer = this.tokenizer(); // Stage 29
+      train.bpe_vocab = this.bpeVocab();
+    }
     if (this.saveCheckpoint()) train.checkpoint = true;
     if (this.resumeCheckpoint()) train.resume = true;
     // The GPU only where this backend has one: a project saved on a CUDA machine still trains elsewhere.
@@ -3210,6 +3235,8 @@ export class EditorPage {
       samples: this.samples(),
     };
     if (this.textData()) t.text = this.textData(); // and so does your text (Stage 18)
+    if (this.tokenizer() !== 'char') t.tokenizer = this.tokenizer(); // Stage 29: BPE, and its size
+    if (this.bpeVocab() !== 512) t.bpe_vocab = this.bpeVocab();
     if (this.customMapping()) t.mapping = this.customMapping()!; // Stage 28: your wiring (none: the default rule)
     if (this.saveCheckpoint()) t.checkpoint = true;
     if (this.resumeCheckpoint()) t.resume = true;
@@ -3617,12 +3644,37 @@ export class EditorPage {
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
+    this.textNotice.set(null);
+    if (/\.(pdf|docx)$/i.test(file.name)) {
+      this.readDocument(file); // Stage 29: the backend reads a PDF or DOCX as text
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       this.setTextData(String(reader.result ?? ''));
       if (!this.textError()) this.applyText();
     };
     reader.readAsText(file);
+  }
+
+  /** Stage 29 — characters or BPE: the preview cuts the text again. */
+  setTokenizer(v: 'char' | 'bpe'): void {
+    if (v === this.tokenizer()) return;
+    this.tokenizer.set(v);
+    this.trainResult.set(null);
+    if (this.textData().trim()) this.previewData();
+  }
+
+  setBpeVocab(n: number): void {
+    if (!Number.isFinite(n) || n === this.bpeVocab()) return;
+    this.bpeVocab.set(Math.min(16384, Math.max(64, Math.round(n))));
+    this.trainResult.set(null);
+    if (this.textData().trim() && this.tokenizer() === 'bpe') this.previewData();
+  }
+
+  /** A token as the preview shows it: a line break as ↵ before the break itself. */
+  showToken(piece: string): string {
+    return piece.replace(/\n/g, '↵\n');
   }
 
   useExampleText(): void {
@@ -3635,10 +3687,42 @@ export class EditorPage {
     });
   }
 
+  /** Stage 29 — a PDF or DOCX file: sent as base64, read on the server, its text put in Your text. */
+  private readDocument(file: File): void {
+    const reader = new FileReader();
+    this.textReading.set(true);
+    this.textError.set(null);
+    reader.onload = () => {
+      const url = String(reader.result ?? '');
+      this.api.textExtract(file.name, url.slice(url.indexOf(',') + 1)).subscribe({
+        next: (r) => {
+          this.textReading.set(false);
+          const n = r.chars;
+          const lines = [this.T().data.readDoc(n, n.toLocaleString(this.loc()), r.format.toUpperCase(), r.pages ?? 0)];
+          if (r.truncated) lines.push(this.T().data.docCut);
+          this.setTextData(r.text);
+          if (!this.textError()) {
+            this.textNotice.set(lines.join(' '));
+            this.applyText();
+          }
+        },
+        error: (e) => {
+          this.textReading.set(false);
+          this.textError.set(e?.error?.detail ? String(e.error.detail) : this.errMsg(e));
+        },
+      });
+    };
+    reader.onerror = () => {
+      this.textReading.set(false);
+      this.textError.set(this.T().msg.couldNotRead(file.name));
+    };
+    reader.readAsDataURL(file);
+  }
+
   /** Give every character of the text a token of its own: the Embedding and the LM head
    * get the text's number of different characters. */
   fitVocabulary(): void {
-    const v = Math.max(2, this.textDistinct());
+    const v = Math.max(2, this.textVocabWanted() ?? this.textDistinct()); // Stage 29: the BPE's tokens too
     this.nodes.update((ns) =>
       ns.map((n) =>
         n.type === 'LMHead'
@@ -3661,7 +3745,8 @@ export class EditorPage {
     this.genError.set(null);
     this.genSeed += 1;
     this.api
-      .generate(this.toSpec(), runId, this.genPrompt(), this.genLength(), this.genTemperature(), this.genSeed)
+      .generate(this.toSpec(), runId, this.genPrompt(), this.genLength(), this.genTemperature(), this.genSeed,
+        this.genTopK(), this.genTopP())
       .subscribe({
         next: (r) => {
           this.genResult.set(r);
@@ -4205,6 +4290,9 @@ export class EditorPage {
     this.customMapping.set(t.mapping && typeof t.mapping === 'object' ? structuredClone(t.mapping) : null); // Stage 28
     this.customParts.set(null);
     this.textData.set(typeof t.text === 'string' ? t.text : '');
+    this.tokenizer.set(t.tokenizer === 'bpe' ? 'bpe' : 'char'); // Stage 29
+    this.bpeVocab.set(typeof t.bpe_vocab === 'number' && t.bpe_vocab >= 64 && t.bpe_vocab <= 16384 ? t.bpe_vocab : 512);
+    this.textNotice.set(null);
     this.textError.set(null);
     this.genResult.set(null);
     this.genError.set(null);

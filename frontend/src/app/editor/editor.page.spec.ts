@@ -41,6 +41,8 @@ const LAYERS: LayerInfo[] = [
   L('Add', 'merge'),
   L('Repeat', 'block', [P('repeat', 'int', 2, { min: 1 })]),
   L('Similarity', 'vision', [], ['image', 'text']),
+  L('Embedding', 'embedding', [P('num_embeddings', 'int', 96, { min: 2 }), P('embedding_dim', 'int', 32, { min: 1 })]),
+  L('LMHead', 'lm', [P('vocab', 'int', 96, { min: 2 })]),
 ];
 
 /** Stage 26 — a tiny picture, as the backend sends them (2 × 2, grey). */
@@ -116,11 +118,36 @@ class FakeApi {
       filters: { id: 'conv1', shape: [4, 1, 3, 3], images: [PIC, PIC, PIC, PIC], total: 4 }, note: null, samples: 25,
     });
   }
+  /** Stage 29 — what /generate and /text/extract were asked */
+  generated: { runId: string; topK: number; topP: number; temperature: number }[] = [];
+  extracted: { name: string; data: string }[] = [];
+  generate(spec: GraphSpec, runId: string, prompt: string, length: number, temperature: number, seed: number, topK = 0, topP = 1) {
+    this.generated.push({ runId, topK, topP, temperature });
+    return of({ ok: true, run_id: runId, prompt, text: ' and then they wrote', unknown: 0, vocab_size: 96, context: 16 });
+  }
+  textExtract(name: string, data: string) {
+    this.extracted.push({ name, data });
+    const pdf = name.endsWith('.pdf');
+    const text = 'The first page of the book. '.repeat(50);
+    return of({ ok: true, format: pdf ? 'pdf' : 'docx', text, chars: text.length, pages: pdf ? 12 : null, truncated: false });
+  }
   /** Stage 27 — what the data preview and /data/table were asked */
   previewed: GraphSpec[] = [];
   tabled: Record<string, unknown>[] = [];
   dataPreview(spec: GraphSpec) {
     this.previewed.push(spec);
+    if (spec.train?.dataset === 'text') {
+      // Stage 29: the text cut as the backend would — a character each, or words with the space before them
+      const text = spec.train.text ?? '';
+      const bpe = spec.train.tokenizer === 'bpe';
+      const pieces = bpe ? text.match(/ ?\S+|\s+/g) ?? [] : Array.from(text);
+      return of({
+        dataset: 'text', dataset_name: 'Your text', description: 'your text', input_shape: [16], dtype: 'float32', num_classes: 96,
+        num_samples: 100, feature_count: 16, rows: [], train_samples: 70, val_samples: 20, test_samples: 10, parts: null,
+        text_chars: text.length, distinct_chars: new Set(text).size, vocab_size: 96, tokenizer: bpe ? 'bpe' : 'char',
+        text_tokens: pieces.length, bpe_size: bpe ? Math.min(spec.train.bpe_vocab ?? 512, 300) : null, token_pieces: pieces.slice(0, 400),
+      });
+    }
     const custom = spec.train?.dataset === 'custom';
     const rows = (spec.train?.table?.rows ?? spec.train?.custom_rows ?? []) as unknown[][]; // Stage 28: your table
     const parts = custom ? rows.map((_, i) => (i % 5 === 1 ? 1 : i % 5 === 3 ? 2 : 0)) : null;
@@ -1385,6 +1412,129 @@ describe('datasets as tables (Stage 27)', () => {
     expect(texts('.ds-notice')).toEqual(['Прочитано: 4 строки × 4 колонки (CSV).']);
     expect((host.querySelector('.ds-search') as HTMLInputElement).placeholder).toBe('Найти в таблице…');
     expect(text('.ds-train-text')).toBe('2 проблемы нужно исправить до обучения: В «age» среди строк обучения 1 пустая ячейка.');
+  });
+});
+
+describe('bigger texts: BPE, documents, top-k and top-p (Stage 29)', () => {
+  type Snap = { snapshot(): EditorSnapshot; applySnapshot(s: EditorSnapshot): void; toSpec(): GraphSpec };
+  type Remember = { rememberRun(r: unknown, spec: GraphSpec): void };
+  const page = () => ed as unknown as Snap;
+  const text = (sel: string, scope: ParentNode = host) => (scope.querySelector(sel)?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const STORY = 'Once upon a time a little network read a book, and then it wrote one of its own.\nThe end.';
+  const WORDS = STORY.match(/ ?\S+|\s+/g)!; // the fake backend's BPE: words with the space before them
+  /** a token as the preview shows it: a line break as ↵ before the break */
+  const shown = (t: string) => t.replace(/\n/g, '↵\n');
+  /** a small GPT: tokens in, an embedding, scores for every token out */
+  async function gpt(): Promise<void> {
+    const s = page().snapshot();
+    page().applySnapshot({
+      ...s,
+      nodes: [
+        { id: 'in', type: 'Input', x: 40, y: 20, params: { shape: [16] } },
+        { id: 'emb', type: 'Embedding', x: 40, y: 120, params: { num_embeddings: 96, embedding_dim: 32 } },
+        { id: 'head', type: 'LMHead', x: 40, y: 220, params: { vocab: 96 } },
+        { id: 'out', type: 'Output', x: 40, y: 320, params: {} },
+      ],
+      edges: [{ source: 'in', target: 'emb' }, { source: 'emb', target: 'head' }, { source: 'head', target: 'out' }],
+      train: { ...s.train, dataset: 'text', text: STORY },
+    });
+    await settle();
+  }
+  async function openText(): Promise<void> {
+    ed.openData();
+    await settle();
+  }
+  const pieces = () => [...host.querySelectorAll('.tok-view .tk')].map((e) => e.textContent ?? '');
+
+  it('cuts the text into tokens, coloured: a character each, or BPE words — and fits the vocabulary to the BPE', async () => {
+    await gpt();
+    await openText();
+    expect(pieces()).toEqual(Array.from(STORY).map(shown)); // a character each — a line break shown as ↵
+    expect(text('.tok-stats')).toBe(`· ${STORY.length} tokens · 1.0 characters a token`);
+    expect(host.querySelector('.fit-vocab')).toBeNull(); // the network scores 96: enough for the characters
+    expect(host.querySelectorAll('.tok-view .tk0').length).toBe(Math.ceil(STORY.length / 6)); // the colours cycle
+    (host.querySelector('.tok-bpe') as HTMLButtonElement).click();
+    await settle();
+    expect(api.previewed.at(-1)!.train.tokenizer).toBe('bpe');
+    expect(api.previewed.at(-1)!.train.bpe_vocab).toBe(512);
+    expect(pieces().slice(0, 4)).toEqual(['Once', ' upon', ' a', ' time']); // words, each with the space before it
+    expect(pieces()).toEqual(WORDS.map(shown));
+    expect(text('.tok-stats')).toBe(`· ${WORDS.length} tokens · ${(STORY.length / WORDS.length).toFixed(1)} characters a token`);
+    expect(text('.text-stats')).toContain('the BPE learned 300 tokens');
+    const size = host.querySelector('.bpe-size') as HTMLSelectElement;
+    expect([...size.options].map((o) => o.textContent!.trim())).toEqual(['256', '512', '1,024', '2,048', '4,096']);
+    size.value = '1024';
+    size.dispatchEvent(new Event('change'));
+    await settle();
+    expect(api.previewed.at(-1)!.train.bpe_vocab).toBe(1024);
+    // the BPE learned 300 tokens, the network scores 96: the vocabulary is too large for it — one click fits it
+    const fit = host.querySelector('.fit-vocab') as HTMLButtonElement;
+    expect(fit.textContent!.trim()).toBe('Fit vocabulary (300)');
+    fit.click();
+    await settle();
+    expect(ed.nodes().find((n) => n.id === 'emb')!.params['num_embeddings']).toBe(300);
+    expect(ed.nodes().find((n) => n.id === 'head')!.params['vocab']).toBe(300);
+    expect(host.querySelector('.fit-vocab')).toBeNull();
+    // the tokenizer is kept with the project, and opened back from it
+    const file = toProjectFile(page().snapshot());
+    expect([file.train['tokenizer'], file.train['bpe_vocab']]).toEqual(['bpe', 1024]);
+    page().applySnapshot({ ...fromProjectFile(JSON.parse(JSON.stringify(file))) });
+    await settle();
+    expect([ed.tokenizer(), ed.bpeVocab()]).toEqual(['bpe', 1024]);
+    expect(page().toSpec().train.tokenizer).toBe('bpe');
+  });
+
+  it('opens a PDF or a DOCX: read on the server, its text put in place', async () => {
+    await gpt();
+    await openText();
+    const input = host.querySelector('.text-file input[type=file]') as HTMLInputElement;
+    expect(input.accept).toContain('.pdf');
+    const pdf = new File([new Uint8Array([37, 80, 68, 70, 45, 49, 46, 55])], 'book.pdf', { type: 'application/pdf' }); // %PDF-1.7
+    Object.defineProperty(input, 'files', { value: [pdf], configurable: true });
+    input.dispatchEvent(new Event('change'));
+    await new Promise((r) => setTimeout(r, 50)); // the file is read, then sent
+    await settle();
+    expect(api.extracted).toEqual([{ name: 'book.pdf', data: 'JVBERi0xLjc=' }]); // its bytes, as base64
+    expect(ed.textData()).toBe('The first page of the book. '.repeat(50));
+    expect(text('.text-notice')).toBe('Read from PDF: 12 pages, 1,400 characters.');
+    expect(api.previewed.at(-1)!.train.text).toBe(ed.textData()); // and previewed at once
+  });
+
+  it('writes with the top k tokens and the top p of the chances', async () => {
+    await gpt();
+    const spec = page().toSpec();
+    const result = { run_id: 'g1', task: 'classification', final_accuracy: 0.6, final_val_accuracy: 0.5, final_loss: 1.2, steps: 10 };
+    (ed as unknown as Remember).rememberRun(result, spec);
+    ed.trainResult.set(result as never);
+    await settle();
+    const k = host.querySelector('.gen-topk') as HTMLSelectElement;
+    const p = host.querySelector('.gen-topp') as HTMLSelectElement;
+    expect([...k.options].map((o) => o.textContent!.trim())).toEqual(['all', '5', '10', '20', '40', '100']);
+    expect([...p.options].map((o) => o.textContent!.trim())).toEqual(['all', '0.95', '0.90', '0.80', '0.50']);
+    k.value = '20';
+    k.dispatchEvent(new Event('change'));
+    p.value = '0.9';
+    p.dispatchEvent(new Event('change'));
+    await settle();
+    button('Write', host.querySelector('.gen-box')!).click();
+    await settle();
+    expect(api.generated.at(-1)).toEqual({ runId: 'g1', topK: 20, topP: 0.9, temperature: 0.8 });
+  });
+
+  it('speaks Russian', async () => {
+    (host.querySelector('.lang-seg button[lang="ru"]') as HTMLButtonElement).click();
+    await settle();
+    await gpt();
+    await openText();
+    expect(text('.tok-pick .f-label')).toBe('Токены');
+    expect([text('.tok-char'), text('.tok-bpe')]).toEqual(['символы', 'BPE: слова и части слов']);
+    (host.querySelector('.tok-bpe') as HTMLButtonElement).click();
+    await settle();
+    expect(text('.tok-stats')).toBe(`· ${WORDS.length} токен · по ${(STORY.length / WORDS.length).toFixed(1).replace('.', ',')} симв. на токен`);
+    expect(text('.fit-vocab')).toBe('Подогнать словарь (300)');
+    expect(text('.text-file')).toBe('Открыть .txt, PDF или DOCX');
+    (host.querySelector('.lang-seg button[lang="en"]') as HTMLButtonElement).click();
+    await settle();
   });
 });
 

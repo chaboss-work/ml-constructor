@@ -1455,6 +1455,11 @@
                 </div>
               }
             }
+            @if (dataset() === 'candles' && t.run_id) {
+              <button type="button" class="btn sm candle-show" [title]="T().candles.showPeriodTitle" (click)="showCandlePeriod()">
+                {{ T().candles.showPeriod }}
+              </button>
+            }
             @if (dataset() === 'text' && t.run_id) {
               <div class="gen-box">
                 <div class="grp-h"><svg class="ico"><use href="#i-pen"></use></svg>{{ T().fit.writeWith }}</div>
@@ -1953,9 +1958,15 @@
             </div>
           </div>
         }
-        @if (dataset() === 'custom') {
+        @if (dataset() === 'candles') {
+          <mlc-candle-panel [T]="T()" [lang]="lang()" [info]="dataPreview()?.candles ?? null" [(settings)]="candleSettings"
+            [columns]="tableColumns()" [hasTable]="!!customTable()?.rows?.length" [net]="netInfo()" [pred]="candlePred()"
+            [predBusy]="candlePredBusy()" [predError]="candlePredError()" [canPredict]="!!candleRun()"
+            (graphFix)="applyGraphFix($event)" (predict)="predictCandles()" />
+        }
+        @if (dataset() === 'custom' || dataset() === 'candles') {
           <mlc-data-sheet [T]="T()" [lang]="lang()" [(table)]="customTable" [(mapping)]="customMapping" [net]="netInfo()"
-            [parts]="customParts()" [fileName]="projectName()" (graphFix)="applyGraphFix($event)" />
+            [parts]="customParts()" [fileName]="projectName()" [wired]="dataset() === 'custom'" (graphFix)="applyGraphFix($event)" />
         } @else if (dataSpec(); as ds) {
           <mlc-data-sheet [T]="T()" [lang]="lang()" [spec]="ds" />
         }

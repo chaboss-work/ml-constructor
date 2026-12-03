@@ -1,0 +1,252 @@
+<!-- Stage 30 — your table as price candles: the columns, the windows and the label, the fit with the network,
+     the facts, the chart with the split in time, and the held-out period's predictions -->
+<div class="cp">
+  <div class="callout info cp-honest">{{ T().candles.honest }}</div>
+  @if (!hasTable()) {
+    <div class="f-help cp-open">{{ T().candles.open }}</div>
+  }
+
+  <div class="cp-h">{{ T().candles.columns }}</div>
+  <div class="cp-cols">
+    @for (r of ROLES; track r) {
+      <label class="cp-col">
+        <span class="f-label">{{ T().candles.roles[r] }}</span>
+        <select class="select cp-role" [attr.data-role]="r" (change)="setRole(r, $any($event).target.value)">
+          <option value="" [selected]="!settings()[r]">{{ T().candles.found(info()?.columns?.[r] ?? '') }}</option>
+          @for (c of columns(); track c) {
+            <option [value]="c" [selected]="settings()[r] === c">{{ c }}</option>
+          }
+        </select>
+      </label>
+    }
+  </div>
+
+  <div class="cp-h">{{ T().candles.settings }}</div>
+  <div class="cp-grid">
+    <label class="cp-set" [title]="T().candles.lookbackTitle">
+      <span class="f-label">{{ T().candles.lookback }}</span>
+      <select class="select cp-lookback" (change)="set({ lookback: +$any($event).target.value })">
+        @for (n of lookbacks(); track n) {
+          <option [value]="n" [selected]="n === settings().lookback">{{ n }}</option>
+        }
+      </select>
+    </label>
+    <label class="cp-set" [title]="T().candles.periodTitle">
+      <span class="f-label">{{ T().candles.period }}</span>
+      <select class="select cp-period" (change)="set({ period: +$any($event).target.value })">
+        @for (n of periods(); track n) {
+          <option [value]="n" [selected]="n === settings().period">{{ n }}</option>
+        }
+      </select>
+    </label>
+    <label class="cp-set" [title]="T().candles.horizonTitle">
+      <span class="f-label">{{ T().candles.horizon }}</span>
+      <select class="select cp-horizon" (change)="set({ horizon: +$any($event).target.value })">
+        @for (n of horizons(); track n) {
+          <option [value]="n" [selected]="n === settings().horizon">{{ n }}</option>
+        }
+      </select>
+    </label>
+    <div class="cp-set">
+      <span class="f-label">{{ T().candles.target }}</span>
+      <div class="seg cp-target">
+        <button type="button" class="cp-dir" [class.on]="settings().target === 'direction'" (click)="set({ target: 'direction' })">
+          {{ T().candles.targets.direction }}
+        </button>
+        <button type="button" class="cp-ret" [class.on]="settings().target === 'return'" (click)="set({ target: 'return' })">
+          {{ T().candles.targets.return }}
+        </button>
+      </div>
+    </div>
+    @if (settings().target === 'direction') {
+      <label class="cp-set" [title]="T().candles.thresholdTitle">
+        <span class="f-label">{{ T().candles.threshold }}</span>
+        <select class="select cp-threshold" (change)="set({ threshold: +$any($event).target.value })">
+          @for (v of thresholds(); track v) {
+            <option [value]="v" [selected]="v === settings().threshold">{{ v ? T().candles.pct(pctText(v)) : T().candles.noFlat }}</option>
+          }
+        </select>
+      </label>
+    } @else {
+      <div class="cp-set">
+        <span class="f-label">{{ T().candles.loss }}</span>
+        <div class="seg cp-loss">
+          <button type="button" [class.on]="settings().loss === 'mse'" (click)="set({ loss: 'mse' })">{{ T().candles.losses.mse }}</button>
+          <button type="button" [class.on]="settings().loss === 'mae'" (click)="set({ loss: 'mae' })">{{ T().candles.losses.mae }}</button>
+        </div>
+      </div>
+    }
+  </div>
+  <div class="cp-feats">
+    <span class="f-label">{{ T().candles.features }}</span>
+    @for (f of FEATURES; track f) {
+      <button type="button" class="chip cp-feat" [attr.data-feature]="f" [class.on]="settings().features.includes(f)"
+        [title]="T().candles.featureTitle[f]" (click)="toggleFeature(f)">{{ T().candles.feature[f] }}</button>
+    }
+  </div>
+  <label class="cp-skip">
+    <input type="checkbox" [checked]="settings().skip_gaps" (change)="set({ skip_gaps: $any($event).target.checked })" />
+    {{ T().candles.skipGaps }}
+  </label>
+
+  <div class="cp-fit" [class.bad]="!inputOk()">
+    <span>{{ T().candles.window(settings().lookback, settings().features.length, width()) }}</span>
+    @if (net()?.inputWidth != null) {
+      @if (inputOk()) {
+        <span class="cp-ok">{{ T().candles.inputFits }}</span>
+      } @else {
+        <span>{{ T().candles.inputTakes('' + net()!.inputWidth) }}</span>
+        @if (net()?.inputId) {
+          <button type="button" class="btn sm cp-fix-flat" (click)="fixInput([width()])">{{ T().candles.setInput('' + width()) }}</button>
+          <button type="button" class="btn sm cp-fix-seq" (click)="fixInput([settings().lookback, settings().features.length])">
+            {{ T().candles.setInput('[' + settings().lookback + ', ' + settings().features.length + ']') }}
+          </button>
+        }
+      }
+    }
+  </div>
+  @if (!outputsOk()) {
+    <div class="cp-fit bad cp-fit-out">
+      <span>{{ T().candles.outputs(net()!.outputWidth!, outputsWanted()) }}</span>
+      @if (net()?.outputLayer) {
+        <button type="button" class="btn sm cp-fix-out" (click)="fixOutputs()">{{ T().candles.setOutputs(outputsWanted()) }}</button>
+      }
+    </div>
+  }
+
+  @if (info(); as i) {
+    <div class="cp-facts">
+      <span>{{ T().candles.candlesN(i.candles, (i.candles | number : undefined : loc()) ?? '') }}</span>
+      @if (stepText()) {
+        <span>{{ stepText() }}</span>
+      }
+      <span [class.cp-warnfact]="i.gaps > 0">{{ T().candles.gaps(i.gaps, i.longest_gap) }}</span>
+      <span>{{ T().candles.windowsN(i.used, (i.used | number : undefined : loc()) ?? '') }}</span>
+      @if (i.purged) {
+        <span>{{ T().candles.purged(i.purged) }}</span>
+      }
+    </div>
+    <div class="cp-parts" [title]="T().candles.partsTitle">
+      @for (p of partRows(); track p.part) {
+        <span class="cp-part p{{ p.part }}"><b>{{ p.name }}</b> {{ p.span }} · {{ p.counts }}</span>
+      }
+    </div>
+    @for (w of i.warnings; track w) {
+      <div class="f-help cp-warn">{{ w }}</div>
+    }
+
+    <div class="cp-tools">
+      <label class="cp-tool">
+        {{ T().candles.zoom }}
+        <select class="select sm cp-zoom" (change)="setZoom(+$any($event).target.value)">
+          @for (z of ZOOMS; track z) {
+            <option [value]="z" [selected]="z === zoom()">{{ z }}</option>
+          }
+        </select>
+      </label>
+      <label class="cp-tool cp-pan-l">
+        {{ T().candles.pan }}
+        <input type="range" class="cp-pan" min="0" [max]="maxStart()" [value]="range().start" [disabled]="!maxStart()"
+          (input)="pan(+$any($event).target.value)" />
+      </label>
+      @if (i.classes) {
+        <label class="cp-tool" [title]="T().candles.labelsTitle">
+          <input type="checkbox" class="cp-labels" [checked]="showLabels()" (change)="showLabels.set($any($event).target.checked)" />
+          {{ T().candles.labels }}
+        </label>
+      }
+    </div>
+    <div class="cp-hover">{{ hoverText() }}</div>
+    <div class="cp-chart">
+      <div class="cp-yaxis">
+        <span>{{ chart()?.max | number : '1.0-6' : loc() }}</span>
+        <span>{{ chart()?.min | number : '1.0-6' : loc() }}</span>
+      </div>
+      <svg class="cp-plot" [attr.viewBox]="'0 0 ' + W + ' ' + H" preserveAspectRatio="none" (mousemove)="hoverAt($event)"
+        (mouseleave)="hover.set(null)">
+        @for (b of bands(); track $index) {
+          <rect class="cp-band b{{ b.part }}" [attr.x]="b.x" y="0" [attr.width]="b.w" [attr.height]="H" />
+        }
+        @if (box(); as bx) {
+          <rect class="cp-window" [attr.x]="bx.x" y="0" [attr.width]="bx.w" [attr.height]="H" />
+          @if (bx.labelX !== null) {
+            <line class="cp-target-line" [attr.x1]="bx.labelX" [attr.x2]="bx.labelX" y1="0" [attr.y2]="H" vector-effect="non-scaling-stroke" />
+          }
+        }
+        @if (chart(); as ch) {
+          @for (b of ch.bars; track b.k) {
+            <line class="cp-wick" [class.up]="b.up" [attr.x1]="b.x" [attr.x2]="b.x" [attr.y1]="b.hi" [attr.y2]="b.lo"
+              vector-effect="non-scaling-stroke" />
+            <rect class="cp-body" [class.up]="b.up" [attr.x]="b.x - b.w / 2" [attr.y]="b.top" [attr.width]="b.w"
+              [attr.height]="b.bottom - b.top" />
+          }
+          @if (showLabels()) {
+            @for (m of labelMarks(); track m.k) {
+              <rect class="cp-lab {{ m.cls }}" [attr.x]="m.x" [attr.y]="m.cls === 'up' ? 0 : m.cls === 'down' ? H - 4 : H / 2 - 2"
+                [attr.width]="m.w" height="4" />
+            }
+          }
+          @for (m of marks(); track m.k) {
+            <rect class="cp-mark" [class.right]="m.right" [attr.x]="m.x - ch.slot / 2" [attr.y]="H - 10" [attr.width]="ch.slot" height="6" />
+          }
+        }
+      </svg>
+      <div class="cp-xaxis">
+        <span>{{ firstMoment() }}</span>
+        <span>{{ lastMoment() }}</span>
+      </div>
+    </div>
+    <div class="cp-legend">
+      <span class="cp-key up">{{ T().candles.legendUp }}</span>
+      <span class="cp-key down">{{ T().candles.legendDown }}</span>
+      <span class="cp-key b0">{{ T().candles.parts.train }}</span>
+      <span class="cp-key b1">{{ T().candles.parts.val }}</span>
+      <span class="cp-key b2">{{ T().candles.parts.test }}</span>
+      <span class="cp-key b3">{{ T().candles.parts.gap }}</span>
+      <span class="cp-key win">{{ T().candles.legendWindow }}</span>
+      @if (pred()) {
+        <span class="cp-key right">{{ T().candles.right }}</span>
+        <span class="cp-key wrong">{{ T().candles.wrong }}</span>
+      }
+    </div>
+  }
+
+  <div class="cp-pred">
+    <button type="button" class="btn primary sm cp-predict" [disabled]="!canPredict() || predBusy() || !info()"
+      [title]="T().candles.predictTitle" (click)="predict.emit()">
+      {{ predBusy() ? T().candles.predicting : T().candles.predict }}
+    </button>
+    @if (!canPredict()) {
+      <span class="f-help">{{ T().candles.trainFirst }}</span>
+    }
+  </div>
+  @if (predError()) {
+    <div class="callout err cp-pred-err">{{ predError() }}</div>
+  }
+  @if (pred(); as p) {
+    <div class="callout cp-note" [class.ok]="p.verdict === 'beats'" [class.warn]="p.verdict === 'chance' || p.verdict === 'worse'">
+      {{ p.note }}
+    </div>
+    @for (w of p.warnings; track w) {
+      <div class="callout warn cp-pred-warn">{{ w }}</div>
+    }
+    @if (matrix(); as m) {
+      <table class="cp-matrix">
+        <tr>
+          <th>{{ T().candles.matrix }}</th>
+          @for (c of p.classes ?? []; track c) {
+            <th>{{ c }}</th>
+          }
+        </tr>
+        @for (row of m; track $index; let a = $index) {
+          <tr>
+            <th>{{ p.classes?.[a] }}</th>
+            @for (v of row; track $index; let b = $index) {
+              <td [class.diag]="a === b">{{ v | number : undefined : loc() }}</td>
+            }
+          </tr>
+        }
+      </table>
+    }
+  }
+</div>

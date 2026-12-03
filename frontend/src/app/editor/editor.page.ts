@@ -154,7 +154,8 @@ import {
   wrapInRepeat,
 } from '../core/graph-edit';
 import { History } from '../core/history';
-import type { ColumnMapping, DataTable } from '../core/graph.models';
+import type { CandlePredictions, CandleSettings, ColumnMapping, DataTable } from '../core/graph.models';
+import { DEFAULT_CANDLES, candleSettings as readCandleSettings, candleTableParts, sameCandles } from '../core/candles';
 import {
   checkWiring,
   defaultMapping,
@@ -165,6 +166,7 @@ import {
   wiringOk,
   wiringSummary,
 } from '../core/mapping';
+import { CandlePanel } from './candle-panel';
 import { DataSheet, type GraphFix } from './data-sheet';
 import { pictureUrl } from './pictures';
 import { cheatSheet, matchShortcut, worksWhileTyping } from '../core/shortcuts';
@@ -347,7 +349,7 @@ export function fitNote(o: ConnectionOptions): { text: string; kind: 'ok' | 'ada
   standalone: true,
   // Stage 22: the design system replaces Ionic's widgets (tokens: src/theme/tokens.css,
   // shared components: src/styles.scss) — the page is plain, themable HTML.
-  imports: [CommonModule, DataSheet],
+  imports: [CommonModule, DataSheet, CandlePanel],
   templateUrl: './editor.page.html',
   styleUrls: [
     './editor.page.scss',
@@ -602,6 +604,17 @@ export class EditorPage {
     this.customMapping();
     return ++this.dataSeq;
   });
+  // ---- your table as price candles (Stage 30) ----
+  /** how the "candles" dataset reads your table (the same table as Your data) */
+  candleSettings = signal<CandleSettings>(readCandleSettings(null));
+  /** what the run trained last says over the held-out period, while it is asked, and why it could not */
+  candlePred = signal<CandlePredictions | null>(null);
+  candlePredBusy = signal(false);
+  candlePredError = signal<string | null>(null);
+  /** the table's columns, to choose the candles' columns from */
+  tableColumns = computed(() => this.customTable()?.columns.map((c) => c.name) ?? []);
+  /** the run the period's predictions come from: the last training on candles */
+  candleRun = computed(() => (this.dataset() === 'candles' ? (this.trainResult()?.run_id ?? null) : null));
   /** a built-in dataset in the Data window: the network it is shown for */
   dataSpec = signal<GraphSpec | null>(null);
   private previewTimer: ReturnType<typeof setTimeout> | null = null;
@@ -744,7 +757,13 @@ export class EditorPage {
   canTry = computed(() => {
     const t = this.trainResult();
     const r = this.tryRun();
-    return !!t && !!r && (t.task === 'classification' || t.task === 'regression') && !TOKEN_DATASETS.includes(r.dataset);
+    return (
+      !!t &&
+      !!r &&
+      (t.task === 'classification' || t.task === 'regression') &&
+      !TOKEN_DATASETS.includes(r.dataset) &&
+      r.dataset !== 'candles' // Stage 30: a window of scaled candles is no row to type in — the chart shows the period
+    );
   });
   /** Mistakes and activations: a classifier's (Stage 28: a number to predict has no classes to mix up). */
   canInspect = computed(() => this.canTry() && this.trainResult()?.task === 'classification');
@@ -792,9 +811,22 @@ export class EditorPage {
     effect(() => {
       this.dataKey(); // only an edit of the table or its wiring runs this (opening the window previews itself)
       const ready = this.customReady();
+      this.candleSettings(); // Stage 30: and how the candles are read
+      if (untracked(() => this.dataset()) === 'candles') this.netInfo(); // and what the network takes: the facts are its own
       untracked(() => {
         if (this.previewTimer) clearTimeout(this.previewTimer);
         this.previewTimer = null;
+        if (this.dataModalOpen() && this.dataset() === 'candles') {
+          this.candlePred.set(null); // it spoke of other windows
+          this.candlePredError.set(null);
+          if (!this.customTable()?.rows.length) {
+            this.dataPreview.set(null);
+            this.customParts.set(null);
+            return;
+          }
+          this.previewTimer = setTimeout(() => this.previewData(), 400);
+          return;
+        }
         if (!this.dataModalOpen() || this.dataset() !== 'custom') return;
         if (!ready) {
           this.customParts.set(null);
@@ -1355,7 +1387,8 @@ export class EditorPage {
         this.samples(),
         this.valFraction(),
         this.testFraction(),
-        this.dataset() === 'custom' ? this.dataKey() : 0, // Stage 28: your table and its wiring
+        this.dataset() === 'custom' || this.dataset() === 'candles' ? this.dataKey() : 0, // Stage 28: your table and its wiring
+        this.dataset() === 'candles' ? JSON.stringify(this.candleSettings()) : '', // Stage 30: read as candles
         this.textData().length,
         this.dataset() === 'text' ? `${this.tokenizer()}:${this.bpeVocab()}` : '', // Stage 29
       ],
@@ -3209,6 +3242,11 @@ export class EditorPage {
       train.tokenizer = this.tokenizer(); // Stage 29
       train.bpe_vocab = this.bpeVocab();
     }
+    if (this.dataset() === 'candles') {
+      // Stage 30: your table, read as price candles
+      if (this.customTable()) train.table = this.customTable()!;
+      train.candles = this.candleSettings();
+    }
     if (this.saveCheckpoint()) train.checkpoint = true;
     if (this.resumeCheckpoint()) train.resume = true;
     // The GPU only where this backend has one: a project saved on a CUDA machine still trains elsewhere.
@@ -3238,6 +3276,7 @@ export class EditorPage {
     if (this.tokenizer() !== 'char') t.tokenizer = this.tokenizer(); // Stage 29: BPE, and its size
     if (this.bpeVocab() !== 512) t.bpe_vocab = this.bpeVocab();
     if (this.customMapping()) t.mapping = this.customMapping()!; // Stage 28: your wiring (none: the default rule)
+    if (!sameCandles(this.candleSettings(), DEFAULT_CANDLES)) t.candles = this.candleSettings(); // Stage 30
     if (this.saveCheckpoint()) t.checkpoint = true;
     if (this.resumeCheckpoint()) t.resume = true;
     if (this.device() !== 'cpu') t.device = this.device();
@@ -3500,7 +3539,13 @@ export class EditorPage {
       this.runError.set(this.T().msg.addText);
       return;
     }
+    if (this.dataset() === 'candles' && !this.customTable()?.rows.length) {
+      this.runError.set(this.T().candles.needTable);
+      return;
+    }
     this.genResult.set(null);
+    this.candlePred.set(null); // Stage 30: they spoke of the run before
+    this.candlePredError.set(null);
     this.busy.set(true);
     this.runError.set(null);
     this.runErrorInfo.set(null);
@@ -3513,7 +3558,10 @@ export class EditorPage {
     this.drawResult.set(null);
     this.drawError.set(null);
     const spec = this.toSpec();
-    this.liveR2.set(this.dataset() === 'custom' && this.customTask() === 'regression');
+    this.liveR2.set(
+      (this.dataset() === 'custom' && this.customTask() === 'regression') ||
+        (this.dataset() === 'candles' && this.candleSettings().target === 'return'), // Stage 30: a return is a number
+    );
     this.stepBatch.reset();
     const epochs = this.epochs();
     const batch = this.batchSize();
@@ -3593,6 +3641,8 @@ export class EditorPage {
     if (!id) return;
     this.dataset.set(id);
     this.trainResult.set(null);
+    this.candlePred.set(null);
+    this.candlePredError.set(null);
   }
 
   datasetInfo(id: string) {
@@ -3617,7 +3667,38 @@ export class EditorPage {
       if (this.textData().trim()) this.previewData();
       return;
     }
+    if (this.dataset() === 'candles') {
+      // Stage 30: the candles come from your table: open a CSV first
+      this.overlayBusy.set(false);
+      if (this.customTable()?.rows.length) this.previewData();
+      return;
+    }
     this.previewData();
+  }
+
+  /** Stage 30 — what the run trained last says over the held-out period, window by window, next to what happened. */
+  predictCandles(): void {
+    const run = this.candleRun();
+    if (!run) return;
+    this.candlePredBusy.set(true);
+    this.candlePredError.set(null);
+    this.api.candlePredict(this.toSpec(), run).subscribe({
+      next: (r) => {
+        this.candlePred.set(r);
+        this.candlePredBusy.set(false);
+      },
+      error: (e) => {
+        this.candlePred.set(null);
+        this.candlePredError.set(this.errMsg(e));
+        this.candlePredBusy.set(false);
+      },
+    });
+  }
+
+  /** Stage 30 — from the training results: the Data window with its candle chart, and the period's predictions. */
+  showCandlePeriod(): void {
+    this.openData();
+    this.predictCandles();
   }
 
   // ------------------------------------------------ Your text (Stage 18)
@@ -3769,7 +3850,10 @@ export class EditorPage {
         this.overlayBusy.set(false);
         // Stage 27: your rows' parts; a built-in dataset opens as a table for this very network
         if (p.dataset === 'custom') this.customParts.set(p.parts ?? null);
-        else this.dataSpec.set(spec);
+        else if (p.dataset === 'candles') {
+          // Stage 30: a table row's part is its candle's, as a window's end
+          this.customParts.set(p.candles ? candleTableParts(p.candles, this.customTable()?.rows.length ?? 0) : null);
+        } else this.dataSpec.set(spec);
       },
       error: (e) => {
         this.dataPreview.set(null);
@@ -4288,6 +4372,9 @@ export class EditorPage {
     this.samples.set(num(t.samples, 512));
     this.customTable.set(s.table); // Stage 27: your data is the project's table
     this.customMapping.set(t.mapping && typeof t.mapping === 'object' ? structuredClone(t.mapping) : null); // Stage 28
+    this.candleSettings.set(readCandleSettings(t.candles)); // Stage 30
+    this.candlePred.set(null);
+    this.candlePredError.set(null);
     this.customParts.set(null);
     this.textData.set(typeof t.text === 'string' ? t.text : '');
     this.tokenizer.set(t.tokenizer === 'bpe' ? 'bpe' : 'char'); // Stage 29

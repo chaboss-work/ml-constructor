@@ -131,11 +131,60 @@ class FakeApi {
     const text = 'The first page of the book. '.repeat(50);
     return of({ ok: true, format: pdf ? 'pdf' : 'docx', text, chars: text.length, pages: pdf ? 12 : null, truncated: false });
   }
+  /** Stage 30 — what /candles/predict was asked, and what it says against the baseline */
+  candlesAsked: { spec: GraphSpec; runId: string }[] = [];
+  candleVerdict: 'beats' | 'chance' | 'worse' = 'beats';
+  candlePredict(spec: GraphSpec, runId: string) {
+    this.candlesAsked.push({ spec, runId });
+    // the test part's windows (as candlePreview marks them): right, wrong, right, …
+    const n = spec.train?.table?.rows.length ?? 0;
+    const ends = Array.from({ length: n }, (_, k) => k).filter((k) => k >= Math.floor(n * 0.8) && k < n - 1);
+    const actual = ends.map((k) => k % 2);
+    const predicted = ends.map((k, i) => (i % 3 === 1 ? 1 - (k % 2) : k % 2));
+    const right = predicted.filter((p, i) => p === actual[i]).length / ends.length;
+    return of({
+      ok: true, run_id: runId, part: 'test' as const, ends, actual, predicted, confidence: ends.map(() => 0.6), classes: ['down', 'up'],
+      accuracy: right, baseline: 0.5, baseline_class: 'down', r2: null, mae: null, sign_right: null,
+      note: `${Math.round(100 * right)}% right over the test period; always «down» would be right 50% of the time.`, warnings: [],
+      verdict: this.candleVerdict,
+    });
+  }
+  /** Stage 30 — your table read as candles, as the backend would tell it (60 hourly candles: the first ten
+   * end no window, then training, one left out, new data, one left out, the test; the last has no label) */
+  candlePreview(spec: GraphSpec) {
+    const rows = (spec.train?.table?.rows ?? []) as number[][];
+    const n = rows.length;
+    const part = (k: number) =>
+      k < 10 || k === n - 1 ? -1 : k < Math.floor(n * 0.6) ? 0 : k === Math.floor(n * 0.6) ? 3 : k < Math.floor(n * 0.8) - 1 ? 1 : k === Math.floor(n * 0.8) - 1 ? 3 : 2;
+    const parts = Array.from({ length: n }, (_, k) => part(k));
+    const counts = [0, 1, 2].map((p) => [parts.filter((x, k) => x === p && k % 2 === 0).length, parts.filter((x, k) => x === p && k % 2 === 1).length]);
+    const span = (p: number) => {
+      const ks = parts.map((x, k) => (x === p ? k : -1)).filter((k) => k >= 0);
+      return ks.length ? [rows[ks[0]][0] * 1000, rows[ks.at(-1)!][0] * 1000] : null;
+    };
+    const c = spec.train!.candles!;
+    return {
+      dataset: 'candles', dataset_name: 'Candles', description: 'price candles', input_shape: [c.lookback * c.features.length], dtype: 'float32',
+      num_classes: 2, num_samples: parts.filter((x) => x >= 0 && x < 3).length, feature_count: c.lookback * c.features.length, rows: [],
+      train_samples: counts[0][0] + counts[0][1], val_samples: counts[1][0] + counts[1][1], test_samples: counts[2][0] + counts[2][1],
+      task: c.target === 'return' ? 'regression' : 'classification', classes: c.target === 'return' ? null : ['down', 'up'],
+      features: c.features, parts: null,
+      candles: {
+        columns: { time: c.time ?? 'time', clock: null, open: 'open', high: 'high', low: 'low', close: 'close', volume: 'volume' },
+        candles: n, bad: 0, dupes: 0, unsorted: false, step_ms: 3_600_000, gaps: 1, longest_gap: 3, gap_list: [[30, 3]],
+        order: rows.map((_, k) => k), targets: rows.map((_, k) => (k === n - 1 ? null : k % 2)), window_parts: parts,
+        windows: 49, used: 49, gap_windows: 0, purged: 2, features: c.features, classes: ['down', 'up'], class_counts: counts,
+        part_times: [span(0), span(1), span(2)], warnings: ['Gaps in time: 1, the longest 3 candles long; 0 windows across them left out.'],
+        t: rows.map((r) => r[0] * 1000), o: rows.map((r) => r[1]), h: rows.map((r) => r[2]), l: rows.map((r) => r[3]), c: rows.map((r) => r[4]),
+      },
+    };
+  }
   /** Stage 27 — what the data preview and /data/table were asked */
   previewed: GraphSpec[] = [];
   tabled: Record<string, unknown>[] = [];
   dataPreview(spec: GraphSpec) {
     this.previewed.push(spec);
+    if (spec.train?.dataset === 'candles') return of(this.candlePreview(spec)); // Stage 30
     if (spec.train?.dataset === 'text') {
       // Stage 29: the text cut as the backend would — a character each, or words with the space before them
       const text = spec.train.text ?? '';
@@ -207,9 +256,10 @@ class FakeApi {
       ? [{ code: 'custom_missing', severity: 'error', category: 'data', title: 'No rows yet', message: 'the custom dataset needs rows', why: '', todo: '',
            terms: {}, node_id: null, edge: null, inner: null, param: null, fixes: [] }]
       : [];
-    // Stage 28: on your table, the Output's shape — what the wiring's checks compare the classes with
+    // Stage 28: on your table, the Output's shape — what the wiring's checks compare the classes with (Stage 30: and
+    // the candles' panel the outputs a direction needs)
     const shapes: Record<string, number[]> = {};
-    if (custom) {
+    if (custom || spec.train?.dataset === 'candles') {
       for (const out of spec.nodes.filter((n) => n.type === 'Output')) {
         const src = spec.edges.find((e) => e[1] === out.id)?.[0];
         const lin = spec.nodes.find((n) => n.id === src && n.type === 'Linear');
@@ -1533,6 +1583,177 @@ describe('bigger texts: BPE, documents, top-k and top-p (Stage 29)', () => {
     expect(text('.tok-stats')).toBe(`· ${WORDS.length} токен · по ${(STORY.length / WORDS.length).toFixed(1).replace('.', ',')} симв. на токен`);
     expect(text('.fit-vocab')).toBe('Подогнать словарь (300)');
     expect(text('.text-file')).toBe('Открыть .txt, PDF или DOCX');
+    (host.querySelector('.lang-seg button[lang="en"]') as HTMLButtonElement).click();
+    await settle();
+  });
+});
+
+describe('price candles (Stage 30)', () => {
+  type Snap = { snapshot(): EditorSnapshot; applySnapshot(s: EditorSnapshot): void; toSpec(): GraphSpec };
+  type Remember = { rememberRun(r: unknown, spec: GraphSpec): void };
+  const page = () => ed as unknown as Snap;
+  const text = (sel: string, scope: ParentNode = host) => (scope.querySelector(sel)?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  /** 60 hourly candles, as a CSV of an exchange gives them */
+  const CANDLES = {
+    columns: ['time', 'open', 'high', 'low', 'close', 'volume'].map((name) => ({ name, type: 'number' as const })),
+    rows: Array.from({ length: 60 }, (_, k) => {
+      const o = 100 + Math.sin(k / 4) * 5;
+      const c = o + (k % 2 ? 1.5 : -1.5);
+      return [1_704_067_200 + 3600 * k, o, Math.max(o, c) + 0.5, Math.min(o, c) - 0.5, c, 100 + k];
+    }),
+  };
+  /** a small network on candles: a window of 32 × 4 numbers in, a score for down and up out */
+  async function onCandles(width = 128): Promise<void> {
+    const s = page().snapshot();
+    page().applySnapshot({
+      ...s,
+      nodes: [
+        { id: 'in', type: 'Input', x: 40, y: 20, params: { shape: [width] } },
+        { id: 'fc', type: 'Linear', x: 40, y: 120, params: { out_features: 2 } },
+        { id: 'out', type: 'Output', x: 40, y: 220, params: {} },
+      ],
+      edges: [{ source: 'in', target: 'fc' }, { source: 'fc', target: 'out' }],
+      train: { ...s.train, dataset: 'candles' },
+      table: structuredClone(CANDLES),
+    });
+    await settle();
+  }
+  async function openCandles(): Promise<void> {
+    ed.openData();
+    await settle();
+  }
+  const select = (sel: string) => host.querySelector(sel) as HTMLSelectElement;
+  function choose(sel: string, value: string): void {
+    const el = select(sel);
+    el.value = value;
+    el.dispatchEvent(new Event('change'));
+  }
+
+  it('reads your table as candles: the columns and the window go to the backend, the chart shows the candles and the split', async () => {
+    await onCandles();
+    await openCandles();
+    const sent = api.previewed.at(-1)!.train;
+    expect(sent.dataset).toBe('candles');
+    expect(sent.table!.rows.length).toBe(60); // the same table as Your data
+    expect(sent.candles).toMatchObject({ lookback: 32, features: ['ret', 'range', 'vol', 'rsi'], period: 14, horizon: 1, target: 'direction' });
+    expect(text('.cp-honest')).toContain('not financial advice');
+    expect(text('.cp-role[data-role="close"] option')).toBe('found: close');
+    expect([text('.cp-fit span'), text('.cp-ok')]).toEqual(['A window: 32 × 4 = 128 numbers (candles × features)', 'the Input fits']);
+    expect(text('.cp-facts')).toContain('60 candles');
+    expect(text('.cp-facts')).toContain('one every 1 h');
+    expect(text('.cp-facts')).toContain('1 gap in time (the longest: 3 candles)');
+    expect(host.querySelectorAll('.cp-part').length).toBe(3);
+    expect(text('.cp-part.p2')).toMatch(/^test .+ — .+ · down \d+ · up \d+$/);
+    expect(text('.cp-warn')).toContain('Gaps in time');
+    expect(host.querySelectorAll('.cp-body').length).toBe(60); // every candle in view (120 fit)
+    expect(host.querySelectorAll('.cp-body.up').length).toBe(30);
+    expect(host.querySelectorAll('.cp-band.b2').length).toBe(1);
+    expect(host.querySelectorAll('.cp-band.b3').length).toBe(2); // the windows left out between the parts
+    expect(host.querySelectorAll('.cp-lab').length).toBe(49); // every window's label, the left-out ones too
+    // the table below is the candles' own: no wiring of Your data, each row with its part
+    expect(host.querySelector('.ds-show-wiring')).toBeNull();
+    expect([...host.querySelectorAll('.ds-view-btn, .ds-views button')].map((b) => b.textContent!.trim())).not.toContain('Wiring');
+    expect(ed.customParts()!.filter((p) => p === 2).length).toBe(api.candlePreview(api.previewed.at(-1)!).test_samples);
+    // the window under the pointer: the candles it reads, the candle its label looks at
+    const svg = host.querySelector('.cp-plot') as SVGElement;
+    Object.defineProperty(svg, 'getBoundingClientRect', { value: () => ({ left: 0, top: 0, width: 600, height: 230, right: 600, bottom: 230 }) });
+    svg.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 455 })); // candle 45
+    await settle();
+    expect(text('.cp-hover')).toMatch(/^Window up to .+ → up after 1 candle$/);
+    expect(host.querySelector('.cp-window')).not.toBeNull();
+    expect(host.querySelector('.cp-target-line')).not.toBeNull();
+    svg.dispatchEvent(new MouseEvent('mouseleave'));
+    await settle();
+    expect(host.querySelector('.cp-window')).toBeNull();
+  });
+
+  it('changes the window and the label — the preview follows, and one click fits the Input', async () => {
+    await onCandles();
+    await openCandles();
+    choose('.cp-lookback', '8');
+    await new Promise((r) => setTimeout(r, 450)); // the preview waits for the editing to stop
+    await settle();
+    expect(api.previewed.at(-1)!.train.candles!.lookback).toBe(8);
+    expect(text('.cp-fit')).toContain('A window: 8 × 4 = 32 numbers');
+    expect(text('.cp-fit')).toContain('the Input takes 128');
+    (host.querySelector('.cp-feat[data-feature="ema"]') as HTMLButtonElement).click();
+    choose('.cp-threshold', '0.2');
+    choose('.cp-horizon', '3');
+    await new Promise((r) => setTimeout(r, 450));
+    await settle();
+    expect(api.previewed.at(-1)!.train.candles).toMatchObject({ features: ['ret', 'range', 'vol', 'rsi', 'ema'], threshold: 0.2, horizon: 3 });
+    expect(text('.cp-fit')).toContain('A window: 8 × 5 = 40 numbers');
+    expect(text('.cp-fit-out')).toContain('The last layer gives 2 outputs, and this needs 3'); // down, flat, up
+    const asked = api.previewed.length;
+    (host.querySelector('.cp-fix-seq') as HTMLButtonElement).click();
+    await settle();
+    expect(ed.nodes().find((n) => n.id === 'in')!.params['shape']).toEqual([8, 5]);
+    await new Promise((r) => setTimeout(r, 450)); // the facts are the network's: the preview follows its Input
+    await settle();
+    expect(api.previewed.length).toBeGreaterThan(asked);
+    (host.querySelector('.cp-fix-out') as HTMLButtonElement).click();
+    await settle();
+    expect(ed.nodes().find((n) => n.id === 'fc')!.params['out_features']).toBe(3);
+    (host.querySelector('.cp-ret') as HTMLButtonElement).click();
+    await settle();
+    expect(host.querySelector('.cp-threshold')).toBeNull(); // a return has no flat, but an error to learn by
+    expect([...host.querySelectorAll('.cp-loss button')].map((b) => b.textContent!.trim())).toEqual(['squared (MSE)', 'absolute (MAE)']);
+    // the candles are kept with the project, and opened back from it
+    const file = toProjectFile(page().snapshot());
+    expect(file.train['candles']).toMatchObject({ lookback: 8, horizon: 3, threshold: 0.2, target: 'return' });
+    page().applySnapshot({ ...fromProjectFile(JSON.parse(JSON.stringify(file))) });
+    await settle();
+    expect(ed.candleSettings()).toMatchObject({ lookback: 8, horizon: 3, target: 'return' });
+    expect(page().toSpec().train.candles!.target).toBe('return');
+    ed.setDataset('blobs');
+    expect(page().toSpec().train.candles).toBeUndefined(); // only the candles' own setting
+  });
+
+  it('predicts the held-out period after training: right and wrong on the chart, the note, the matrix — Try it stays off', async () => {
+    await onCandles();
+    await openCandles();
+    expect((host.querySelector('.cp-predict') as HTMLButtonElement).disabled).toBe(true); // nothing trained yet
+    ed.closeData();
+    const spec = page().toSpec();
+    const result = { run_id: 'c1', task: 'classification', final_accuracy: 0.7, final_val_accuracy: 0.6, final_loss: 0.6, steps: 10 };
+    (ed as unknown as Remember).rememberRun(result, spec);
+    ed.trainResult.set(result as never);
+    await settle();
+    expect(host.querySelector('.try-box')).toBeNull(); // a window of scaled candles is no row to type in
+    (host.querySelector('.candle-show') as HTMLButtonElement).click();
+    await settle();
+    expect(api.candlesAsked.at(-1)!.runId).toBe('c1');
+    expect(api.candlesAsked.at(-1)!.spec.train.candles!.lookback).toBe(32);
+    const marks = host.querySelectorAll('.cp-mark');
+    expect(marks.length).toBe(11); // the test windows in view
+    expect(host.querySelectorAll('.cp-mark.right').length).toBe(7);
+    expect(text('.cp-note')).toBe('64% right over the test period; always «down» would be right 50% of the time.');
+    expect(host.querySelector('.cp-note')!.classList.contains('ok')).toBe(true);
+    expect([...host.querySelectorAll('.cp-matrix td')].map((td) => td.textContent!.trim())).toEqual(['4', '2', '2', '3']);
+    expect(text('.cp-legend')).toContain('right');
+    api.candleVerdict = 'chance'; // a gap within chance is no success: told in yellow, not green
+    (host.querySelector('.cp-predict') as HTMLButtonElement).click();
+    await settle();
+    expect(host.querySelector('.cp-note')!.classList.contains('warn')).toBe(true);
+    expect(host.querySelector('.cp-note')!.classList.contains('ok')).toBe(false);
+    // a change of the candles makes them speak of other windows: they go
+    choose('.cp-horizon', '2');
+    await settle();
+    expect(host.querySelector('.cp-note')).toBeNull();
+  });
+
+  it('speaks Russian', async () => {
+    (host.querySelector('.lang-seg button[lang="ru"]') as HTMLButtonElement).click();
+    await settle();
+    await onCandles();
+    await openCandles();
+    expect(text('.cp-honest')).toContain('не финансовый совет');
+    expect([text('.cp-fit span'), text('.cp-ok')]).toEqual(['Окно: 32 × 4 = 128 чисел (свечи × признаки)', 'вход подходит']);
+    expect(text('.cp-facts')).toContain('60 свечей');
+    expect(text('.cp-facts')).toContain('по одной каждые 1 ч');
+    expect(text('.cp-feat[data-feature="ret"]')).toBe('доходность');
+    expect([text('.cp-dir'), text('.cp-ret')]).toEqual(['направление', 'доходность, %']);
+    expect(text('.cp-predict')).toBe('Предсказать отложенный период');
     (host.querySelector('.lang-seg button[lang="en"]') as HTMLButtonElement).click();
     await settle();
   });

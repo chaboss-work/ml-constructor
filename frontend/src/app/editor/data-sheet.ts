@@ -155,6 +155,8 @@ export class DataSheet {
   readonly net = input<NetInfo | null>(null);
   /** a wiring fix that changes the graph (the Input's shape, the last layer's outputs) */
   readonly graphFix = output<GraphFix>();
+  /** Stage 30 — false: the table is read another way (as candles), so it has no wiring of its own here */
+  readonly wired = input<boolean>(true);
   readonly SCALES = SCALES;
   readonly ENCODES = ENCODES.filter((e) => e !== 'auto');
   readonly FILLS = FILLS;
@@ -306,6 +308,7 @@ export class DataSheet {
   readonly rowH = computed(() => (this.hasPictures() ? PIC_ROW_H : ROW_H));
   readonly labelCol = computed(() => {
     if (this.remote()) return this.meta()?.label_column ?? null;
+    if (!this.wired()) return null; // Stage 30: candles have no label column
     const n = this.columns().length;
     return n >= 2 ? n - 1 : null;
   });
@@ -314,7 +317,7 @@ export class DataSheet {
     return this.remote() && j !== null ? (this.meta()?.columns[j]?.classes ?? null) : null;
   });
   readonly views = computed<SheetView[]>(() => {
-    const out: SheetView[] = this.remote() ? ['table'] : ['table', 'wiring'];
+    const out: SheetView[] = this.remote() || !this.wired() ? ['table'] : ['table', 'wiring'];
     if (this.hasPictures()) out.push('grid');
     if (!this.remote() && this.columns().some((c) => c.type === 'number')) out.push('chart');
     out.push('columns');
@@ -403,11 +406,11 @@ export class DataSheet {
   readonly wiring = computed<ColumnMapping>(() => this.mapping() ?? defaultMapping(this.table()));
   readonly summary = computed(() => {
     const t = this.table();
-    return t && !this.remote() ? wiringSummary(t, this.wiring()) : null;
+    return t && !this.remote() && this.wired() ? wiringSummary(t, this.wiring()) : null;
   });
   readonly issues = computed<WiringIssue[]>(() => {
     const t = this.table();
-    return t && !this.remote() && t.columns.length ? checkWiring(t, this.wiring(), this.net()) : [];
+    return t && !this.remote() && this.wired() && t.columns.length ? checkWiring(t, this.wiring(), this.net()) : [];
   });
   readonly errors = computed(() => this.issues().filter((i) => i.level === 'error'));
   /** the columns neither feeding the Input nor the target */

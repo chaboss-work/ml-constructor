@@ -22,6 +22,7 @@ from .builder import build_model, connection_options
 from .diagnostics import describe_error, diagnose, error_catalog, lint
 from .fixes import apply_fix
 from .datasets import list_datasets, make_dataset, make_rows, split_indices, split_parts, split_rows
+from .documents import MAX_DOCUMENT_BYTES, extract_text  # Stage 29: a PDF or DOCX as text
 from .example_text import EXAMPLE_TEXT
 from .export import generate_pytorch
 from .projects import (
@@ -59,9 +60,11 @@ from .weights import MAX_WEIGHTS_BYTES, RunNotFound, read_weights, run_path, wei
 __version__ = "0.1.0"
 #: The latest stage whose HTTP contract this backend serves (``GET /health`` reports
 #: it), so the editor can tell when the server runs an older backend than the page.
-API_LEVEL = 28
+API_LEVEL = 29
 
 __all__ = [
+    "extract_text",
+    "MAX_DOCUMENT_BYTES",
     "build_model",
     "connection_options",
     "diagnose",

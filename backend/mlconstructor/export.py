@@ -457,16 +457,19 @@ if __name__ == "__main__":
 '''
 
 # Stage 18 — your text: the rows come from the text; after training the model writes.
+# Stage 29 — its tokens: characters or BPE pieces learned from the text (TOKENIZER, BPE_SIZE).
 _TEXT_DATA_SRC = '''
 def make_data(n, in_shape, num_classes, seed=0):
-    return text_windows(TEXT, in_shape[0], num_classes, n, seed)
+    return text_windows(TEXT, in_shape[0], num_classes, n, seed, TOKENIZER, BPE_SIZE)
 '''
 
 _TEXT_MAIN = '''
-def write(model, prompt="", steps=200, temperature=0.8):
-    \"\"\"Continue a prompt with the trained model, one character at a time.\"\"\"
-    vocab = text_vocab(TEXT, _num_classes(model))
-    return generate_text(model, vocab, IN_SHAPE[0], prompt or TEXT[: IN_SHAPE[0]], steps, temperature)
+def write(model, prompt="", steps=200, temperature=0.8, top_k=0, top_p=1.0):
+    \"\"\"Continue a prompt with the trained model, one token at a time (top_k / top_p: draw only
+    among the k most likely tokens, and the most likely that make up p of the chances).\"\"\"
+    vocab, merges = text_tokens(TEXT, _num_classes(model), TOKENIZER, BPE_SIZE)
+    return generate_text(model, vocab, IN_SHAPE[0], prompt or TEXT[: IN_SHAPE[0]], steps, temperature, 0, merges,
+                         top_k, top_p)
 
 
 if __name__ == "__main__":
@@ -646,9 +649,13 @@ if __name__ == "__main__":
 
 
 def _text_src() -> str:
-    parts = ['UNKNOWN = "\\ufffd"']
-    for fn in (TEXTMOD.text_vocab, TEXTMOD.encode_text, TEXTMOD.decode_text, TEXTMOD.text_block,
-               TEXTMOD.text_windows, TEXTMOD.generate_text):
+    """The text functions, copied as they are: the export cuts and writes like the app."""
+    source = inspect.getsource(TEXTMOD)
+    piece = next(line for line in source.splitlines() if line.startswith("PIECE = "))
+    parts = ['UNKNOWN = "\\ufffd"', piece]
+    for fn in (TEXTMOD.text_vocab, TEXTMOD.text_pieces, TEXTMOD.bpe_learn, TEXTMOD.bpe_cut, TEXTMOD.text_tokens,
+               TEXTMOD.encode_text, TEXTMOD.text_ids, TEXTMOD.decode_text, TEXTMOD.text_block, TEXTMOD.text_windows,
+               TEXTMOD.pick_token, TEXTMOD.generate_text):
         parts.append(inspect.getsource(fn).strip("\n"))
     return "\n\n\n".join(parts)
 
@@ -734,7 +741,7 @@ def generate_pytorch(spec: GraphSpec, include_training: bool = True) -> str:
     if "LLM" in needs or "GEN" in needs or generative:
         out.append("import torch.nn.functional as F")
     if include_training and spec.train.dataset == "text" and (spec.train.text or "").strip():
-        out.insert(out.index("import torch"), "from collections import Counter\n")
+        out.insert(out.index("import torch"), "import heapq\nimport re\nfrom collections import Counter, defaultdict\n")
     if "PositionalEncoding" in needs or "GEN" in needs or generative:
         out.append("import math")
     out.append("")
@@ -837,13 +844,16 @@ def generate_pytorch(spec: GraphSpec, include_training: bool = True) -> str:
             rows, regression = _wired_rows(spec, in_shape)
         text = spec.train.text or ""
         if ds.id == "text" and text.strip():  # Stage 18
-            comment = "# ---- training on your text: one character = one token ----"
+            comment = ("# ---- training on your text: one character = one token ----" if spec.train.tokenizer == "char"
+                       else "# ---- training on your text: BPE tokens, words and pieces of words learned from it ----")
             source = (
                 "TEXT = " + repr(text)
                 if len(text) <= _MAX_EMBEDDED_TEXT else
                 'TEXT = open("text.txt", encoding="utf-8").read()  # save your text as text.txt next to this file'
             )
-            data_block = source + "\n\n\n" + _text_src() + "\n\n\n" + _TEXT_DATA_SRC.strip("\n")
+            settings = (f"TOKENIZER = {spec.train.tokenizer!r}  # \"char\": one token per character; \"bpe\": pieces of words\n"
+                        f"BPE_SIZE = {int(spec.train.bpe_vocab)}  # how many tokens the BPE learns from the text")
+            data_block = source + "\n" + settings + "\n\n\n" + _text_src() + "\n\n\n" + _TEXT_DATA_SRC.strip("\n")
         elif ds.id == "custom" and regression:
             comment = ("# ---- your table predicts a number: the export trains classifiers so far — "
                        "synthetic 'blobs' as a placeholder ----")

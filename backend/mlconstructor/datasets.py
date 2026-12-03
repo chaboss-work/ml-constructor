@@ -21,6 +21,7 @@ import pickle
 import shutil
 import struct
 import tarfile
+import threading
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
@@ -33,7 +34,7 @@ from .i18n import tr
 from .mapping import wire
 from .schema import DatasetInfo, TrainSpec
 from .shapes import GraphError, Shape, numel
-from .text import text_vocab, text_windows
+from .text import text_ids, text_tokens, text_windows
 
 _MAX_CUSTOM_ROWS = 10000  # bound the payload / memory for pasted-or-uploaded data
 
@@ -146,6 +147,40 @@ def _check_text(in_shape: Shape, spec: TrainSpec) -> int:
     return length
 
 
+class _Recent(dict):
+    """Stage 29 — what tokenizing a text took (a learned BPE, the text's token ids), kept
+    for the next request on the same text: the newest few, safe across threads."""
+
+    def __init__(self, keep: int = 8):
+        super().__init__()
+        self.keep = keep
+        self.lock = threading.Lock()
+
+    def __setitem__(self, key, value):
+        with self.lock:
+            super().pop(key, None)
+            super().__setitem__(key, value)
+            while len(self) > self.keep:
+                super().__delitem__(next(iter(self)))
+
+    def get(self, key, default=None):
+        with self.lock:
+            return super().get(key, default)
+
+
+TOKENS = _Recent()
+
+
+def tokens_of(spec: TrainSpec, num_classes: int):
+    """Stage 29 — "Your text"'s vocabulary and merges, as the network takes them."""
+    return text_tokens(spec.text or "", num_classes, spec.tokenizer, spec.bpe_vocab, TOKENS)
+
+
+def token_ids(spec: TrainSpec, num_classes: int):
+    """Stage 29 — (vocab, merges, ids): "Your text" as the network's tokens."""
+    return text_ids(spec.text or "", num_classes, spec.tokenizer, spec.bpe_vocab, TOKENS)
+
+
 def _text(in_shape: Shape, num_classes: int, spec: TrainSpec, device):
     """Your text (Stage 18): a language model learns to continue it.
 
@@ -157,7 +192,16 @@ def _text(in_shape: Shape, num_classes: int, spec: TrainSpec, device):
     """
     text = spec.text or ""
     length = _check_text(in_shape, spec)
-    X, y, groups = text_windows(text, length, num_classes, int(spec.samples), int(spec.seed))
+    if spec.tokenizer == "bpe":  # Stage 29: a window of L tokens holds several characters each
+        tokens = int(token_ids(spec, num_classes)[2].numel())
+        need = 8 * (length + 1)
+        if tokens < need:
+            raise GraphError(
+                tr("the text is too short for windows of {length} tokens: it makes {tokens:,} tokens (BPE), and they need at least {need:,}. Paste more text, make the Input shorter, or read the text by characters", length=length, tokens=tokens, need=need),
+                code="text_too_short", facts={"tokens": tokens, "length": length},
+            )
+    X, y, groups = text_windows(text, length, num_classes, int(spec.samples), int(spec.seed),
+                                spec.tokenizer, spec.bpe_vocab, TOKENS)
     return X.to(device), y.to(device), groups
 
 
@@ -436,13 +480,24 @@ def make_rows(name: str, in_shape: Shape, num_classes: int, spec: TrainSpec, dev
     return (out[0], out[1], out[2] if len(out) > 2 else None)
 
 
+#: Stage 29 — how many of the text's first tokens the Data window shows, coloured
+PREVIEW_TOKENS = 400
+
+
 def text_stats(spec: TrainSpec, num_classes: int) -> dict:
     """Stage 18 — what the "Your text" dataset makes of the text: its length, its
-    different characters and how many of them get a token of their own."""
+    different characters and how many tokens the network takes. Stage 29: the tokenizer,
+    the text's length in tokens, the BPE's full size and the first tokens as cut."""
     text = spec.text or ""
-    distinct = len(set(text))
-    return {"text_chars": len(text), "distinct_chars": distinct,
-            "vocab_size": len(text_vocab(text, num_classes)) if text else 0}
+    out = {"text_chars": len(text), "distinct_chars": len(set(text)), "vocab_size": 0, "tokenizer": spec.tokenizer}
+    if not text:
+        return out
+    vocab, _merges, ids = token_ids(spec, num_classes)
+    out.update(vocab_size=len(vocab), text_tokens=int(ids.numel()),
+               token_pieces=[vocab[int(i)] for i in ids[:PREVIEW_TOKENS].tolist()])
+    if spec.tokenizer == "bpe":
+        out["bpe_size"] = len(text_tokens(text, spec.bpe_vocab, "bpe", spec.bpe_vocab, TOKENS)[0])
+    return out
 
 
 def split_parts(

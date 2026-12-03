@@ -149,6 +149,12 @@ class TrainSpec(BaseModel):
     #: Stage 18 — the text for the "text" dataset ("Your text"): a language model
     #: learns to continue it, one character at a time.
     text: str | None = Field(default=None, max_length=1_000_000)
+    #: Stage 29 — how "Your text" becomes tokens: one per character, or BPE — words and
+    #: pieces of words learned from the text itself.
+    tokenizer: Literal["char", "bpe"] = "char"
+    #: Stage 29 — how many tokens the BPE learns; the network takes as many of them as it
+    #: scores ("Fit vocabulary" in Data gives it all).
+    bpe_vocab: int = Field(default=512, ge=64, le=16384)
     #: Stage 20 — diffusion: steps in the noise schedule, steps the sampler takes to
     #: draw a picture, and how strongly a class steers it (classifier-free guidance;
     #: 1 = no extra push). Reconstruction: how its error is measured ("auto": cross-
@@ -591,6 +597,32 @@ class GenerateRequest(BaseModel):
     length: int = Field(default=200, ge=1, le=2000)
     temperature: float = Field(default=0.8, ge=0.0, le=5.0)
     seed: int = 0
+    #: Stage 29 — draw only among the k most likely tokens (0 = all) …
+    top_k: int = Field(default=0, ge=0, le=100_000)
+    #: … and the fewest most likely whose chances add up to p (1 = all)
+    top_p: float = Field(default=1.0, gt=0.0, le=1.0)
+
+
+class TextExtractRequest(BaseModel):
+    """Stage 29 — a document (PDF or DOCX, base64) to read as text for "Your text"."""
+
+    name: str = Field(default="", max_length=300)
+    data: str
+
+
+class TextExtractResult(BaseModel):
+    """The text a document holds, as "Your text" takes it."""
+
+    ok: bool = True
+    #: "pdf" or "docx"
+    format: str
+    text: str
+    #: the text's length in characters (before any cut)
+    chars: int
+    #: a PDF's pages
+    pages: int | None = None
+    #: the text was longer than "Your text" takes: its first 1,000,000 characters
+    truncated: bool = False
 
 
 class DrawRequest(BaseModel):
@@ -946,6 +978,13 @@ class DataPreview(BaseModel):
     text_chars: int | None = None
     distinct_chars: int | None = None
     vocab_size: int | None = None
+    #: Stage 29 — the tokenizer, the text's length in tokens, how many tokens the BPE
+    #: learned (all of them, whatever the network scores) and the text's first tokens
+    #: as they are cut (the Data window colours them)
+    tokenizer: str | None = None
+    text_tokens: int | None = None
+    bpe_size: int | None = None
+    token_pieces: list[str] | None = None
     #: Stage 27 — for your data: every row's part, in order (0 training, 1 validation,
     #: 2 test) — the editor's table shows it next to each row.
     parts: list[int] | None = None

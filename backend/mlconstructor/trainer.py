@@ -37,7 +37,7 @@ import torch.nn.functional as F
 
 from .i18n import N_, current_lang, plural, tr
 from .builder import build_model
-from .datasets import canonical_dataset_id, get_dataset, make_rows, split_rows, text_stats
+from .datasets import TOKENS, canonical_dataset_id, get_dataset, make_rows, split_rows, text_stats, tokens_of
 from .mapping import Fit, fit_of, mapping_of, wire
 from .generative import (
     EMA,
@@ -71,7 +71,7 @@ from .schema import (
     WeightsInfo,
 )
 from .shapes import GraphError, Shape, ShapeError, numel
-from .text import UNKNOWN, generate_text, text_vocab
+from .text import UNKNOWN, generate_text, text_tokens
 from .weights import arch_key, data_key, fit_state_dict, load_run, read_weights, save_run, weights_bytes
 from .watch import LayerWatch
 
@@ -160,9 +160,15 @@ def _split_warnings(spec: TrainSpec, n_rows: int, n_val: int, n_test: int, y: to
 
 
 def _text_warnings(spec: TrainSpec, num_classes: int) -> list[str]:
-    """Stage 18 — "Your text" with more characters than the network scores."""
+    """Stage 18 — "Your text" with more characters than the network scores. Stage 29 — a
+    BPE vocabulary larger than the network scores: it keeps the first tokens only."""
     if canonical_dataset_id(spec.dataset) != "text" or not spec.text:
         return []
+    if spec.tokenizer == "bpe":
+        full = len(text_tokens(spec.text, spec.bpe_vocab, "bpe", spec.bpe_vocab, TOKENS)[0])
+        if full <= num_classes:
+            return []
+        return [tr("Your BPE vocabulary has {full} tokens, but the network scores {num_classes}: it keeps the first {num_classes} (fewer whole words). Press \"Fit vocabulary\" in Data to give the network all {full}.", full=full, num_classes=num_classes)]
     distinct = len(set(spec.text))
     if distinct <= num_classes:
         return []
@@ -613,7 +619,7 @@ def data_preview(spec: GraphSpec, rows: int = 6) -> DataPreview:
     # Stages 15–16 — the same split as training: mark the validation and test rows.
     tr_idx, va_idx, te_idx = split_rows(y, groups, spec.train.val_fraction, spec.train.test_fraction, spec.train.seed)
     is_text = ds.id == "text"
-    vocab = text_vocab(spec.train.text or "", num_classes) if is_text else None
+    vocab = tokens_of(spec.train, num_classes)[0] if is_text else None  # Stage 29: characters or BPE pieces
     held = torch.zeros(int(X.shape[0]), dtype=torch.bool)
     held[va_idx] = True
     tested = torch.zeros(int(X.shape[0]), dtype=torch.bool)
@@ -1324,11 +1330,12 @@ def run_once(spec: GraphSpec) -> RunResult:
 
 
 def generate(spec: GraphSpec, run_id: str, prompt: str = "", length: int = 200, temperature: float = 0.8,
-             seed: int = 0) -> GenerateResult:
+             seed: int = 0, top_k: int = 0, top_p: float = 1.0) -> GenerateResult:
     """Stage 18 — continue a prompt with the weights of a run trained on "Your text":
-    the model reads the last L characters, scores every character of the text's
-    vocabulary, and one is drawn; repeat. An empty prompt starts from the text's
-    first characters."""
+    the model reads the last L tokens, scores every token of the text's vocabulary,
+    and one is drawn; repeat. An empty prompt starts from the text's first characters.
+    Stage 29 — tokens are characters or BPE pieces; the draw can keep to the top k
+    tokens and to the most likely ones that make up p of the chances."""
     payload = load_run(run_id)  # a stale id is "not found", whatever the graph
     t = spec.train
     if canonical_dataset_id(t.dataset) != "text" or not (t.text or "").strip():
@@ -1346,12 +1353,13 @@ def generate(spec: GraphSpec, run_id: str, prompt: str = "", length: int = 200, 
     model.load_state_dict(mapped)
     model.eval()
     num_classes = _infer_num_classes(model, in_shape)
-    vocab = text_vocab(t.text, num_classes)
+    vocab, merges = tokens_of(t, num_classes)
     context = int(in_shape[0])
     if not prompt:
         prompt = t.text[:context]
-    known = set(vocab)
+    known = set(vocab[: len(vocab) - len(merges)])  # the characters the vocabulary starts from
     unknown = sum(1 for c in prompt if c not in known)
-    text = generate_text(model, vocab, context, prompt, int(length), float(temperature), int(seed))
+    text = generate_text(model, vocab, context, prompt, int(length), float(temperature), int(seed), merges,
+                         int(top_k), float(top_p))
     return GenerateResult(run_id=run_id, prompt=prompt, text=text.replace(UNKNOWN, "\ufffd"), unknown=unknown,
                           vocab_size=len(vocab), context=context)

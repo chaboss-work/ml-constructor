@@ -28,7 +28,7 @@ from typing import Any, Sequence
 import numpy as np
 import torch
 
-from .datasets import DatasetDef, canonical_dataset_id, get_dataset, make_rows, split_rows
+from .datasets import canonical_dataset_id, DatasetDef, get_dataset, make_rows, split_rows, tokens_of
 from .generative import image_items
 from .i18n import tr
 from .predict import class_labels
@@ -43,7 +43,6 @@ from .schema import (
     TableView,
 )
 from .cells import fits, is_missing, is_number, plain, time_value  # noqa: F401 (time_value, fits: part of this module's API)
-from .text import text_vocab
 
 HIST_BINS = 20
 #: a category's values listed (the class balance) — the most frequent ones
@@ -218,7 +217,7 @@ def _build(spec: GraphSpec, in_shape: tuple[int, ...], num_classes: int) -> _Bui
     columns: list[tuple[str, str]] = []
     texts = vocab = None
     if ds.id == "text":
-        vocab = list(text_vocab(t.text or "", num_classes))
+        vocab = list(tokens_of(t, num_classes)[0])  # Stage 29: characters or BPE pieces
         texts = ["".join(vocab[int(v)] if 0 <= int(v) < len(vocab) else "?" for v in row) for row in X.long().tolist()]
         columns.append(("window", "text"))
     elif ds.id == "tokens":

@@ -889,18 +889,49 @@ Any table plugged into a network — and checked before it trains.
   2000) to R² 0.65 — so it compares magnitudes now, not spreads, and warns from 10 times
   apart.
 
-### Stage 29 — Bigger texts: a BPE vocabulary, pdf / docx · *planned*
-Your text (Stage 18) at book scale. Stage 18 already brings the character tokenizer,
-next-character windows split block by block, the vocabulary fit and generation.
-- Load material as pdf and docx too (converted to text).
-- A BPE vocabulary trained on the material itself (no external service): words and
-  pieces of words as tokens, so a model reads more text per window.
-- A preview with the tokens in colour; warnings for a vocabulary too large for the model
-  or a window longer than the text.
-- **Generation:** top-k and top-p sampling next to the temperature.
-- *Done when:* a small text trains a GPT in the live app and it writes in the
-  material's style; parser tests cover tokenization and windowing.
-- *Video:* feed it a book — the model writes in its style.
+### Stage 29 — Bigger texts: a BPE vocabulary, PDF / DOCX · **DONE (2026-12-03)**
+Your text (Stage 18) at book scale.
+- **Open a book:** Your text reads a PDF or a DOCX as well as a .txt (`POST /text/extract`;
+  a PDF through `pypdf`, a DOCX with the standard library). A book is put back together the
+  way it was written: a line that goes on joins the next, a word hyphenated across a line
+  becomes whole, ligatures become letters again. A scan without text, a password, a
+  damaged or foreign file, one too large — each is told with its code; the first 1,000,000
+  characters are kept.
+- **A BPE vocabulary learned from the text itself** (no outside service): the characters
+  first, then — inside a word, never across words — the most frequent pair of neighbouring
+  tokens becomes a new token, again and again, up to the chosen size (256 … 4,096). Words
+  with the space before them and pieces of words become tokens, so a window of 64 tokens
+  holds several times more text; the text comes back exactly, and the same text always
+  gives the same vocabulary. On a book of 1,000,000 characters the learning takes about a
+  second.
+- **The preview shows the cut:** the text's first 400 tokens, each in its own colour; the
+  text's length in tokens and how many characters a token holds; how many tokens the BPE
+  learned against how many the network scores — a vocabulary too large for the model is
+  told, and Fit vocabulary gives the Embedding and the LM head all of them; a window
+  longer than the text is told in tokens.
+- **Generation:** top-k and top-p next to the temperature (boldness).
+- The tokenizer and its size are saved with the project; the export learns the same BPE,
+  cuts the same windows and writes the same text.
+- *Video:* a chapter of compilation 2 (stages 28–32).
+- **Shipped:** `text.py` (`bpe_learn`, `text_tokens`, `text_ids`, `pick_token`, windows by
+  tokens), `documents.py`, `train.tokenizer` / `train.bpe_vocab`, `/generate` with `top_k` /
+  `top_p`, `POST /text/extract`, the preview's tokens, 5 new error codes (88 in all),
+  `pypdf` in the requirements; API level 29. Tested: words and pieces learned inside words
+  only, the text back exactly, the same vocabulary every time, a vocabulary cut to the
+  network, very long pieces; windows of tokens in whole blocks, a short text told in tokens;
+  top-k and top-p drawing from the likeliest; Your GPT trained on BPE and writing (top-k 1
+  is the likeliest token); the export writing like the app; PDF and DOCX read — lines
+  joined, hyphens mended, scans, passwords, broken, foreign and too large files told, over
+  HTTP too; the editor end to end — characters or BPE in colour, Fit vocabulary to the BPE,
+  a PDF opened, top-k and top-p sent, in Russian — 244 unit and 70 end-to-end tests, 164
+  backend tests; the tests caught all 27 bugs planted on purpose in the code. **Done
+  when**, checked live in the browser: a fairy tale typeset as a book (Chrome's PDF:
+  justified, hyphenated, 3 pages) read back identical to its source, and as a DOCX too;
+  with BPE (512 asked, 434 tokens learned) and Fit vocabulary a token holds 2.8 characters
+  instead of one — « маленьком», « фонарщике», « Тимофей»; Your GPT trained in 9 s and
+  writes in the tale's style with top-k 20 and top-p 0.9 (a text this short is mostly
+  learned by heart: 98 % on its training windows, 8 % on unseen ones, and the verdict says
+  so); the project saved on the server with its tokenizer and opened back.
 
 ### Stage 30 — Time series: price candles · *planned*
 Build a dataset from an exported timeframe, e.g. SOLUSDT candles.
@@ -1750,18 +1781,49 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
   с флажками) дали 61,3 %, квартир (годы около 2000) — R² 0,65, поэтому она сравнивает
   теперь величины, а не разбросы, и предупреждает с различия в 10 раз.
 
-#### Этап 29 — Большие тексты: словарь BPE, pdf / docx
-Свой текст (Этап 18) в масштабе книги. Этап 18 уже дал посимвольный токенизатор, окна
-«контекст → следующий символ» с разбиением по блокам, подгонку словаря и генерацию.
-- Загрузка материала и в pdf, docx (с переводом в текст).
-- Словарь BPE, обученный на самом материале (без внешних сервисов): токены — слова и части
-  слов, поэтому в окно помещается больше текста.
-- Предпросмотр с токенами цветом; предупреждения: словарь слишком велик для модели, окно
-  длиннее текста.
-- **Генерация:** top-k и top-p рядом с температурой.
-- *Готово, когда:* небольшой текст обучает GPT в живом приложении, и она пишет в стиле
-  материала; тесты парсера покрывают токенизацию и нарезку окон.
-- *Ролик:* скормили книгу — модель пишет в её стиле.
+#### Этап 29 — Большие тексты: словарь BPE, PDF / DOCX · **ГОТОВО (2026-12-03)**
+Свой текст (Этап 18) в масштабе книги.
+- **Открыть книгу:** «Свой текст» читает не только .txt, но и PDF и DOCX (`POST
+  /text/extract`; PDF — через `pypdf`, DOCX — стандартной библиотекой Python). Книга снова
+  собирается такой, какой её написали: строка, которая продолжается, склеивается со
+  следующей, слово с переносом снова целое, лигатуры снова буквы. Скан без текста,
+  пароль, повреждённый или чужой файл, слишком большой файл — каждый случай назван своим
+  кодом; берутся первые 1 000 000 символов.
+- **Словарь BPE, выученный на самом тексте** (без внешних сервисов): сначала символы,
+  затем — внутри слова, никогда через границу слов — самая частая пара соседних токенов
+  становится новым токеном, снова и снова, до выбранного размера (256 … 4 096). Токенами
+  становятся слова со своим пробелом и части слов, поэтому в окно из 64 токенов помещается
+  в несколько раз больше текста; текст восстанавливается в точности, и один и тот же текст
+  всегда даёт один и тот же словарь. На книге в 1 000 000 символов обучение занимает около
+  секунды.
+- **Предпросмотр показывает нарезку:** первые 400 токенов текста, каждый своим цветом;
+  длина текста в токенах и сколько символов приходится на токен; сколько токенов выучил
+  BPE и сколько различает сеть — слишком большой для модели словарь назван, и «Подогнать
+  словарь» даёт Embedding и LM head их все; окно длиннее текста названо в токенах.
+- **Генерация:** топ-k и топ-p рядом с температурой («смелостью»).
+- Токенизатор и его размер сохраняются в проекте; экспорт учит тот же BPE, режет те же
+  окна и пишет тот же текст.
+- *Ролик:* глава сборника 2 (этапы 28–32).
+- **Сделано:** `text.py` (`bpe_learn`, `text_tokens`, `text_ids`, `pick_token`, окна по
+  токенам), `documents.py`, `train.tokenizer` / `train.bpe_vocab`, `/generate` с `top_k` /
+  `top_p`, `POST /text/extract`, токены в предпросмотре, 5 новых кодов ошибок (всего 88),
+  `pypdf` в зависимостях; уровень API 29. Проверено: слова и части слов учатся только
+  внутри слов, текст восстанавливается в точности, словарь всегда один и тот же, словарь
+  обрезается под сеть, очень длинные куски; окна из токенов целыми блоками, короткий
+  текст назван в токенах; топ-k и топ-p выбирают из самых вероятных; Your GPT учится на BPE
+  и пишет (топ-k 1 — самый вероятный токен); экспорт пишет как приложение; PDF и DOCX
+  читаются — строки склеены, переносы исправлены, сканы, пароли, повреждённые, чужие и
+  слишком большие файлы названы, и по HTTP тоже; редактор целиком — символы или BPE в
+  цвете, подгонка словаря под BPE, открытие PDF, отправка топ-k и топ-p, по-русски — всего
+  244 юнит-теста и 70 сквозных, 164 теста бэкенда; тесты поймали все 27 ошибок, нарочно
+  внесённых в код. **Готово, когда** — проверено вживую в браузере: сказка, свёрстанная
+  как книга (PDF из Chrome: выравнивание по ширине, переносы, 3 страницы), прочитана
+  обратно один в один с исходником, и из DOCX тоже; с BPE (запрошено 512, выучено 434
+  токена) и подогнанным словарём на токен приходится 2,8 символа вместо одного —
+  «␣маленьком», «␣фонарщике», «␣Тимофей»; Your GPT обучился за 9 с и пишет в стиле сказки с
+  топ-k 20 и топ-p 0,9 (такой короткий текст в основном заучивается: 98 % на обучающих
+  окнах, 8 % на невиданных — и вердикт это говорит); проект сохранён на сервере вместе с
+  токенизатором и открыт обратно.
 
 #### Этап 30 — Временные ряды: свечи
 Датасет из выгруженного таймфрейма, например свечей SOLUSDT.

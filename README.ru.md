@@ -99,7 +99,7 @@ python -m venv .venv
 #   Windows (PowerShell):  .venv\Scripts\Activate.ps1
 #   Linux / macOS:         source .venv/bin/activate
 
-pip install fastapi "uvicorn[standard]" pydantic numpy
+pip install fastapi "uvicorn[standard]" pydantic numpy pypdf   # pypdf: книги в PDF (Этап 29)
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 #   сборка под CUDA:     --index-url https://download.pytorch.org/whl/cu126
 #   (обучение на GPU — по желанию: Device -> GPU в редакторе; по умолчанию CPU)
@@ -177,10 +177,15 @@ npx http-server dist/mlconstructor/browser -p 4200
   («следующий токен»), и в настоящем размере (`GET /architectures/{id}_real`), собранном на
   meta-устройстве PyTorch, с точным числом параметров. `/build` сообщает `trainable: false`
   выше 25 млн параметров; такую модель можно разглядывать, но не обучать.
-* Свой GPT: датасет `text` (`train.text`) учит языковую модель вашему тексту, по символу; с
-  включённым `per_token` у Output она учится на каждой позиции, как настоящий GPT.
-  `POST /generate` (`{spec, run_id, prompt, length, temperature}`) продолжает подсказку
-  обученными весами.
+* Свой GPT: датасет `text` (`train.text`) учит языковую модель вашему тексту, токен за
+  токеном; с включённым `per_token` у Output она учится на каждой позиции, как настоящий
+  GPT. Токен — это символ или — `train.tokenizer = "bpe"` — слово или часть слова из словаря
+  BPE, выученного на самом тексте (`train.bpe_vocab` токенов; сеть берёт столько, сколько
+  оценивает), поэтому в окно помещается в несколько раз больше текста. `POST /generate`
+  (`{spec, run_id, prompt, length, temperature, top_k, top_p}`) продолжает подсказку
+  обученными весами, выбирая среди k самых вероятных токенов и самых вероятных, вместе
+  дающих долю p шансов. `POST /text/extract` (`{name, data}` — PDF или DOCX в base64) отдаёт
+  текст документа: строки книги и слова с переносами снова собраны.
 * Флагманы для картинок, 3D, звука и зрения — ViT, CLIP, Stable Diffusion, DiT, FLUX.1,
   TripoSR, Whisper — мини-графы, которые работают здесь, и их настоящие размеры до
   параметра. В графе может быть несколько Input (картинка, текст, шаг…); слой с
@@ -198,7 +203,7 @@ npx http-server dist/mlconstructor/browser -p 4200
   собираются, но скорее всего ошибочны, — у каждой стабильный `code`, заголовок простыми
   словами, почему так (с маленьким словарём), что сделать, где это (`node_id` / `edge`) и
   `fixes` в один клик: короткие списки правок графа, каждая проверена на копии графа,
-  прежде чем её предложить. `GET /errors` — все 83 кода и словарь; каждый ответ 422 (и 404
+  прежде чем её предложить. `GET /errors` — все 88 кодов и словарь; каждый ответ 422 (и 404
   для удалённых весов) несёт то же объяснение в поле `error`.
 * Живое обучение на холсте: первое событие потока сообщает, сколько шагов займёт прогон
   (`total_steps`, `epochs`), а каждый результат обучения — сколько оно длилось на сервере

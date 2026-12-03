@@ -100,7 +100,7 @@ python -m venv .venv
 #   Windows (PowerShell):  .venv\Scripts\Activate.ps1
 #   Linux / macOS:         source .venv/bin/activate
 
-pip install fastapi "uvicorn[standard]" pydantic numpy
+pip install fastapi "uvicorn[standard]" pydantic numpy pypdf   # pypdf: books in PDF (Stage 29)
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 #   CUDA build instead: --index-url https://download.pytorch.org/whl/cu126
 #   (GPU training is optional: pick Device -> GPU in the editor; the default is the CPU)
@@ -179,9 +179,15 @@ A model is a JSON graph of `nodes` + directed `edges` + a `train` block:
   "meta" device with the exact parameter count. `/build` reports `trainable: false` above
   25 million parameters; such a model is inspected, never trained.
 * Your own GPT: the `text` dataset (`train.text`) teaches a language model your own text,
-  one character at a time; with the Output's `per_token` on it learns at every position,
-  like a real GPT. `POST /generate` (`{spec, run_id, prompt, length, temperature}`)
-  continues a prompt with the trained weights.
+  one token at a time; with the Output's `per_token` on it learns at every position,
+  like a real GPT. A token is a character, or — `train.tokenizer = "bpe"` — a word or a
+  piece of one from a BPE vocabulary learned from the text itself (`train.bpe_vocab`
+  tokens; the network takes as many as it scores), so a window holds several times more
+  text. `POST /generate` (`{spec, run_id, prompt, length, temperature, top_k, top_p}`)
+  continues a prompt with the trained weights, drawing among the top k tokens and the
+  likeliest that make up p of the chances. `POST /text/extract` (`{name, data}` — a PDF
+  or DOCX, base64) gives a document's text: a book's lines and hyphenated words put back
+  together.
 * Flagships for images, 3D, sound and vision — ViT, CLIP, Stable Diffusion, DiT, FLUX.1,
   TripoSR, Whisper — mini graphs that run here and their real sizes, to the parameter. A
   graph can have several Input nodes (an image, a text, a timestep…); a layer that takes
@@ -199,7 +205,7 @@ A model is a JSON graph of `nodes` + directed `edges` + a `train` block:
   probably wrong — each with a stable `code`, a title in plain words, why it happens (with
   a small glossary), what to do, where it is (`node_id` / `edge`) and one-click `fixes`:
   short lists of graph edits, each tried on a copy of the graph before it is offered.
-  `GET /errors` lists all 83 codes and the glossary; every 422 (and the 404 of weights
+  `GET /errors` lists all 88 codes and the glossary; every 422 (and the 404 of weights
   that are gone) carries the same explanation in `error`.
 * Live training on the canvas: the stream's first event says how many steps the run takes
   (`total_steps`, `epochs`), and every training result says how long it took on the server

@@ -134,6 +134,9 @@ NOUNS: dict[str, tuple[str, str, str, str, str]] = {
     "layer": ("layer", "layers", "слой", "слоя", "слоёв"),
     "patch": ("patch", "patches", "патч", "патча", "патчей"),
     "query head": ("query head", "query heads", "голова запросов", "головы запросов", "голов запросов"),
+    "window": ("window", "windows", "окно", "окна", "окон"),
+    "candle": ("candle", "candles", "свеча", "свечи", "свечей"),
+    "gap": ("gap", "gaps", "пропуск", "пропуска", "пропусков"),
 }
 
 

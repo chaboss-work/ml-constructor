@@ -110,6 +110,36 @@ class ColumnMapping(BaseModel):
     loss: Literal["mse", "mae"] = "mse"
 
 
+CandleFeature = Literal["ret", "logp", "vol", "range", "body", "sma", "ema", "rsi", "volat"]
+
+
+class CandleSettings(BaseModel):
+    """Stage 30 — your table read as price candles: which columns hold the candles (None:
+    found by name), the features of every candle, how many candles a window looks back,
+    and what the network learns to tell about the candle ``horizon`` steps ahead — its
+    direction (down / flat / up by ``threshold`` %, or down / up without one) or its return."""
+
+    time: str | None = None
+    #: the time of day, when the table keeps it apart from the date (Finam's <DATE> <TIME>)
+    clock: str | None = None
+    open: str | None = None
+    high: str | None = None
+    low: str | None = None
+    close: str | None = None
+    volume: str | None = None
+    lookback: int = Field(default=32, ge=2, le=512)
+    features: list[CandleFeature] = Field(default_factory=lambda: ["ret", "range", "vol", "rsi"], min_length=1)
+    #: the length of SMA / EMA / RSI / volatility, in candles
+    period: int = Field(default=14, ge=2, le=200)
+    horizon: int = Field(default=1, ge=1, le=500)
+    target: Literal["direction", "return"] = "direction"
+    threshold: float = Field(default=0.0, ge=0.0, le=50.0)
+    #: a window that spans a gap in time (or whose label does) is left out
+    skip_gaps: bool = True
+    #: the error a return is learned by
+    loss: Literal["mse", "mae"] = "mse"
+
+
 class TrainSpec(BaseModel):
     """How to train the assembled model. v1 uses a tiny synthetic task."""
 
@@ -171,6 +201,9 @@ class TrainSpec(BaseModel):
     #: it the inputs). With a table, "Your data" trains on it (``custom_rows`` is the older way).
     table: DataTable | None = None
     mapping: ColumnMapping | None = None
+    #: Stage 30 — the "candles" dataset reads ``table`` as price candles, this way (None: the
+    #: defaults, columns found by name)
+    candles: CandleSettings | None = None
 
     @model_validator(mode="after")
     def _leave_rows_to_train(self) -> "TrainSpec":
@@ -610,6 +643,90 @@ class TextExtractRequest(BaseModel):
     data: str
 
 
+class CandleInfo(BaseModel):
+    """Stage 30 — what the "candles" dataset makes of your table: the columns it found, the
+    candles in time order (each one's table row), the gaps, the windows and how they split
+    — in time order, with the windows left out between the parts — the classes, and what is
+    worth knowing before training."""
+
+    #: role (time, clock, open, high, low, close, volume) -> the column found (None: none)
+    columns: dict[str, str | None]
+    candles: int
+    #: the table rows that are no candle (no time, no positive close), repeated moments
+    bad: int = 0
+    dupes: int = 0
+    unsorted: bool = False
+    #: the usual step between candles (ms) and the gaps in time: their count, the candles
+    #: missing in the longest, the first few (position, candles missing)
+    step_ms: float = 0.0
+    gaps: int = 0
+    longest_gap: int = 0
+    gap_list: list[list[int]] = Field(default_factory=list)
+    #: each candle's table row, in time order (the Data window draws the candles from them)
+    order: list[int] = Field(default_factory=list)
+    #: each candle's label (a class, a return in %), None where the future is not known
+    targets: list[float | None] = Field(default_factory=list)
+    #: each candle's part as a window's end: 0 training, 1 validation, 2 test, 3 left out
+    #: between parts, -1 no window ends here
+    window_parts: list[int] = Field(default_factory=list)
+    #: windows that could train, the ones taken (the newest), those spanning a gap
+    windows: int = 0
+    used: int = 0
+    gap_windows: int = 0
+    purged: int = 0
+    features: list[str] = Field(default_factory=list)
+    #: the classes' names (a direction), None for a return
+    classes: list[str] | None = None
+    #: windows per class in each part (training, validation, test)
+    class_counts: list[list[int]] = Field(default_factory=list)
+    #: each part's first and last moment (ms), or None
+    part_times: list[list[float] | None] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    #: the candles themselves, in time order, for the chart: the moment (ms), open, high, low, close
+    t: list[float] = Field(default_factory=list)
+    o: list[float] = Field(default_factory=list)
+    h: list[float] = Field(default_factory=list)
+    l: list[float] = Field(default_factory=list)  # noqa: E741 - the candle's low, as exchanges call it
+    c: list[float] = Field(default_factory=list)
+
+
+class CandlePredictRequest(BaseModel):
+    """Stage 30 — a run's predictions over the test period (the validation one without a test part)."""
+
+    spec: GraphSpec
+    run_id: str
+
+
+class CandlePredictions(BaseModel):
+    """What the network says about the held-out period, window by window, next to what
+    happened — and the plain baseline to beat."""
+
+    ok: bool = True
+    run_id: str
+    #: "test" or "validation"
+    part: str
+    #: the windows' last candles (positions in time order) and what happened after each
+    ends: list[int]
+    actual: list[float]
+    predicted: list[float]
+    #: a direction: how sure the network was of its answer
+    confidence: list[float] | None = None
+    classes: list[str] | None = None
+    #: a direction: the share right, and the share "always the training part's most frequent
+    #: class" gets right; a return: R², the average error (%), the share with the right sign
+    accuracy: float | None = None
+    baseline: float | None = None
+    baseline_class: str | None = None
+    r2: float | None = None
+    mae: float | None = None
+    sign_right: float | None = None
+    note: str | None = None
+    warnings: list[str] = Field(default_factory=list)
+    #: against the baseline: "beats" it, within "chance" of it (a gap under two standard errors of a share over
+    #: these windows), or no better ("worse"); a return beats always-the-mean with an R² above 0
+    verdict: Literal["beats", "chance", "worse"] | None = None
+
+
 class TextExtractResult(BaseModel):
     """The text a document holds, as "Your text" takes it."""
 
@@ -985,6 +1102,8 @@ class DataPreview(BaseModel):
     text_tokens: int | None = None
     bpe_size: int | None = None
     token_pieces: list[str] | None = None
+    #: Stage 30 — your table as price candles
+    candles: CandleInfo | None = None
     #: Stage 27 — for your data: every row's part, in order (0 training, 1 validation,
     #: 2 test) — the editor's table shows it next to each row.
     parts: list[int] | None = None

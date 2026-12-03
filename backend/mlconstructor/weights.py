@@ -95,6 +95,12 @@ def data_key(spec: TrainSpec, in_shape: Shape, num_classes: int) -> str:
 
         wired = {"table": spec.table.model_dump(), "mapping": mapping_of(spec).model_dump()}
         payload["table"] = hashlib.sha1(json.dumps(wired, sort_keys=True).encode("utf-8")).hexdigest()
+    if dataset == "candles":  # Stage 30 — the very same candles, read the same way
+        from .schema import CandleSettings
+
+        read = {"table": spec.table.model_dump() if spec.table is not None else None,
+                "candles": (spec.candles or CandleSettings()).model_dump()}
+        payload["candles"] = hashlib.sha1(json.dumps(read, sort_keys=True).encode("utf-8")).hexdigest()
     return hashlib.sha1(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 
 

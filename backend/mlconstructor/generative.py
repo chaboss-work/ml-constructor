@@ -29,6 +29,7 @@ import torch.nn.functional as F
 
 from .i18n import tr
 from .mapping import wired_task
+from .datasets import candle_task
 from .registry import get_layer_cls
 
 #: The tasks training knows; "auto" picks one from the graph (Stage 28: or from your table's target).
@@ -108,7 +109,7 @@ def resolve_task(spec, build) -> TaskPlan:
     the picture's shape out: diffusion)."""
     want = getattr(spec.train, "task", "auto") or "auto"
     if want == "auto":  # Stage 28 — your table: its target decides (a number to predict, or classes)
-        want = wired_task(spec.train) or "auto"
+        want = wired_task(spec.train) or candle_task(spec.train) or "auto"  # Stage 30: candles too
     inputs = list(getattr(build, "inputs", None) or [])
     in_shapes = {i.id: tuple(int(d) for d in i.shape) for i in inputs}
     out_node = next((n for n in spec.nodes if n.type == "Output"), None)

@@ -28,7 +28,7 @@ from typing import Any, Sequence
 import numpy as np
 import torch
 
-from .datasets import canonical_dataset_id, DatasetDef, get_dataset, make_rows, split_rows, tokens_of
+from .datasets import canonical_dataset_id, DatasetDef, get_dataset, make_rows, split_for, tokens_of
 from .generative import image_items
 from .i18n import tr
 from .predict import class_labels
@@ -210,7 +210,7 @@ def _build(spec: GraphSpec, in_shape: tuple[int, ...], num_classes: int) -> _Bui
     t = spec.train
     ds = get_dataset(t.dataset)
     X, y, groups = make_rows(t.dataset, in_shape, num_classes, t, torch.device("cpu"))
-    tr_idx, va_idx, te_idx = split_rows(y, groups, t.val_fraction, t.test_fraction, t.seed)
+    tr_idx, va_idx, te_idx = split_for(t, y, groups)
     parts = np.zeros(int(X.shape[0]), dtype=np.int8)
     parts[va_idx.numpy()] = 1
     parts[te_idx.numpy()] = 2

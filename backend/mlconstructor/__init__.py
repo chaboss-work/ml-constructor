@@ -42,6 +42,7 @@ from .tables import column_stats, dataset_table  # Stage 27: datasets as tables
 from .trainer import (
     MAX_TRAIN_PARAMS,
     adopt_weights,
+    candle_predict,
     check_trainable,
     count_params,
     data_preview,
@@ -60,7 +61,7 @@ from .weights import MAX_WEIGHTS_BYTES, RunNotFound, read_weights, run_path, wei
 __version__ = "0.1.0"
 #: The latest stage whose HTTP contract this backend serves (``GET /health`` reports
 #: it), so the editor can tell when the server runs an older backend than the page.
-API_LEVEL = 29
+API_LEVEL = 30
 
 __all__ = [
     "extract_text",
@@ -75,6 +76,7 @@ __all__ = [
     "train_model",
     "train_iter",
     "data_preview",
+    "candle_predict",
     "catalog",
     "get_layer_cls",
     "suggest_for_graph",

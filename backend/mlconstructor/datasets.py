@@ -30,9 +30,11 @@ from typing import Callable
 import numpy as np
 import torch
 
-from .i18n import tr
+from .i18n import N_, plural, tr
 from .mapping import wire
-from .schema import DatasetInfo, TrainSpec
+from .schema import CandleSettings, DatasetInfo, TrainSpec
+from .series import (GAP_STEPS, candle_features, candle_series, candle_target, candle_windows, find_columns,
+                     scale_windows, split_in_time, time_gaps, window_rows)
 from .shapes import GraphError, Shape, numel
 from .text import text_ids, text_tokens, text_windows
 
@@ -205,6 +207,209 @@ def _text(in_shape: Shape, num_classes: int, spec: TrainSpec, device):
     return X.to(device), y.to(device), groups
 
 
+# --------------------------------------------------------------------------- #
+# Stage 30 — your table as price candles
+# --------------------------------------------------------------------------- #
+#: at least this many windows to train on
+MIN_CANDLE_WINDOWS = 20
+#: what each candle column is called in a message
+CANDLE_ROLES = {"time": N_("time"), "clock": N_("time of day"), "open": N_("open"), "high": N_("high"),
+                "low": N_("low"), "close": N_("close"), "volume": N_("volume")}
+#: a class this many points above an even share makes "always the same answer" worth telling
+_LEAN = 5.0
+
+
+def candle_settings(spec: TrainSpec) -> CandleSettings:
+    return spec.candles or CandleSettings()
+
+
+def candle_classes(s: CandleSettings) -> list[str] | None:
+    """The classes a direction makes (in the request's language): down / flat / up with a
+    threshold, down / up without one; None for a return."""
+    if s.target == "return":
+        return None
+    return [tr("down"), tr("flat"), tr("up")] if s.threshold > 0 else [tr("down"), tr("up")]
+
+
+def candle_task(spec: TrainSpec) -> str | None:
+    """The task the candles ask for: classes for a direction, a number for a return."""
+    if canonical_dataset_id(spec.dataset) != "candles":
+        return None
+    return "regression" if candle_settings(spec).target == "return" else "classification"
+
+
+def candle_data(spec: TrainSpec) -> dict:
+    """Your table read as candles, as training takes them: the columns found, the candles in
+    time order, the gaps, every candle's features and label, the windows that can train (the
+    newest ``samples`` of them taken), their split in time and their scaled features."""
+    s = candle_settings(spec)
+    table = spec.table
+    if table is None or not table.rows:
+        raise GraphError(tr("'Candles' read your table: open a CSV of candles (time, open, high, low, close, volume) in Data"),
+                         code="candles_missing")
+    names = [c.name for c in table.columns]
+    roles = find_columns(names)
+    for role in ("time", "clock", "open", "high", "low", "close", "volume"):
+        chosen = getattr(s, role)
+        if chosen:
+            if chosen not in names:
+                raise GraphError(tr("the {role} column {column!r} is not in the table any more: choose it again", role=tr(CANDLE_ROLES[role]), column=chosen),
+                                 code="candles_columns")
+            roles[role] = names.index(chosen)
+    if s.time and not s.clock and roles["clock"] == roles["time"]:
+        roles["clock"] = None  # the time chosen by hand is the found time of day itself
+    for role in ("time", "close"):
+        if roles[role] is None:
+            raise GraphError(tr("the table has no {role} column: name it «{example}» or choose it in Data → Candles", role=tr(CANDLE_ROLES[role]), example=role),
+                             code="candles_columns")
+    if "vol" in s.features and roles["volume"] is None:
+        raise GraphError(tr("the table has no volume column: untick the volume feature, or choose the column in Data → Candles"),
+                         code="candles_columns")
+    ser = candle_series(table.rows, roles)
+    step, gaps = time_gaps(ser["t"], GAP_STEPS)
+    feats = candle_features(ser["o"], ser["h"], ser["l"], ser["c"], ser["v"], list(s.features), s.period)
+    y_all = candle_target(ser["c"], s.horizon, s.target, s.threshold)
+    ends = candle_windows(feats, y_all, s.lookback, s.horizon, gaps, s.skip_gaps)
+    every = candle_windows(feats, y_all, s.lookback, s.horizon, gaps, False) if (s.skip_gaps and gaps) else ends
+    if len(ends) < MIN_CANDLE_WINDOWS and s.skip_gaps and len(every) >= MIN_CANDLE_WINDOWS:
+        # an exchange with sessions: every night and weekend is a gap, and no window lies between two of them
+        raise GraphError(
+            tr("{gaps} in time (nights, weekends or breaks) leave {windows} of {lookback} candles, against {every} with them kept: untick «Leave out the windows across a gap in time» in Data → Candles, or take longer candles", gaps=plural(len(gaps), "gap"), windows=plural(len(ends), "window"), lookback=s.lookback, every=str(len(every))),
+            code="candles_too_short", facts={"candles": len(ser["c"]), "windows": len(ends), "with_gaps": len(every)},
+        )
+    if len(ends) < MIN_CANDLE_WINDOWS:
+        raise GraphError(
+            tr("{candles} make {windows} of {lookback} candles, and training needs at least {need}: open more candles, or shorten the window, the period or the horizon", candles=plural(len(ser["c"]), "candle"), windows=plural(len(ends), "window"), lookback=s.lookback, need=MIN_CANDLE_WINDOWS),
+            code="candles_too_short", facts={"candles": len(ser["c"]), "windows": len(ends)},
+        )
+    used = ends[-int(spec.samples):]
+    train, val, test = split_in_time(len(used), spec.val_fraction, spec.test_fraction, s.horizon)
+    X = scale_windows(window_rows(feats, used, s.lookback), train.numpy())
+    return {"settings": s, "roles": roles, "names": names, "series": ser, "step": step, "gaps": gaps,
+            "y_all": y_all, "ends": ends, "used": used, "split": (train, val, test), "X": X, "y": y_all[used],
+            "classes": candle_classes(s), "gap_windows": int(len(every) - len(ends))}
+
+
+def _check_candles(in_shape: Shape, num_classes: int, spec: TrainSpec) -> dict:
+    """The candles against the network: the Input holds a window (lookback × features, in
+    either order), the outputs a score per class — or one number for a return."""
+    d = candle_data(spec)
+    s = d["settings"]
+    width = s.lookback * len(s.features)
+    if numel(in_shape) != width:
+        raise GraphError(
+            tr("a window holds {lookback} candles × {k} features = {width} numbers, but the Input takes {feat}: set the Input to {width} (or to [{lookback}, {k}] for a sequence)", lookback=s.lookback, k=len(s.features), width=width, feat=numel(in_shape)),
+            code="custom_row_length",
+            facts={"row": None, "features": numel(in_shape), "row_features": width, "window": [s.lookback, len(s.features)]},
+        )
+    if d["classes"] is not None and len(d["classes"]) > num_classes:
+        raise GraphError(
+            tr("the direction has {n} classes, but the network gives {outputs} scores: give its last layer {n} outputs", n=len(d["classes"]), outputs=num_classes),
+            code="custom_label_range", facts={"row": None, "classes": num_classes, "needed": len(d["classes"])},
+        )
+    if d["classes"] is None and num_classes != 1:
+        raise GraphError(
+            tr("a return is a number to predict, so the network must give one number per window, but its last layer gives {outputs}: give it 1 output", outputs=num_classes),
+            code="regression_output", facts={"outputs": num_classes},
+        )
+    return d
+
+
+def _candles(in_shape: Shape, num_classes: int, spec: TrainSpec, device) -> tuple["torch.Tensor", "torch.Tensor"]:
+    """Stage 30 — your table as price candles: windows of the last ``lookback`` candles'
+    features, labelled by the direction (or the return) ``horizon`` candles later."""
+    d = _check_candles(in_shape, num_classes, spec)
+    s = d["settings"]
+    X = torch.tensor(d["X"], dtype=torch.float32)  # (windows, lookback, features)
+    k = len(s.features)
+    if len(in_shape) == 2 and tuple(in_shape) == (k, s.lookback) and k != s.lookback:
+        X = X.transpose(1, 2)  # channels first: a Conv1d reads [features, lookback]
+    X = X.reshape(X.shape[0], *in_shape)
+    y = torch.tensor(d["y"], dtype=torch.float32 if d["classes"] is None else torch.long)
+    return X.to(device), y.to(device)
+
+
+def split_for(spec: TrainSpec, y, groups):
+    """The split training uses for this dataset (every caller takes it from here): row by row
+    (Stages 15–16), whole blocks of a text (Stage 18) — or, for candles (Stage 30), in time
+    order with ``horizon`` windows left out before each held-out part."""
+    if canonical_dataset_id(spec.dataset) == "candles":
+        return split_in_time(int(y.shape[0]), spec.val_fraction, spec.test_fraction, candle_settings(spec).horizon)
+    return split_rows(y, groups, spec.val_fraction, spec.test_fraction, spec.seed)
+
+
+def candle_info(spec: TrainSpec) -> dict:
+    """Stage 30 — what the Data window shows about your candles (see ``schema.CandleInfo``):
+    the candles, gaps, labels, windows and their parts, and what is worth knowing."""
+    import numpy as np
+
+    d = candle_data(spec)
+    s, ser, (train, val, test) = d["settings"], d["series"], d["split"]
+    n = len(ser["c"])
+    used = d["used"]
+    parts = [-1] * n
+    for part, idx in ((0, train), (1, val), (2, test)):
+        for k in idx.tolist():
+            parts[int(used[k])] = part
+    for k in range(len(used)):
+        if parts[int(used[k])] == -1:
+            parts[int(used[k])] = 3  # left out between the parts: its label reaches into the next one
+    classes = d["classes"]
+    counts = []
+    for idx in (train, val, test):
+        yy = d["y"][idx.numpy()] if len(idx) else np.zeros(0)
+        counts.append([int((yy == c).sum()) for c in range(len(classes))] if classes else [int(len(yy))])
+    times = []
+    for idx in (train, val, test):
+        times.append([float(ser["t"][int(used[int(idx[0])])]), float(ser["t"][int(used[int(idx[-1])])])] if len(idx) else None)
+    warnings = []
+    if ser["unsorted"]:
+        warnings.append(tr("The table was not in time order: the candles are taken sorted by time."))
+    if ser["bad"]:
+        warnings.append(tr("Left out: {rows} with no time or no positive price.", rows=plural(ser["bad"], "row")))
+    if ser["dupes"]:
+        warnings.append(tr("Left out: {rows} repeating an earlier row's moment (the first one is kept).", rows=plural(ser["dupes"], "row")))
+    if d["gaps"]:
+        longest = max(m for _p, m in d["gaps"])
+        warnings.append(tr("Gaps in time: {n}, the longest {candles} long; {windows} across them left out.", n=len(d["gaps"]), candles=plural(longest, "candle"), windows=plural(d["gap_windows"], "window"))
+                        if s.skip_gaps else
+                        tr("Gaps in time: {n}, the longest {candles} long; windows across them are kept.", n=len(d["gaps"]), candles=plural(longest, "candle")))
+    if len(used) < len(d["ends"]):
+        warnings.append(tr("{windows} could train; the newest {m} are taken (Samples in the training settings).", windows=plural(len(d["ends"]), "window"), m=str(len(used))))  # no 1,954: in Russian it reads as a fraction
+    if "logp" in s.features:
+        held = test if len(test) else val
+        if len(held) and len(train):
+            c = ser["c"]
+            tr_c = c[[int(used[int(i)]) for i in train]]
+            ho_c = c[[int(used[int(i)]) for i in held]]
+            if ho_c.min() < tr_c.min() or ho_c.max() > tr_c.max():
+                warnings.append(tr("Prices drift: the held-out period's prices ({a}–{b}) leave the training period's ({c}–{d}), and the log price feature learns levels that do not come back — returns carry over better.", a=_g(ho_c.min()), b=_g(ho_c.max()), c=_g(tr_c.min()), d=_g(tr_c.max())))
+    if classes and len(train):
+        tc = counts[0]
+        big = int(np.argmax(tc))
+        share = 100.0 * tc[big] / max(1, sum(tc))
+        if share >= 100.0 / len(classes) + _LEAN:  # the classes lean one way: the score to beat is not the even share
+            warnings.append(tr("Always saying «{cls}» is right in {p}% of the training windows: that is the score to beat, not {even}%.", cls=classes[big], p=round(share), even=round(100 / len(classes))))
+    targets = [None if np.isnan(v) else (float(v) if classes is None else int(v)) for v in d["y_all"]]
+    if classes is None:
+        targets = [None if v is None else round(v, 4) for v in targets]
+    return {
+        "columns": {role: (d["names"][j] if j is not None else None) for role, j in d["roles"].items()},
+        "candles": n, "bad": ser["bad"], "dupes": ser["dupes"], "unsorted": ser["unsorted"],
+        "step_ms": float(d["step"]), "gaps": len(d["gaps"]), "longest_gap": max((m for _p, m in d["gaps"]), default=0),
+        "gap_list": [[int(p), int(m)] for p, m in d["gaps"][:20]],
+        "order": ser["order"], "targets": targets, "window_parts": parts,
+        "windows": int(len(d["ends"])), "used": int(len(used)), "gap_windows": d["gap_windows"],
+        "purged": int(len(used) - len(train) - len(val) - len(test)), "features": list(s.features),
+        "classes": classes, "class_counts": counts, "part_times": times, "warnings": warnings,
+        **{k: [float(v) for v in ser[k]] for k in ("t", "o", "h", "l", "c")},  # the chart draws them
+    }
+
+
+def _g(x: float) -> str:
+    return f"{float(x):.6g}"
+
+
 def _custom(in_shape: Shape, num_classes: int, spec: TrainSpec, device) -> tuple["torch.Tensor", "torch.Tensor"]:
     """Train on the user's OWN rows (Stage 9 — paste or upload your data).
 
@@ -285,6 +490,8 @@ def check_dataset(name: str, in_shape: Shape, num_classes: int, spec: TrainSpec)
         _check_text(in_shape, spec)
     elif d.id == "custom":
         _check_custom(in_shape, num_classes, spec)
+    elif d.id == "candles":
+        _check_candles(in_shape, num_classes, spec)
     elif d.id == "mnist":
         _check_fixed("MNIST", (1, 28, 28), in_shape, num_classes)
     elif d.id == "cifar10":
@@ -417,6 +624,16 @@ _DATASETS: list[DatasetDef] = [
         "its columns to the network (Data → Wiring). By default every number and category column but "
         "the last feeds the Input and the last one is the target: classes, or a number to predict.",
         _custom,
+        kind="custom",
+    ),
+    DatasetDef(
+        "candles",
+        "Candles",
+        "Price candles from your table (time, open, high, low, close, volume — e.g. a CSV exported "
+        "from an exchange or a trading terminal): windows of the last candles' features, and what the "
+        "price does a few candles later — its direction or its return. Split in time order. A learning "
+        "example, not a trading system and not financial advice.",
+        _candles,
         kind="custom",
     ),
     DatasetDef(

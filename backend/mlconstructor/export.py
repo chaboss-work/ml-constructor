@@ -28,6 +28,7 @@ from . import llm_modules as LLM
 from .blocks import Block
 from .builder import build_model
 from .connections import ImageToSeq, SeqPool
+from . import series as SERIES
 from . import text as TEXTMOD
 from .datasets import split_parts, split_rows
 from .layers.attention import _PositionalEncoding, _SelfAttention
@@ -480,6 +481,76 @@ if __name__ == "__main__":
 #: Longer texts are read from a file next to model.py instead of being embedded.
 _MAX_EMBEDDED_TEXT = 100_000
 
+# Stage 30 — your candles: embedded in time order as the app read them; the windows, the split
+# in time and the scaling are made by the app's own functions (copied from series.py).
+_CANDLE_DATA_SRC = '''
+def make_data(n, in_shape, num_classes, seed=0):
+    """Your candles as the app makes them: features from each candle and the ones before it,
+    the label HORIZON candles later, the windows that can train (the newest n), every feature
+    scaled by the training windows alone."""
+    import numpy as np
+
+    c = {k: np.asarray(v, dtype=np.float64) for k, v in CANDLES.items()}
+    _step, gaps = time_gaps(c["t"], GAP_STEPS)
+    feats = candle_features(c["o"], c["h"], c["l"], c["c"], c["v"], FEATURES, PERIOD)
+    y = candle_target(c["c"], HORIZON, TARGET, THRESHOLD)
+    ends = candle_windows(feats, y, LOOKBACK, HORIZON, gaps, SKIP_GAPS)[-n:]
+    train, _val, _test = split_in_time(len(ends), VAL_FRACTION, TEST_FRACTION, HORIZON)
+    X = torch.tensor(scale_windows(window_rows(feats, ends, LOOKBACK), train.numpy()), dtype=torch.float32)
+    if tuple(in_shape) == (len(FEATURES), LOOKBACK) and len(FEATURES) != LOOKBACK:
+        X = X.transpose(1, 2)  # channels first, as a Conv1d reads them
+    return X.reshape(len(ends), *in_shape), torch.tensor(y[ends], dtype=torch.long)
+
+
+def split_rows(y, groups, val_fraction, test_fraction, seed):
+    """In time order, as the app splits candles: the test part last, validation before it, and
+    HORIZON windows left out before each of them (their labels would reach into it)."""
+    return split_in_time(len(y), val_fraction, test_fraction, HORIZON)
+'''
+
+
+def _series_src() -> str:
+    """The candle functions, copied as they are: the export builds the very windows the app does."""
+    fns = (SERIES.time_gaps, SERIES._sma, SERIES._ema, SERIES._rsi, SERIES._rolling_std, SERIES.candle_features,
+           SERIES.candle_target, SERIES.candle_windows, SERIES.window_rows, SERIES.split_in_time, SERIES.scale_windows)
+    return "\n\n\n".join(inspect.getsource(fn).strip("\n") for fn in fns)
+
+
+def _candle_block(spec: GraphSpec) -> tuple[str, str, bool]:
+    """Stage 30 — the comment, the data and whether it is the real thing: your candles for a
+    direction; a placeholder for a return (a number) and for candles that cannot train yet."""
+    from .datasets import candle_data
+    from .shapes import GraphError
+
+    try:
+        d = candle_data(spec.train)
+    except GraphError as exc:
+        return (f"# ---- your candles cannot train yet ({exc}): synthetic 'blobs' as a placeholder ----",
+                _DATA_SRC["blobs"].strip("\n"), False)
+    st = d["settings"]
+    if st.target == "return":
+        return ("# ---- your candles predict a return (a number): the export trains classifiers so far — "
+                "synthetic 'blobs' as a placeholder ----", _DATA_SRC["blobs"].strip("\n"), False)
+    ser = d["series"]
+    cols = [f'    "t": {[int(v) if float(v).is_integer() else float(v) for v in ser["t"]]!r},']
+    cols += [f'    "{k}": {[float(v) for v in ser[k]]!r},' for k in ("o", "h", "l", "c", "v")]
+    data = "\n".join([
+        "CANDLES = {  # time (ms since 1970), open, high, low, close, volume: in time order, as the app read your table",
+        *cols,
+        "}",
+        f"LOOKBACK = {int(st.lookback)}  # candles a window looks back",
+        f"FEATURES = {list(st.features)!r}  # every candle's features (see candle_features)",
+        f"PERIOD = {int(st.period)}  # the length of SMA / EMA / RSI / volatility",
+        f"HORIZON = {int(st.horizon)}  # the label: what the price does this many candles later",
+        f"TARGET = {st.target!r}",
+        f"THRESHOLD = {float(st.threshold)}  # % up or down that is not \"flat\" (0: down / up only)",
+        f"SKIP_GAPS = {bool(st.skip_gaps)!r}  # leave out the windows across a gap in time",
+        f"GAP_STEPS = {SERIES.GAP_STEPS}  # a step this many times the usual one is a gap",
+    ])
+    comment = ("# ---- training on your candles: the direction after HORIZON candles, split in time "
+               "(a learning example, not a trading system and not financial advice) ----")
+    return comment, data + "\n\n\n" + _series_src() + "\n\n\n" + _CANDLE_DATA_SRC.strip("\n"), True
+
 
 _GEN_MAIN = r'''
 def batch_loss(model, xb, yb, alphas, gen, unit, null, train=True):
@@ -843,7 +914,10 @@ def generate_pytorch(spec: GraphSpec, include_training: bool = True) -> str:
         if ds.id == "custom" and spec.train.table is not None:  # Stage 28 — your table, as wired
             rows, regression = _wired_rows(spec, in_shape)
         text = spec.train.text or ""
-        if ds.id == "text" and text.strip():  # Stage 18
+        candles = False
+        if ds.id == "candles":  # Stage 30
+            comment, data_block, candles = _candle_block(spec)
+        elif ds.id == "text" and text.strip():  # Stage 18
             comment = ("# ---- training on your text: one character = one token ----" if spec.train.tokenizer == "char"
                        else "# ---- training on your text: BPE tokens, words and pieces of words learned from it ----")
             source = (
@@ -889,12 +963,13 @@ def generate_pytorch(spec: GraphSpec, include_training: bool = True) -> str:
         out.append(data_block)
         out.append("")
         out.append("")
-        out.append(inspect.getsource(split_parts).strip("\n"))  # the app's own split, verbatim
-        out.append("")
-        out.append("")
-        out.append(inspect.getsource(split_rows).strip("\n"))
-        out.append("")
-        out.append("")
+        if not candles:  # candles bring their own split, in time order (Stage 30)
+            out.append(inspect.getsource(split_parts).strip("\n"))  # the app's own split, verbatim
+            out.append("")
+            out.append("")
+            out.append(inspect.getsource(split_rows).strip("\n"))
+            out.append("")
+            out.append("")
         out.append(_TRAIN_BODY.strip("\n"))
         out.append("")
         out.append("")

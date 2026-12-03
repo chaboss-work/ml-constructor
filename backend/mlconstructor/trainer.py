@@ -37,7 +37,8 @@ import torch.nn.functional as F
 
 from .i18n import N_, current_lang, plural, tr
 from .builder import build_model
-from .datasets import TOKENS, canonical_dataset_id, get_dataset, make_rows, split_rows, text_stats, tokens_of
+from .datasets import (TOKENS, candle_classes, candle_data, candle_info, candle_settings, canonical_dataset_id, get_dataset,
+                       make_rows, split_for, text_stats, tokens_of)
 from .mapping import Fit, fit_of, mapping_of, wire
 from .generative import (
     EMA,
@@ -57,6 +58,7 @@ from .generative import (
 )
 from .gpu import CUDA_HIDDEN, cuda_available, hidden_message
 from .schema import (
+    CandlePredictions,
     DataPreview,
     DataSampleRow,
     DrawResult,
@@ -203,6 +205,8 @@ _GOOD_R2 = 0.8
 def _dec(x: float, digits: int = 2) -> str:
     """A fraction as people write it in the request's language (0.93 / 0,93)."""
     text = f"{x:.{digits}f}"
+    if text.startswith("-") and not text.strip("-0."):
+        text = text[1:]  # −0.0003 reads 0.00, not -0.00
     return text.replace(".", ",") if current_lang() == "ru" else text
 
 
@@ -217,6 +221,12 @@ def _sig(x: float, n: int = 4) -> str:
     if "." in text:
         text = text.rstrip("0").rstrip(".")  # 7, not 7.000 (which reads as seven thousand in Russian)
     return text.replace(".", ",") if current_lang() == "ru" else text
+
+
+def _loss_name(t: TrainSpec) -> str:
+    """The error a number is learned by: as your table is wired (Stage 28) — or, for candles
+    (Stage 30), as their settings say."""
+    return candle_settings(t).loss if canonical_dataset_id(t.dataset) == "candles" else mapping_of(t).loss
 
 
 def _fit_values(out: torch.Tensor, y: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
@@ -355,7 +365,7 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[d
 
     # Stages 15–16 — hold rows out for validation and for the final test; train on the rest only
     # (Stage 18: rows that overlap, like the windows of a text, are split block by block).
-    tr_idx, va_idx, te_idx = split_rows(y, groups, spec.val_fraction, spec.test_fraction, spec.seed)
+    tr_idx, va_idx, te_idx = split_for(spec, y, groups)
     n_rows, n_val, n_test = int(X.shape[0]), int(va_idx.numel()), int(te_idx.numel())
     y_mean, y_std = 0.0, 1.0
     if regression:  # Stage 28 — learn the target in the training rows' units; errors are told in its own
@@ -393,7 +403,7 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[d
     loss_fn: nn.Module = nn.CrossEntropyLoss()
     fit_rows = _fit_labels
     if regression:  # Stage 28 — squared error (MSE) or absolute error (MAE), as the wiring says
-        loss_fn = nn.L1Loss() if mapping_of(spec).loss == "mae" else nn.MSELoss()
+        loss_fn = nn.L1Loss() if _loss_name(spec) == "mae" else nn.MSELoss()
         fit_rows = _fit_values
     total_params = int(sum(p.numel() for p in model.parameters()))
     # Stage 22: how many steps the run takes (the editor's progress ring on the canvas)
@@ -614,10 +624,15 @@ def data_preview(spec: GraphSpec, rows: int = 6) -> DataPreview:
     # Draw from the SAME generator, seed and sample count as training (the same
     # spec), so these are exactly the first rows of the training data — the noise
     # is drawn after the labels, so a smaller draw would NOT line up.
-    X, y, groups = make_rows(spec.train.dataset, in_shape, num_classes, spec.train, device)
+    try:
+        X, y, groups = make_rows(spec.train.dataset, in_shape, num_classes, spec.train, device)
+    except GraphError as exc:
+        if ds.id != "candles" or exc.code not in _CANDLE_FIT_CODES:
+            raise
+        return _unfitted_candles(spec, ds, in_shape, num_classes)  # Stage 30: the candles before the network fits them
     k = min(k, X.shape[0])
     # Stages 15–16 — the same split as training: mark the validation and test rows.
-    tr_idx, va_idx, te_idx = split_rows(y, groups, spec.train.val_fraction, spec.train.test_fraction, spec.train.seed)
+    tr_idx, va_idx, te_idx = split_for(spec.train, y, groups)
     is_text = ds.id == "text"
     vocab = tokens_of(spec.train, num_classes)[0] if is_text else None  # Stage 29: characters or BPE pieces
     held = torch.zeros(int(X.shape[0]), dtype=torch.bool)
@@ -660,7 +675,108 @@ def data_preview(spec: GraphSpec, rows: int = 6) -> DataPreview:
         # Stage 27 — your data: every row's part, for the editor's table
         parts=_table_parts(spec, held.long() + 2 * tested.long()) if ds.id == "custom" else None,
         **_wiring(spec, in_shape, num_classes),
+        **(_candle_preview(spec.train) if ds.id == "candles" else {}),
     )
+
+
+def _candle_preview(t: TrainSpec, info: dict | None = None) -> dict:
+    """Stage 30 — the candles as the Data window draws them, with the task and the classes."""
+    s = candle_settings(t)
+    return {"candles": info if info is not None else candle_info(t), "task": "regression" if s.target == "return" else "classification",
+            "classes": candle_classes(s), "features": list(s.features)}
+
+
+def _verdict(acc: float, base: float, n: int) -> tuple[str, float]:
+    """Stage 30 — a share right against the baseline's over ``n`` windows: "worse" (no better), "chance" (a gap
+    under two standard errors — a share of n windows moves by sqrt(p(1 − p) / n) by luck alone), else "beats";
+    with that standard error."""
+    luck = math.sqrt(max(base * (1.0 - base), 1e-9) / max(1, n))
+    return ("worse" if acc <= base else ("chance" if acc - base < 2 * luck else "beats")), luck
+
+
+#: what keeps the network from reading a window of candles (its Input, its outputs) — not the candles themselves
+_CANDLE_FIT_CODES = ("custom_row_length", "custom_label_range", "regression_output")
+
+
+def _unfitted_candles(spec: GraphSpec, ds, in_shape: Shape, num_classes: int) -> DataPreview:
+    """Stage 30 — the candles while the network does not fit a window yet: the Data window draws
+    them and offers the fixes (the live check names the mismatch too); there are no rows to show."""
+    info = candle_info(spec.train)
+    per_part = [sum(c) for c in info["class_counts"]]
+    return DataPreview(
+        dataset=ds.id, dataset_name=tr(ds.name), description=tr(ds.description), input_shape=list(in_shape),
+        dtype="float32", num_classes=num_classes, num_samples=info["used"], feature_count=numel(in_shape), rows=[],
+        train_samples=per_part[0], val_samples=per_part[1], test_samples=per_part[2],
+        **_candle_preview(spec.train, info),
+    )
+
+
+def candle_predict(spec: GraphSpec, run_id: str) -> CandlePredictions:
+    """Stage 30 — what a run trained on candles says about the held-out period (the test part,
+    else validation), window by window next to what happened — and the plain baseline it has
+    to beat: always the training part's most frequent direction, or always its mean return."""
+    payload = load_run(run_id)  # a stale id is "not found", whatever the graph
+    t = spec.train
+    if canonical_dataset_id(t.dataset) != "candles":
+        raise GraphError(tr("the period's predictions are for a network trained on candles: choose «Candles» as the dataset, train, then look"),
+                         code="candles_missing")
+    check_trainable(spec, N_("run"))
+    model, build = build_model(spec)
+    in_shape = _input_shape(build)
+    mapped, _how = fit_state_dict(model, payload["state_dict"])
+    model.load_state_dict(mapped)
+    model.eval()
+    num_classes = _infer_num_classes(model, in_shape)
+    X, y, groups = make_rows(t.dataset, in_shape, num_classes, t, torch.device("cpu"))
+    tr_rows, va, te = split_for(t, y, groups)
+    part, idx = ("test", te) if te.numel() else ("validation", va)
+    if not idx.numel():
+        raise GraphError(tr("there is no held-out period to predict: set «Check on new data» or «Final test» above 0 % and train again"),
+                         code="no_test_part")
+    used = candle_data(t)["used"]
+    ends = [int(used[int(i)]) for i in idx.tolist()]
+    period = tr("over the test period") if part == "test" else tr("over the validation period")
+    same = None if payload["data"] is None else payload["data"] == data_key(t, in_shape, num_classes)
+    warnings: list[str] = []
+    if same is False:
+        warnings.append(tr("These weights were trained on other candles or other settings, so some of these windows may have been among their training windows: train again with the current settings, then look."))
+    if int(idx.numel()) < _SMALL_VAL:
+        warnings.append(tr("Only {plural} in the held-out period: too few for a reliable reading. Open more candles.", plural=_plural(int(idx.numel()), 'window')))
+    with torch.no_grad():
+        out = model(X[idx])
+    if model.task_plan.task == "regression":
+        yt = y[tr_rows].double()
+        y_mean, y_std = float(yt.mean()), float(yt.std(unbiased=False)) or 1.0
+        pred = _fit_values(out, y[idx])[0].double() * y_std + y_mean  # back in % of the price
+        act = y[idx].double()
+        r2, base = _r2(pred, act), _r2(torch.full_like(act, y_mean), act)
+        sign = float(((pred > 0) == (act > 0)).double().mean())
+        mae = float((pred - act).abs().mean())
+        note = tr("R² {r2} {period} (always the training mean return: {base}); the sign is right {sign}% of the time, off by {mae}% on average.",
+                  r2=_dec(r2), period=period, base=_dec(base), sign=round(100 * sign), mae=_sig(mae))
+        if r2 <= max(base, 0.0):
+            note += " " + tr("No better than always giving the training mean return: in this period the network found nothing that holds.")
+        return CandlePredictions(run_id=run_id, part=part, ends=ends, actual=[round(float(v), 5) for v in act],
+                                 predicted=[round(float(v), 5) for v in pred], r2=r2, mae=mae, sign_right=sign, baseline=base,
+                                 note=note, warnings=warnings, verdict="beats" if r2 > max(base, 0.0) else "worse")
+    classes = candle_classes(candle_settings(t)) or []
+    logits, act = _fit_labels(out, y[idx])
+    probs = torch.softmax(logits[:, : max(1, len(classes))].float(), dim=-1)
+    conf, pred = probs.max(-1)
+    acc = float((pred == act).float().mean())
+    counts = torch.bincount(y[tr_rows].long(), minlength=len(classes)) if tr_rows.numel() else torch.zeros(len(classes))
+    common = int(counts.argmax()) if len(classes) else 0
+    base = float((act == common).float().mean())
+    name = classes[common] if classes else ""
+    note = tr("{acc}% right {period}; always «{cls}» would be right {base}% of the time.", acc=round(100 * acc), period=period, cls=name, base=round(100 * base))
+    verdict, luck = _verdict(acc, base, int(act.numel()))
+    if verdict == "worse":
+        note += " " + tr("No better than always giving the same answer: in this period the network found nothing that holds.")
+    elif verdict == "chance":
+        note += " " + tr("Within chance: with {n} windows a share moves by about ±{pts} points by luck alone, so this period does not show the network found a rule.", n=int(act.numel()), pts=round(200 * luck))
+    return CandlePredictions(run_id=run_id, part=part, ends=ends, actual=[float(v) for v in act], predicted=[float(v) for v in pred],
+                             confidence=[round(float(v), 4) for v in conf], classes=classes, accuracy=acc, baseline=base,
+                             baseline_class=name or None, note=note, warnings=warnings, verdict=verdict)
 
 
 def _wiring(spec: GraphSpec, in_shape: Shape, num_classes: int) -> dict:
@@ -779,7 +895,7 @@ def test_run(spec: GraphSpec, run_id: str) -> TestResult:
     num_classes = _infer_num_classes(model, in_shape)
     t = spec.train
     X, y, groups = make_rows(t.dataset, in_shape, num_classes, t, torch.device("cpu"))
-    tr_rows, va, te = split_rows(y, groups, t.val_fraction, t.test_fraction, t.seed)
+    tr_rows, va, te = split_for(t, y, groups)
     if not te.numel():
         raise GraphError(
             (tr("there is no test part to measure: set Final test to 10 % or more and train again (the test rows have to be kept out of training), then press Test") if not t.test_fraction else tr("too few rows to keep a test part aside: add rows (every class needs a row to train on first)")),
@@ -824,7 +940,7 @@ def _regression_test(spec: GraphSpec, run_id: str, payload: dict, model: nn.Modu
     t = spec.train
     yt = y[tr_rows].double()
     y_mean, y_std = float(yt.mean()), float(yt.std(unbiased=False)) or 1.0
-    loss_fn = nn.L1Loss() if mapping_of(t).loss == "mae" else nn.MSELoss()
+    loss_fn = nn.L1Loss() if _loss_name(t) == "mae" else nn.MSELoss()
 
     def evaluate(idx: torch.Tensor) -> tuple[float, float, float]:
         with torch.no_grad():
@@ -1075,7 +1191,7 @@ def _generative_iter(model: nn.Module, plan, spec: TrainSpec) -> Iterator[dict]:
     model = model.to(device)
     g = _Gen(model, plan, spec, device)
     X, y = g.X, g.y
-    tr_idx, va_idx, te_idx = split_rows(y, g.groups, spec.val_fraction, spec.test_fraction, spec.seed)
+    tr_idx, va_idx, te_idx = split_for(spec, y, g.groups)
     n_rows, n_val, n_test = int(X.shape[0]), int(va_idx.numel()), int(te_idx.numel())
     warnings = _split_warnings(spec, n_rows, n_val, n_test, y)
     if spec.early_stop:  # Stage 26
@@ -1225,7 +1341,7 @@ def _generative_test(spec: GraphSpec, run_id: str, payload: dict, model: nn.Modu
     model.eval()
     t = spec.train
     g = _Gen(model, model.task_plan, t, torch.device("cpu"))
-    tr_rows, va, te = split_rows(g.y, g.groups, t.val_fraction, t.test_fraction, t.seed)
+    tr_rows, va, te = split_for(t, g.y, g.groups)
     if not te.numel():
         raise GraphError(
             tr("there is no test part to measure: set Final test to 10 % or more and train again (the test rows have to be kept out of training), then press Test"),

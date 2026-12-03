@@ -166,6 +166,9 @@ def predict(spec: GraphSpec, run_id: str, input: Any = None, image: Any = None, 
     predicts a number (Stage 28), its value. ``row``: one value per input column of your table,
     made into numbers the way training made them."""
     check_trainable(spec, N_("run"))
+    if spec.train.dataset == "candles":  # Stage 30: its inputs are scaled windows, not values to type in
+        raise GraphError(tr("this network reads windows of your candles: see what it says over the held-out period in Data → Candles"),
+                         code="predict_input")
     model, build = build_model(spec)
     task = model.task_plan.task
     if task not in ("classification", "regression") or spec.train.dataset in TOKEN_DATASETS:

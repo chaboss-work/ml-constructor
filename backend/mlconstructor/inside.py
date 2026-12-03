@@ -23,7 +23,7 @@ import torch
 from torch import nn
 
 from .builder import build_model
-from .datasets import make_rows, split_rows
+from .datasets import make_rows, split_for
 from .generative import image_items
 from .i18n import N_, tr
 from .mapping import fit_of
@@ -77,7 +77,7 @@ def _measured_rows(spec: GraphSpec, model: nn.Module, in_shape: tuple[int, ...])
     t = spec.train
     num_classes = _infer_num_classes(model, in_shape)
     X, y, groups = make_rows(t.dataset, in_shape, num_classes, t, torch.device("cpu"))
-    tr_rows, va, _te = split_rows(y, groups, t.val_fraction, t.test_fraction, t.seed)
+    tr_rows, va, _te = split_for(t, y, groups)
     idx, part = (va, "validation") if va.numel() else (tr_rows, "training")
     return X[idx], y[idx], part, num_classes
 

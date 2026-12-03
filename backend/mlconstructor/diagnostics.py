@@ -48,6 +48,8 @@ _DATA_CODES = {
     # Stage 28 — your table, wired
     "mapping_no_target", "mapping_unknown_column", "mapping_no_inputs", "mapping_target_input", "mapping_not_numeric",
     "mapping_missing", "mapping_log_negative", "regression_output",
+    # Stage 30 — your table as candles
+    "candles_missing", "candles_columns", "candles_too_short",
 }
 #: shape-preserving layers a class count passes through unchanged (walking back from the Output)
 _PASS_THROUGH = {"ReLU", "LeakyReLU", "GELU", "SiLU", "Sigmoid", "Tanh", "Softmax", "Dropout", "LayerNorm", "RMSNorm",
@@ -533,9 +535,14 @@ def _fix_text_short(exc, c: _Ctx) -> list[dict]:
 
 def _fix_row_length(exc, c: _Ctx) -> list[dict]:
     rf, inp = exc.facts.get("row_features"), _single_input(c)
-    if rf and inp:
-        return [fx.set_param(inp, "shape", [int(rf)], tr("Set the Input to {rf} features, as your rows have", rf=rf))]
-    return []
+    if not (rf and inp):
+        return []
+    window = exc.facts.get("window")  # Stage 30: a window of candles, [lookback, features]
+    if window:
+        lookback, k = (int(v) for v in window)
+        return [fx.set_param(inp, "shape", [int(rf)], tr("Set the Input to {rf}: {lookback} candles × {k} features in one row", rf=rf, lookback=lookback, k=k)),
+                fx.set_param(inp, "shape", [lookback, k], tr("Set the Input to [{lookback}, {k}]: a sequence of candles", lookback=lookback, k=k))]
+    return [fx.set_param(inp, "shape", [int(rf)], tr("Set the Input to {rf} features, as your rows have", rf=rf))]
 
 
 def _fix_label_range(exc, c: _Ctx) -> list[dict]:

@@ -188,5 +188,10 @@
  "Group normalization over channels (first axis).": "Групповая нормализация по каналам (первая ось). Число каналов должно делиться на ``num_groups``.",
  "Randomly zeroes a fraction ``p`` of elements during training.": "Во время обучения случайно обнуляет долю ``p`` чисел. Форма не меняется.",
  "Flatten all non-batch dimensions into a single feature vector, e.g. (C,H,W) -> (C*H*W,).": "Разворачивает все оси, кроме батча, в один вектор признаков: например, (C,H,W) -> (C*H*W,).",
- "On: the network's output can be anything — a generated image, a latent, 3-D points. An autoencoder, a VAE or a diffusion model trains here; other generators build and run.": "Включено: выход сети может быть любым — сгенерированная картинка, латент, 3D-точки. Автоэнкодер, VAE и диффузионная модель здесь обучаются; другие генераторы собираются и запускаются."
+ "On: the network's output can be anything — a generated image, a latent, 3-D points. An autoencoder, a VAE or a diffusion model trains here; other generators build and run.": "Включено: выход сети может быть любым — сгенерированная картинка, латент, 3D-точки. Автоэнкодер, VAE и диффузионная модель здесь обучаются; другие генераторы собираются и запускаются.",
+ "Your own activation: f(x) written as a formula of x and coefficients, fixed or learned, applied to every number.": "Своя активация: f(x) — формула от x и коэффициентов, постоянных или обучаемых, применяется к каждому числу.",
+ "What you call this activation": "Как вы называете эту активацию",
+ "A formula of x and your coefficients: + - * / ^, comparisons, exp, log, sqrt, abs, sin, cos, tanh, sigmoid, relu, softplus, erf, min, max, clamp, where…": "Формула от x и ваших коэффициентов: + - * / ^, сравнения, exp, log, sqrt, abs, sin, cos, tanh, sigmoid, relu, softplus, erf, min, max, clamp, where…",
+ "Coefficients": "Коэффициенты",
+ "Each a value, fixed or learned with the network, kept within its range": "У каждого значение — постоянное или обучаемое вместе с сетью — в пределах своего диапазона"
 }

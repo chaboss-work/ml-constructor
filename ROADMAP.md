@@ -1037,6 +1037,42 @@ Layers with your own math, kept under your own names.
   layer from LeakyReLU» opened max(x, a * x) with a = 0.01 in 0…1; the exported model.py ran on
   its own — 4 epochs, 96.1 % on the final test, model.pt and model.onnx written; in Russian and
   in English.
+- **Added at the user's request — the optimizers and hints on hover:** the training settings
+  choose among all 16 optimizers torch has for this loop — SGD (plain, with momentum, with
+  Nesterov), Adam, AdamW, AMSGrad, NAdam, RAdam, Adamax, RMSprop, Adagrad, Adadelta, Adafactor,
+  ASGD, Rprop and L-BFGS (SparseAdam is left out: no layer here makes sparse gradients) — in a
+  list by family. On hover each one shows what it does, its strengths, the tasks it suits, what
+  to watch out for and the learning rate it usually starts well with, which one click sets when
+  the one set is more than ten times away; weight decay is a setting of its own (AdamW's 0.01
+  unless set). L-BFGS evaluates the batch again through a closure — a loss that stops being a number
+  makes its line search step back, and a step that still breaks the weights is not taken; small
+  batches are warned about; a generative network is refused with a code and a one-click fix
+  (AdamW), told under the training settings before training — the live check runs again when the
+  optimizer changes. The learning rate is judged against the optimizer's own (1 is right for Adadelta and
+  L-BFGS). The export trains with the same optimizer and settings (`OPTIMIZER_KW`). Every layer
+  of the palette — and every one of My layers — shows a card on hover: what it does, its
+  strengths, when to take it; the inspector says the same under the layer's description.
+  `GET /optimizers`, `pros` and `use` in `/layers`, one new error code (102 in all). Tested:
+  each optimizer is the torch class it names with its settings and lowers the loss from the same
+  start, AdamW's decay of 0 is passed as 0, a broken L-BFGS step leaves the weights as they were;
+  through the app AdamW and L-BFGS train, the export trains with L-BFGS, the refusal for a
+  generative network at training, over HTTP and in the editor's check; every layer has a hint,
+  in Russian too; the editor end to end — the list by family, the card, the choice sent and kept
+  with the project, the weight decay, the usual learning rate in one click, the refusal told before
+  training and its fix, the layer's card after a rest and at once for the keyboard, the inspector,
+  in Russian — 272 unit and 83 end-to-end tests, 185 backend tests; the tests caught all 36
+  bugs planted on purpose in the code. Checked live: a network Input → Linear → Swish-β → Linear → Output on blobs trained with AdamW in 1.7 s —
+  97 % on new data, 98 % on its own, «generalizes»; its export names `torch.optim.AdamW` with
+  `{'weight_decay': 0.01}` and steps through the closure; with L-BFGS picked the weight decay field
+  went, and «It usually starts well at a learning rate of 1 · Set 1» set it in a click; on batches
+  of 64 it trained to 97.6 % with the warning about noisy steps, on all 717 rows at once in 5 steps
+  and 0.13 s — 100 % on its own rows, 97.1 % on new ones (a loss of 3.05 on new rows against 0:
+  it errs very confidently); a VAE with L-BFGS was told under the training settings «L-BFGS cannot
+  train a generative network…» with «Train with AdamW», which chose AdamW (its decay 0.01) and the
+  notice went; the VAE then trained with AdamW — 2 epochs, 220 steps, 12.5 s, an error of 0.2012
+  on new pictures against 0.2015; the card on hover beside Linear, Swish-β (f(x) = x * sigmoid(b *
+  x)), AdamW and Adafactor — left of the panel where the right has no room, growing upwards near the
+  screen's foot; with Adam at the default 0.01 no advice shows; in Russian and in English.
 
 ### Stage 32 — Your own gradients & weighted layers · *planned*
 - A **custom backward**: write your own derivative (a surrogate gradient) for step,
@@ -2061,6 +2097,43 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
   из LeakyReLU» открыл max(x, a * x) с a = 0,01 в пределах 0…1; выгруженный model.py сам
   отработал — 4 эпохи, 96,1 % на финальном тесте, записаны model.pt и model.onnx; по-русски и
   по-английски.
+- **Добавлено по просьбе пользователя — оптимизаторы и подсказки при наведении:** в настройках
+  обучения выбирается любой из 16 оптимизаторов torch, которые подходят этому циклу, — SGD
+  (обычный, с импульсом, с Нестеровым), Adam, AdamW, AMSGrad, NAdam, RAdam, Adamax, RMSprop,
+  Adagrad, Adadelta, Adafactor, ASGD, Rprop и L-BFGS (SparseAdam не предлагается: ни один слой
+  здесь не даёт разреженных градиентов) — в списке по семействам. При наведении каждый
+  показывает, что он делает, свои плюсы, для каких задач он хорош, на что смотреть и с какой
+  скорости обучения обычно хорошо стартует; если заданная отличается больше чем в 10 раз, её
+  ставит один щелчок. Затухание весов — отдельная настройка (у AdamW по умолчанию 0,01).
+  L-BFGS пересчитывает батч через closure: потеря «не число» заставляет поиск шага отступить, а
+  шаг, который всё же ломает веса, не принимается; о маленьких батчах предупреждение;
+  генеративной сети он не даётся — с кодом ошибки и исправлением в один щелчок (AdamW); об
+  этом сказано под настройками обучения ещё до обучения — живая проверка перезапускается при смене
+  оптимизатора.
+  Скорость обучения оценивается по меркам выбранного оптимизатора (1 — нормально для Adadelta и
+  L-BFGS). Экспорт учит тем же оптимизатором с теми же настройками (`OPTIMIZER_KW`). Каждый слой
+  палитры — и каждый из «Моих слоёв» — показывает карточку при наведении: что делает, плюсы,
+  когда брать; инспектор говорит то же под описанием слоя. `GET /optimizers`, `pros` и `use` в
+  `/layers`, один новый код ошибки (всего 102). Проверено: каждый оптимизатор — тот класс torch,
+  который назван, со своими настройками, и снижает потерю из одной и той же точки; затухание 0
+  у AdamW передаётся как 0; сломанный шаг L-BFGS оставляет веса как были; через приложение
+  AdamW и L-BFGS учат, экспорт учит с L-BFGS, отказ генеративной сети — при обучении, по HTTP и
+  в проверке редактора; подсказка есть у каждого слоя, и по-русски тоже; редактор целиком —
+  список по семействам, карточка, выбор уходит в обучение и хранится в проекте, затухание весов,
+  обычная скорость одним щелчком, отказ до обучения и его исправление, карточка слоя после паузы
+  и сразу с клавиатуры, инспектор, по-русски — 272 юнит-тестов и 83 сквозных, 185 тестов
+  бэкенда; тесты поймали все 36 ошибок, нарочно внесённых в код. Проверено вживую: сеть Input → Linear → Swish-β → Linear → Output на гауссовых облаках обучилась с AdamW за
+  1,7 с — 97 % на новых данных, 98 % на своих, «Обобщает»; экспорт называет `torch.optim.AdamW` с
+  `{'weight_decay': 0.01}` и шагает через closure; с L-BFGS поле затухания пропало, а «Обычно
+  хорошо стартует со скоростью обучения 1 · Поставить 1» поставило её одним щелчком; на батчах по
+  64 — 97,6 % и предупреждение о шумных шагах, на всех 717 строках сразу — 5 шагов за 0,13 с,
+  100 % на своих строках и 97,1 % на новых (потеря на новых 3,05 против 0: ошибается очень
+  уверенно); у VAE с L-BFGS под настройками обучения сказано «L-BFGS не может обучать генеративную
+  сеть…» с кнопкой «Учить с AdamW» — она выбрала AdamW (затухание 0,01), и предупреждение ушло;
+  затем VAE обучился с AdamW — 2 эпохи, 220 шагов, 12,5 с, ошибка 0,2012 на новых картинках против
+  0,2015; карточка при наведении у Linear, Swish-β (f(x) = x * sigmoid(b * x)), AdamW и Adafactor —
+  слева от панели, где справа нет места, и вверх у нижнего края экрана; с Adam при стандартных
+  0,01 совет не появляется; по-русски и по-английски.
 
 #### Этап 32 — Свои градиенты и слои с весами
 - **Свой backward:** собственная формула производной (surrogate gradient) для

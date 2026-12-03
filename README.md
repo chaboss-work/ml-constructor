@@ -205,7 +205,7 @@ A model is a JSON graph of `nodes` + directed `edges` + a `train` block:
   probably wrong — each with a stable `code`, a title in plain words, why it happens (with
   a small glossary), what to do, where it is (`node_id` / `edge`) and one-click `fixes`:
   short lists of graph edits, each tried on a copy of the graph before it is offered.
-  `GET /errors` lists all 101 codes and the glossary; every 422 (and the 404 of weights
+  `GET /errors` lists all 102 codes and the glossary; every 422 (and the 404 of weights
   that are gone) carries the same explanation in `error`.
 * Live training on the canvas: the stream's first event says how many steps the run takes
   (`total_steps`, `epochs`), and every training result says how long it took on the server
@@ -259,6 +259,13 @@ A model is a JSON graph of `nodes` + directed `edges` + a `train` block:
   `model.py` embeds the candles and builds the very same windows. A learning and research
   example: not a trading system and not financial advice — nothing places orders or touches
   a wallet.
+* Every optimizer: `train.optimizer` is one of `sgd momentum nesterov adam adamw amsgrad nadam radam
+  adamax rmsprop adagrad adadelta adafactor asgd rprop lbfgs` (default `adam`), `train.weight_decay`
+  its weight decay (null: the optimizer's own — 0.01 for AdamW, else 0). `GET /optimizers` gives
+  each with what it does, its strengths, the tasks it suits, what to watch out for and a learning
+  rate it usually starts well with, in the request's language. L-BFGS re-evaluates the batch
+  through a closure and cannot train a generative network (`optimizer_full_loss`). `/layers` gives
+  every layer a hint: `pros` (its strengths) and `use` (when to take it).
 * Your own activations: the `Formula` layer applies f(x) to every number — `params.formula`
   (the formula as text) with `params.coeffs` (`[{name, value, trainable, min, max}]`). The
   formula is read by an allow-list parser of its own and never run as code: numbers, `x`, the

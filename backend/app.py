@@ -15,6 +15,7 @@ Endpoints:
     POST /generate continue a prompt with weights trained on your text (Stage 18; top-k / top-p: Stage 29)
     POST /text/extract   a PDF or DOCX as text for "Your text" (Stage 29)
     POST /candles/predict  a run's predictions over the held-out period of your candles (Stage 30)
+    POST /formula/check    your activation's formula read and looked at: f and f' over x, the checks (Stage 31)
     GET  /runs/{id}/weights   download a run's weights (.pt)
     POST /weights/upload      load a weights file into the graph (kept as a run)
     POST /projects/normalize   any project file version -> current format + warnings
@@ -54,6 +55,8 @@ from mlconstructor.schema import (
     DrawResult,
     ErrorCatalog,
     ExportResult,
+    FormulaCheckRequest,
+    FormulaCheckResult,
     GenerateRequest,
     GenerateResult,
     GraphSpec,
@@ -415,6 +418,14 @@ def candles_predict(req: CandlePredictRequest) -> CandlePredictions:
         return _not_found(exc)
     except _USER_ERRORS as exc:
         return _unprocessable(exc, req.spec)
+
+
+@app.post("/formula/check", response_model=FormulaCheckResult)
+def formula_check(req: FormulaCheckRequest) -> FormulaCheckResult:
+    """Stage 31 — your activation's formula read by the allow-list parser (never run as code):
+    the coefficients it uses, f and f' (autograd) over x, and what is worth knowing — or where
+    and why it cannot be read."""
+    return mlc.check_formula(req)
 
 
 @app.post("/text/extract", response_model=TextExtractResult)

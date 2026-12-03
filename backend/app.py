@@ -14,6 +14,7 @@ Endpoints:
     POST /test     the final test: a run's weights on the test rows (Stage 16)
     POST /generate continue a prompt with weights trained on your text (Stage 18; top-k / top-p: Stage 29)
     POST /text/extract   a PDF or DOCX as text for "Your text" (Stage 29)
+    POST /candles/predict  a run's predictions over the held-out period of your candles (Stage 30)
     GET  /runs/{id}/weights   download a run's weights (.pt)
     POST /weights/upload      load a weights file into the graph (kept as a run)
     POST /projects/normalize   any project file version -> current format + warnings
@@ -42,6 +43,8 @@ from mlconstructor.schema import (
     ActivationsResult,
     ArchitectureInfo,
     BuildResult,
+    CandlePredictions,
+    CandlePredictRequest,
     ConnectionOptions,
     ConnectionOptionsRequest,
     DataPreview,
@@ -396,6 +399,18 @@ def generate(req: GenerateRequest) -> GenerateResult:
     "Your text", one character at a time."""
     try:
         return mlc.generate(req.spec, req.run_id, req.prompt, req.length, req.temperature, req.seed, req.top_k, req.top_p)
+    except mlc.RunNotFound as exc:
+        return _not_found(exc)
+    except _USER_ERRORS as exc:
+        return _unprocessable(exc, req.spec)
+
+
+@app.post("/candles/predict", response_model=CandlePredictions)
+def candles_predict(req: CandlePredictRequest) -> CandlePredictions:
+    """Stage 30 — what a run trained on candles says about the held-out period (the test part,
+    else validation), window by window next to what happened, and the plain baseline to beat."""
+    try:
+        return mlc.candle_predict(req.spec, req.run_id)
     except mlc.RunNotFound as exc:
         return _not_found(exc)
     except _USER_ERRORS as exc:

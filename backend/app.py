@@ -6,7 +6,8 @@ Run from the ``backend/`` directory:
 
 Endpoints:
     GET  /health   liveness + layer count
-    GET  /layers   the layer palette the UI renders
+    GET  /layers   the layer palette the UI renders (with a hint per layer: its strengths, when to take it)
+    GET  /optimizers   every optimizer the training can use, with what each is good at (Stage 31)
     POST /build    graph spec -> model summary (shapes, param counts) or 422
     POST /diagnose every problem and warning of a graph, explained, with one-click fixes (Stage 21)
     GET  /errors   the catalogue of every error / warning code and the glossary (Stage 21)
@@ -63,6 +64,7 @@ from mlconstructor.schema import (
     InspectRequest,
     InspectResult,
     LayerInfo,
+    OptimizerInfo,
     PredictRequest,
     PredictResult,
     ProjectLoadResult,
@@ -158,6 +160,13 @@ def health() -> dict:
 @app.get("/layers", response_model=list[LayerInfo])
 def layers() -> list[LayerInfo]:
     return mlc.catalog()
+
+
+@app.get("/optimizers", response_model=list[OptimizerInfo])
+def optimizers() -> list[OptimizerInfo]:
+    """Stage 31 (addition) — every optimizer: what it does, its strengths, the tasks it suits, what to
+    watch out for, a learning rate it usually starts well with — in the request's language."""
+    return mlc.optimizer_catalog()
 
 
 @app.post("/build", response_model=BuildResult)

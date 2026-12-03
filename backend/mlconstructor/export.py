@@ -33,6 +33,7 @@ from . import text as TEXTMOD
 from .datasets import split_parts, split_rows
 from .layers.attention import _PositionalEncoding, _SelfAttention
 from .layers.formula import FormulaModule
+from .optimizers import export_lines as optimizer_lines
 from .layers.sequence import _EmbeddingModule, _RecurrentModule
 from .schema import GraphSpec
 
@@ -418,7 +419,7 @@ def main():
     train_idx, val_idx, test_idx = split_rows(y, groups, VAL_FRACTION, TEST_FRACTION, SEED)
     Xv, yv, Xt, yt = X[val_idx], y[val_idx], X[test_idx], y[test_idx]
     X, y = X[train_idx], y[train_idx]
-    opt = OPTIMIZER(model.parameters(), lr=LR)
+    opt = OPTIMIZER(model.parameters(), lr=LR, **OPTIMIZER_KW)
     loss_fn = nn.CrossEntropyLoss()
     n = X.shape[0]
     bs = min(BATCH_SIZE, n)
@@ -427,10 +428,14 @@ def main():
         perm = torch.randperm(n)
         for i in range(0, n, bs):
             idx = perm[i : i + bs]
-            opt.zero_grad()
-            loss = loss_fn(*_fit(model(X[idx]), y[idx]))
-            loss.backward()
-            opt.step()
+
+            def closure(idx=idx):  # L-BFGS evaluates the batch several times per step, the others once
+                opt.zero_grad()
+                loss = loss_fn(*_fit(model(X[idx]), y[idx]))
+                loss.backward()
+                return loss
+
+            loss = opt.step(closure)
         model.eval()
         with torch.no_grad():
             o, t = _fit(model(X), y)
@@ -670,7 +675,7 @@ def main():
     Xv, yv, Xt, yt = X[val_idx], y[val_idx], X[test_idx], y[test_idx]
     X, y = X[train_idx], y[train_idx]
     alphas = noise_schedule(DIFFUSION_STEPS)
-    opt = OPTIMIZER(model.parameters(), lr=LR)
+    opt = OPTIMIZER(model.parameters(), lr=LR, **OPTIMIZER_KW)
     gen = torch.Generator().manual_seed(SEED + 303)
     n = X.shape[0]
     bs = min(BATCH_SIZE, n)
@@ -881,7 +886,6 @@ def generate_pytorch(spec: GraphSpec, include_training: bool = True) -> str:
         ds = get_dataset(spec.train.dataset)
         t = spec.train
         index = {nid: i for i, nid in enumerate(model.input_ids)}
-        opt = "torch.optim.Adam" if t.optimizer == "adam" else "torch.optim.SGD"
         consts = [
             "",
             "",
@@ -903,7 +907,7 @@ def generate_pytorch(spec: GraphSpec, include_training: bool = True) -> str:
             f"EPOCHS = {int(t.epochs)}",
             f"LR = {float(t.lr)}",
             f"BATCH_SIZE = {int(t.batch_size)}",
-            f"OPTIMIZER = {opt}",
+            *optimizer_lines(t),  # Stage 31 (addition): the class and its settings, as the app trains
             f"VAL_FRACTION = {float(t.val_fraction)}",
             f"TEST_FRACTION = {float(t.test_fraction)}",
             f"DIFFUSION_STEPS = {int(t.diffusion_steps)}",
@@ -931,7 +935,6 @@ def generate_pytorch(spec: GraphSpec, include_training: bool = True) -> str:
         out.append(_GEN_MAIN.strip("\n"))
     elif include_training:
         ds = get_dataset(spec.train.dataset)
-        opt = "torch.optim.Adam" if spec.train.optimizer == "adam" else "torch.optim.SGD"
         rows = spec.train.custom_rows or []
         regression = False
         if ds.id == "custom" and spec.train.table is not None:  # Stage 28 — your table, as wired
@@ -978,7 +981,7 @@ def generate_pytorch(spec: GraphSpec, include_training: bool = True) -> str:
             f"EPOCHS = {int(spec.train.epochs)}",
             f"LR = {float(spec.train.lr)}",
             f"BATCH_SIZE = {int(spec.train.batch_size)}",
-            f"OPTIMIZER = {opt}",
+            *optimizer_lines(spec.train),  # Stage 31 (addition)
             f"VAL_FRACTION = {float(spec.train.val_fraction)}  # share of rows held out for validation",
             f"TEST_FRACTION = {float(spec.train.test_fraction)}  # share of rows kept for the final test",
         ]

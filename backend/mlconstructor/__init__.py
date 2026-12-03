@@ -26,6 +26,7 @@ from .documents import MAX_DOCUMENT_BYTES, extract_text  # Stage 29: a PDF or DO
 from .example_text import EXAMPLE_TEXT
 from .export import generate_pytorch
 from .formula import check_formula  # Stage 31
+from .optimizers import catalog as optimizer_catalog  # Stage 31 (addition)
 from .projects import (
     create_project,
     delete_project,
@@ -79,6 +80,7 @@ __all__ = [
     "data_preview",
     "candle_predict",
     "check_formula",
+    "optimizer_catalog",
     "catalog",
     "get_layer_cls",
     "suggest_for_graph",

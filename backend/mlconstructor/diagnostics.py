@@ -30,6 +30,7 @@ from .i18n import plural, tr
 from .connections import AUTO, MAX_AUTO_PARAMS, projection_params, resolve_single
 from .datasets import canonical_dataset_id, check_dataset, get_dataset
 from .generative import resolve_task
+from .optimizers import by_id as optimizer_by_id, needs_closure
 from .registry import get_layer_cls
 from .schema import CatalogEntryInfo, Diagnosis, ErrorCatalog, FixInfo, GraphSpec, Problem
 from .shapes import GraphError, fmt
@@ -944,8 +945,9 @@ def _lint(spec: GraphSpec, plan=None, build=None, task: str | None = None) -> li
 
     # training settings
     t = spec.train
-    if t.lr > 0.1 or t.lr < 1e-5:
-        good = 0.001 if t.optimizer == "adam" else 0.01
+    opt = optimizer_by_id(t.optimizer)  # Stage 31 (addition): Adadelta and L-BFGS start at 1
+    if t.lr > (0.1 if opt.lr < 0.1 else 10 * opt.lr) or t.lr < 1e-5:
+        good = opt.lr
         warn("lr_extreme", tr("the learning rate is {lr:g}", lr=t.lr), None,
              [fx.set_train("lr", good, tr("Set the learning rate to {good:g}", good=good))])
     train_rows = int(t.samples * (1 - float(t.val_fraction) - float(t.test_fraction)))
@@ -962,7 +964,7 @@ def _lint(spec: GraphSpec, plan=None, build=None, task: str | None = None) -> li
 def diagnose(spec: GraphSpec) -> Diagnosis:
     """Every problem and warning of ``spec``, explained, with checked fixes — plus the
     build (shapes, parameter counts) when it builds, as ``POST /build`` gives it."""
-    from .trainer import MAX_TRAIN_PARAMS
+    from .trainer import MAX_TRAIN_PARAMS, full_loss_error
 
     try:
         plan = plan_graph(spec, tolerant=True)
@@ -989,6 +991,9 @@ def diagnose(spec: GraphSpec) -> Diagnosis:
         problems += [_problem(e, spec, plan) for e in _data_errors(spec, build, task_plan)]
         if build.train_note and task_plan is not None and task_plan.code:
             train_issue = _problem(GraphError(build.train_note, code=task_plan.code), spec, plan)
+        elif (build.trainable and task_plan is not None and task_plan.task in ("reconstruction", "diffusion")
+              and needs_closure(spec.train)):  # Stage 31 (addition): L-BFGS cannot train a generative network
+            train_issue = _problem(full_loss_error(), spec, plan)
     warnings = []
     if not any(p.code in _GLOBAL_CODES for p in problems):
         task = task_plan.task if task_plan is not None else None

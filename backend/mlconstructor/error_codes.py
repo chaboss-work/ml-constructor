@@ -356,6 +356,11 @@ _ENTRIES = [
        "Training was asked to run on a GPU, but this server has none it can use.",
        "Train on the CPU.",
        fixes=[fx.set_train("device", "cpu", "Train on the CPU")]),
+    _e("optimizer_full_loss", "training", "L-BFGS cannot train a generative network",
+       "L-BFGS evaluates the loss several times per step and needs the same loss each time. A generative network "
+       "draws new noise (or a new sample) at every evaluation, so its evaluations would contradict each other.",
+       "Choose another optimizer — AdamW or Adam.",
+       fixes=[fx.set_train("optimizer", "adamw", "Train with AdamW")]),
     _e("no_test_part", "training", "There is no test part to measure",
        "The final test uses the [[test part]] — rows kept out of training. With Final test off there are none.",
        "Set Final test to 10 % and train again.",

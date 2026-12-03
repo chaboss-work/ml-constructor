@@ -76,6 +76,7 @@ from .shapes import GraphError, Shape, ShapeError, numel
 from .text import UNKNOWN, generate_text, text_tokens
 from .weights import arch_key, data_key, fit_state_dict, load_run, read_weights, save_run, weights_bytes
 from .watch import LayerWatch
+from .optimizers import by_id, make_optimizer, needs_closure, take_step
 
 _PREVIEW_MAX_VALUES = 12  # feature values shown per sample row before truncating
 # Checkpoints live under the gitignored data cache (Stage 11).
@@ -131,7 +132,18 @@ def check_trainable(spec: GraphSpec, what: str = N_("train")) -> int:
         plan = resolve_task(spec, build)
         if plan.reason:
             raise GraphError(plan.reason, code=plan.code or "task_inputs")
+        if what == "train" and plan.task in ("reconstruction", "diffusion") and needs_closure(spec.train):
+            raise full_loss_error()
     return n
+
+
+def full_loss_error() -> GraphError:
+    """Stage 31 (addition) — L-BFGS evaluates the loss several times per step and needs the same loss
+    every time; a generative network draws new noise (or a new sample) at every evaluation."""
+    return GraphError(
+        tr("L-BFGS evaluates the loss several times per step and needs the same loss every time, but a generative network draws new noise at every evaluation: choose another optimizer, e.g. AdamW"),
+        code="optimizer_full_loss",
+    )
 
 
 def _plural(n: int, word: str, many: str | None = None) -> str:
@@ -395,11 +407,9 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[d
 
     n = X.shape[0]
     bs = min(spec.batch_size, n)
-    opt = (
-        torch.optim.Adam(model.parameters(), lr=spec.lr)
-        if spec.optimizer == "adam"
-        else torch.optim.SGD(model.parameters(), lr=spec.lr)
-    )
+    opt = make_optimizer(model.parameters(), spec)  # Stage 31 (addition): any of the optimizers
+    if by_id(spec.optimizer).family == "full" and bs < n:
+        warnings.append(tr("{name} takes every batch for the whole data: with batches of {bs} out of {n} training rows its steps get noisy. A larger batch (up to all {n} rows) or another optimizer trains better", name=tr(by_id(spec.optimizer).name), bs=bs, n=int(n)))
     loss_fn: nn.Module = nn.CrossEntropyLoss()
     fit_rows = _fit_labels
     if regression:  # Stage 28 — squared error (MSE) or absolute error (MAE), as the wiring says
@@ -482,7 +492,11 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[d
             if not watch.after_backward():
                 diverged, stop = step + 1, True
                 break
-            opt.step()
+            # L-BFGS evaluates the same batch again; its weights are put back if its step breaks them
+            if not take_step(opt, model, loss, lambda: loss_fn(*fit_rows(model(X[idx]), y[idx]))):
+                watch.mark_broken()
+                diverged, stop = step + 1, True
+                break
             loss_curve.append(lv)
             step += 1
             yield {"type": "step", "step": step, "loss": lv}
@@ -1185,6 +1199,8 @@ def _generative_iter(model: nn.Module, plan, spec: TrainSpec) -> Iterator[dict]:
     as classification (start / step / epoch / done; the epoch carries losses, no
     accuracy) plus ``{"type": "samples", "epoch", "images"}`` — the gallery after
     every epoch."""
+    if needs_closure(spec):  # Stage 31 (addition): L-BFGS needs the same loss at every evaluation
+        raise full_loss_error()
     t0 = time.perf_counter()
     torch.manual_seed(spec.seed)
     device = _device(spec.device)
@@ -1213,8 +1229,7 @@ def _generative_iter(model: nn.Module, plan, spec: TrainSpec) -> Iterator[dict]:
 
     n = int(X.shape[0])
     bs = min(spec.batch_size, n)
-    opt = (torch.optim.Adam(model.parameters(), lr=spec.lr) if spec.optimizer == "adam"
-           else torch.optim.SGD(model.parameters(), lr=spec.lr))
+    opt = make_optimizer(model.parameters(), spec)  # Stage 31 (addition)
     total_params = int(sum(p.numel() for p in model.parameters()))
     gen = torch.Generator().manual_seed(int(spec.seed) + 303)  # timesteps, noise, dropped labels: per seed
     # the learning rate falls along a cosine to a tenth; a diffusion model draws with its averaged weights

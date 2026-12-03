@@ -154,7 +154,12 @@ class TrainSpec(BaseModel):
     batch_size: int = Field(default=64, ge=1, le=4096)
     samples: int = Field(default=1024, ge=16, le=100_000)
     num_classes: int = Field(default=10, ge=2, le=1000)
-    optimizer: Literal["adam", "sgd"] = "adam"
+    #: Stage 31 (addition) — every optimizer of :mod:`mlconstructor.optimizers` (SGD with momentum or
+    #: Nesterov, AdamW, AMSGrad, NAdam, RAdam, Adamax, RMSprop, Adagrad, Adadelta, Adafactor, ASGD,
+    #: Rprop, L-BFGS) and its weight decay (None: the optimizer's own default — 0.01 for AdamW, else 0)
+    optimizer: Literal["sgd", "momentum", "nesterov", "adam", "adamw", "amsgrad", "nadam", "radam", "adamax",
+                       "rmsprop", "adagrad", "adadelta", "adafactor", "asgd", "rprop", "lbfgs"] = "adam"
+    weight_decay: float | None = Field(default=None, ge=0.0, le=1.0)
     seed: int = 0
     #: Stage 9 — rows for the "custom" dataset: each row is ``[f1, …, fk, label]``
     #: (the class label is the last value). Used only when ``dataset == "custom"``.
@@ -294,6 +299,28 @@ class LayerInfo(BaseModel):
     inputs: list[str] = Field(default_factory=list)
     #: Stage 31 — an activation as a formula: what "create a layer from…" starts with (None: none)
     formula: FormulaSpec | None = None
+    #: Stage 31 (addition) — the hint on hover: what the layer is good at, and when to take it
+    pros: str = ""
+    use: str = ""
+
+
+class OptimizerInfo(BaseModel):
+    """Stage 31 (addition) — an optimizer for the editor's list (``GET /optimizers``): the torch class,
+    a learning rate it usually starts well with, its default weight decay, and what it does, its
+    strengths, the tasks it suits and what to watch out for, in the request's language."""
+
+    id: str
+    name: str
+    torch: str
+    #: "sgd", "adam", "adaptive" or "full" (methods that learn from all the rows at once)
+    family: str
+    lr: float
+    decay: float = 0.0
+    takes_decay: bool = True
+    summary: str = ""
+    pros: str = ""
+    best_for: str = ""
+    watch: str = ""
 
 
 class FormulaCheckRequest(BaseModel):

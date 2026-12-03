@@ -53,6 +53,7 @@ def summary(doc: str | None) -> str:
 def catalog() -> list[LayerInfo]:
     """The full palette the UI draws from (``GET /layers``)."""
     from .formula import PARENTS  # Stage 31: an activation as a formula (no import cycle at load)
+    from .guide import LAYER_GUIDE  # Stage 31 (addition): the hint on hover
 
     infos: list[LayerInfo] = []
     for name, cls in sorted(LAYER_REGISTRY.items()):
@@ -65,6 +66,8 @@ def catalog() -> list[LayerInfo]:
                 params=[p.model_copy(update={"label": tr_opt(p.label), "help": tr_opt(p.help)}) for p in cls.param_defs()],
                 inputs=list(cls.ports),  # Stage 23: a several-input layer's inputs
                 formula=({"formula": PARENTS[name][0], "coeffs": PARENTS[name][1]} if name in PARENTS else None),
+                pros=tr(LAYER_GUIDE[name][0]) if name in LAYER_GUIDE else "",
+                use=tr(LAYER_GUIDE[name][1]) if name in LAYER_GUIDE else "",
             )
         )
     return infos

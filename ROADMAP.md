@@ -176,15 +176,16 @@ turns the builder into a workbench you can live in — work you can save, connec
 that adapt by themselves and errors in plain words, today's **flagship architectures**
 (Qwen, DeepSeek, Stable Diffusion…) and training that generates, a polished
 interactive editor, a real **data workbench** (tables, parsers, a column mapper with
-warnings), a look **inside** the trained model, and **your own layers** with your own
-math. The rule stays the same: every stage is a self-contained increment — tested,
+warnings), a look **inside** the trained model, **your own layers** with your own
+math, and **growing networks** that build themselves. The rule stays the same: every stage is a self-contained increment — tested,
 deployed to the live app, published on GitHub and turned into a narrated video on the
 project channels.
 
-The stages come in six blocks, ordered by dependency (Stages 14 and 17–20 were added
+The stages come in seven blocks, ordered by dependency (Stages 14 and 17–20 were added
 on 2026-11-25 and Stages 15–16 on 2026-11-26, at the user's request, before the rest —
 the original later stages moved up by seven; the same day the flagships and your own GPT,
-17–20, moved ahead of clear errors, now 21):
+17–20, moved ahead of clear errors, now 21; block G was added on 2026-12-03, at the
+user's request):
 
 - **A · Foundation** (13–16) — save your work, connections that adapt by themselves,
   honest accuracy on held-out data, repeatable runs with saved weights and a final test.
@@ -200,6 +201,10 @@ the original later stages moved up by seven; the same day the flagships and your
   language models, exported price candles for time series).
 - **F · Custom layers** (31–32) — your own activation formulas, gradients and weighted
   layers, saved under your own names.
+- **G · Growing networks** (33–35) — networks that grow from the data themselves (GNG,
+  SOINN, ESOINN, evolution) with their growth rules, limits and metrics in plain sight;
+  then as nodes of the graph, wired to ordinary layers; then hybrids where one kind of
+  network tunes the other — a collaboration for research and for viewers alike.
 
 | Stage | Block | In one line | Video |
 |---|---|---|---|
@@ -218,11 +223,14 @@ the original later stages moved up by seven; the same day the flagships and your
 | 25 | D | Try the model: draw a digit, see the prediction — **done** | Draw a digit — it guesses |
 | 26 | D | Inside the model: confusion matrix, activations, early stopping — **done** | What is inside a neural network |
 | 27 | E | Datasets as tables: browse, statistics, edit, import — **done** | Fix your data like a spreadsheet |
-| 28 | E | Column → input mapper with warnings; regression | Plug any table into a network |
-| 29 | E | Bigger texts: a BPE vocabulary, pdf / docx, tokens in colour | Feed it a book |
-| 30 | E | Time series from exported candles (e.g. SOLUSDT) | A network on SOLUSDT candles |
+| 28 | E | Column → input mapper with warnings; regression — **done** | Plug any table into a network |
+| 29 | E | Bigger texts: a BPE vocabulary, pdf / docx, tokens in colour — **done** | Feed it a book |
+| 30 | E | Time series from exported candles (e.g. SOLUSDT) — **done** | A network on SOLUSDT candles |
 | 31 | F | Your own activations: a formula editor | Invent an activation function |
 | 32 | F | Your own gradients and weighted layers | A layer from scratch |
+| 33 | G | Growing networks: GNG, SOINN, ESOINN, evolution — growth rules and limits exposed | Networks that grow themselves |
+| 34 | G | Growing networks in the graph: inputs and outputs, wired to layers | An encoder, a growing network, a classifier |
+| 35 | G | Hybrids: one kind of network tunes the other (research) | Evolution designs a neural network |
 
 Cross-cutting rules for Phase 2: user formulas are read by a **safe math parser** and
 are never executed as code; file parsers have size limits; project files carry a format
@@ -933,22 +941,49 @@ Your text (Stage 18) at book scale.
   learned by heart: 98 % on its training windows, 8 % on unseen ones, and the verdict says
   so); the project saved on the server with its tokenizer and opened back.
 
-### Stage 30 — Time series: price candles · *planned*
-Build a dataset from an exported timeframe, e.g. SOLUSDT candles.
-- Import exported candles (CSV: time, open, high, low, close, volume); columns are
-  detected and gaps in time are reported.
-- A parser with lookback windows, configurable features (returns, log price, volume,
-  SMA / EMA / RSI / volatility) and a target: the direction after H candles (up / down /
-  flat by a threshold — classification) or the return (regression).
-- A **strictly chronological split** (no shuffling) and warnings for look-ahead leakage,
-  non-stationarity and class imbalance.
-- A candlestick chart with the target and the windows marked and, after training, the
-  predictions over the test period.
-- Honest framing: a learning and research example — not a trading system and not
-  financial advice; no orders, no wallets.
-- *Done when:* an exported candle file goes from import to a trained model and a
-  test-period chart, and the leakage checks are tested.
-- *Video:* a neural network on SOLUSDT candles — and why it is harder than it looks.
+### Stage 30 — Time series: price candles · **DONE (2026-12-03)**
+Your table (Stage 27) read as price candles — a learning and research example.
+- **Open an exported file:** the "Candles" dataset takes the same table as Your data — a
+  CSV of candles as an exchange or a trading terminal exports it. The columns are found by
+  name (Binance's `Open time`, Yahoo's `Date`, Finam's `<DATE>` `<TIME>` — a date and a time
+  of day in two columns —, MetaTrader, MOEX's `begin`, Russian names) or chosen by hand; a
+  moment is read from epoch seconds / ms / µs, ISO, 05.01.2024, 2024.01.05 or 20240105. The
+  candles are taken in time order; repeated moments and rows with no time or price are left
+  out and counted; gaps in time are found (a step 3.5 times the usual one — a weekend
+  between daily candles is none).
+- **Windows and the label:** a window holds the last `lookback` candles, each with the
+  features you tick — return, log price, volume, range, body, against SMA / EMA, RSI,
+  volatility over a period — and is labelled by what the price does `horizon` candles
+  later: its direction (down / up, or down / flat / up by a threshold — classes) or its
+  return in % (a number, learned by MSE or MAE). The Input takes a window flat or as a
+  sequence (either way round: a Conv1d reads the features first); a window or outputs the
+  network does not fit are fixed with one click.
+- **Nothing leaks from the future:** a candle's features come from it and the candles
+  before it; a window across a gap in time — or whose label is — is left out (unless you
+  keep them: an exchange with sessions has a gap every night, and is told so); the split
+  keeps time order — training, then validation, then the test — with `horizon` windows left
+  out before each held-out part, so no training label reaches into it; the features are
+  scaled by the training windows alone. Told before training: gaps, repeated moments,
+  prices drifting out of the training range (a log price learns levels that do not come
+  back), classes leaning one way — and the score to beat.
+- **The chart:** the candles, the parts of the split behind them, every window's label, the
+  window under the pointer with the candle its label looks at; after training, "Predict the
+  held-out period" marks where the network was right and wrong over the test period, next
+  to the baseline it has to beat (always the training part's most frequent direction, or
+  always its mean return), with the matrix "happened → said". Try it stays off: a window of
+  scaled candles is no row to type in.
+- The candle settings are saved with the project; the export embeds the candles and builds
+  the very same windows, labels and split.
+- Honest framing everywhere: a learning and research example — not a trading system and
+  not financial advice; nothing places orders or touches a wallet.
+- *Video:* a chapter of compilation 2 (stages 28–32).
+- **Shipped:** `series.py` (columns, moments, candles in time order, gaps, causal features,
+  labels, windows, the split in time with a purge, scaling by the training windows), the
+  `candles` dataset with `train.candles`, `candles` in `/data/preview`, `POST
+  /candles/predict`, 3 new error codes (91 in all), the run's data key covering the
+  candles; API level 30; the editor's candle panel and chart (`core/candles.ts`,
+  `editor/candle-panel`). Tested: the columns found by name in exports of Binance, Yahoo, Finam, MetaTrader and MOEX, moments and times of day as exported; candles in time order, repeats and rows with no time or price left out; gaps found (a weekend is none) and the windows across them left out; the leakage checks — features and labels never look ahead, the split in time purges the horizon before each held-out part on real candle windows, the scaling looks at the training windows alone; from training to the period's predictions (the very test part of the final test, the baseline from the training part, a gap within chance told as such), a return in % (R² and the error as the final test gives them), three classes, a sequence Input either way round; the mistakes with codes and fixes (an exchange with sessions told what to untick); HTTP, a project, the export building the same windows; the editor end to end — the columns and the window sent, the chart, the window under the pointer, one-click fits, the predictions marked, in Russian — 254 unit and 74 end-to-end tests, 174 backend tests; the tests caught all 52 bugs planted on
+  purpose in the code. **Done when**, checked live in the browser: a file laid out like Binance's archive (2,000 hourly candles, `Open time` in microseconds, 12 columns; made here: a real SOLUSDT export waits for a download to be allowed) read in one go — every column found and the chart at once, even before the network fits a window (the fit line offers Input 128 or [32, 4], one click). With all 1,954 windows (1,366 / 391 / 195, 2 left out) a 3-layer MLP trained in 1.5 s: 81 % on its own windows, 52 % on new ones, and the verdict says it learned them by heart; over the test period 52 % against 51 % for always «up» — told as within chance (±7 points over 195 windows), in yellow, not as a success. A return: R² −0.11 against the training mean, the sign right 53 %, «no better». A file laid out like Finam's (`<DATE>` `<TIME>`, trading hours only): 166 nights and weekends left no window of 32 candles and the message said what to untick; then 1,454 windows. The export (95 KB) carries the candles and the same windows; the project saved on the server (101 KB) and opened back with every setting; in English and in Russian. Found and fixed on the way: the preview failed until the network fitted a window (the candles now come first); after a one-click fix of the Input the facts stayed the old network's (the preview now follows the Input and the outputs); a gap within chance was coloured as a success; «1,954» read as a fraction in Russian; an hourly file with sessions gave no window and no hint.
 
 ### Stage 31 — Your own activations: a formula editor · *planned*
 Create layers with your own math and keep them under your own names.
@@ -979,6 +1014,70 @@ Create layers with your own math and keep them under your own names.
 - *Done when:* a surrogate-gradient layer and a weighted custom layer train end to end
   and export to PyTorch, and a saved sub-graph reloads as a single layer.
 - *Video:* a layer from scratch — formula, weights and gradient.
+
+### Stage 33 — Growing networks: GNG, SOINN, ESOINN, evolution · *planned*
+Networks whose size is not drawn but grows from the data — as a structure of their own
+first, with every rule of their growth in plain sight.
+- **A growing network** is its own kind of model (not a layer of a torch graph): nodes —
+  prototypes in the input space — joined by edges that age. Its **growth rules** are
+  parameters you see and change: when a node is added (every λ steps, or when an error /
+  similarity threshold says so), how far the winner and its neighbours move (ε_b, ε_n),
+  when an edge grows too old and dies (a_max), how errors decay (α, β), when a node is
+  noise and goes (SOINN / ESOINN: similarity thresholds, density, joining subclasses).
+- **Algorithms:** GNG (growing neural gas), SOINN and ESOINN (self-organising incremental
+  networks: they learn online, need no fixed number of nodes and shrug off noise), and an
+  **evolutionary** engine — a population of genomes, selection, crossover and mutation,
+  evolving weights or whole topologies (NEAT-like). Others (GWR, growing self-organising
+  maps) on the same structure.
+- **Limits of expansion:** at most N nodes / edges, a node budget per step, a minimum
+  distance between nodes, a stop rule (the error below a target, no growth for N steps),
+  time and memory caps — reached limits are told, not silently cut.
+- **Metrics to tune by:** quantization error, nodes and edges over time, clusters
+  (connected components), node density and utility, the growth curve; for evolution —
+  fitness and diversity per generation.
+- **To watch:** the network drawn growing over the data (a 2D projection for wider
+  inputs), a slider that replays the growth step by step, presets per algorithm.
+- Learns from the library's datasets and your tables — without labels (clusters) and with
+  them (nodes labelled by majority: a classifier); saved with the project; exported as
+  standalone Python.
+- *Done when:* GNG, SOINN, ESOINN and a genetic algorithm grow live in the app on 2D shapes
+  and a real dataset, their growth replayable, every rule and limit shown with its effect,
+  and each is tested against known behaviour (GNG covering a ring; SOINN finding the right
+  number of clusters through noise; evolution improving its fitness).
+- *Video:* networks that grow themselves — GNG, SOINN and evolution side by side.
+
+### Stage 34 — Growing networks in the graph: inputs and outputs · *planned*
+- A growing network becomes a **node on the canvas**: its input is a vector — raw features
+  or another layer's output (an encoder's embedding); its output is chosen — the winner's
+  id, distances to the nearest nodes, a one-hot or soft assignment, the winner's prototype
+  (a quantized vector), a cluster label.
+- Wired both ways: an ML encoder feeding a growing network (CNN features → SOINN
+  clusters), a growing network feeding an ML head (prototypes → a Linear classifier, RBF
+  units); shapes inferred, the live check knows them.
+- The training order made explicit: growth phases and gradient phases — frozen,
+  alternating or joint — and what each one sees.
+- *Done when:* an encoder → growing network → classifier graph trains end to end in the
+  live app and exports, and every output mode is tested.
+- *Video:* an encoder, a growing network and a classifier in one graph.
+
+### Stage 35 — Hybrids: one kind of network tunes the other · *research*
+The "mutants" — ML networks and growing networks crossed. A research stage: it is
+thought through and agreed before it is built.
+- **The first step: one tunes the other's parameters** — e.g. a genetic algorithm
+  searches an ML network's settings (widths, learning rate, dropout) or its architecture;
+  a growing network's structure sets an ML layer (its prototypes as RBF centres or first
+  weights, the nodes found as a width); an ML model suggests growth parameters for a
+  dataset.
+- **An experiment journal:** every candidate with its parameters, its honest score on
+  held-out data (never the test part), its cost; the best kept with its lineage;
+  reproducible seeds.
+- **Open questions, settled in a design note first:** what is mutated and how; what is
+  measured, and how leakage is ruled out; budgets (time, memory, the GPU only through the
+  coordinator); how to show it to viewers.
+- *Done when:* the design note is agreed, and the first hybrid — evolution tuning an ML
+  network on a real dataset — beats the default settings on held-out data in the live app,
+  with its search replayable.
+- *Video:* evolution designs a neural network.
 
 ---
 
@@ -1070,14 +1169,14 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
 соединения, которые подстраиваются сами, и ошибки простыми словами, **флагманские
 архитектуры** наших дней (Qwen, DeepSeek, Stable Diffusion…) и обучение генерации,
 красивый интерактивный редактор, полноценный **цех данных** (таблицы, парсеры, редактор
-«колонки → входы» с предупреждениями), взгляд **внутрь** обученной модели и **свои слои**
-со своей математикой. Правило прежнее: каждый этап — самостоятельный инкремент: тесты,
+«колонки → входы» с предупреждениями), взгляд **внутрь** обученной модели, **свои слои**
+со своей математикой и **растущие сети**, которые строят себя сами. Правило прежнее: каждый этап — самостоятельный инкремент: тесты,
 деплой в живое приложение, GitHub и озвученный ролик в каналах проекта.
 
-Шесть блоков, по порядку зависимостей (Этапы 14 и 17–20 добавлены 25.11, Этапы 15–16 —
+Семь блоков, по порядку зависимостей (Этапы 14 и 17–20 добавлены 25.11, Этапы 15–16 —
 26.11, всё по просьбе пользователя, и идут раньше остальных — прежние последующие этапы
 сдвинулись на семь; в тот же день флагманы и свой GPT, 17–20, встали раньше понятных ошибок,
-теперь 21):
+теперь 21; блок G добавлен 03.12.2026 по просьбе пользователя):
 
 - **A · Фундамент** (13–16) — сохранение работы, соединения, которые подстраиваются сами,
   честная точность на отложенных данных, повторяемые запуски с сохранением весов и
@@ -1093,6 +1192,10 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
   (текст для языковых моделей, выгруженные свечи для временных рядов).
 - **F · Свои слои** (31–32) — свои формулы активации, градиенты и слои с весами — под
   своими названиями.
+- **G · Растущие сети** (33–35) — сети, которые сами растут из данных (GNG, SOINN,
+  ESOINN, эволюция), с правилами роста, лимитами и метриками на виду; затем — как ноды
+  графа, соединённые с обычными слоями; затем — гибриды, где сеть одного вида настраивает
+  другую: коллаборация и для исследования, и для зрителей.
 
 | Этап | Блок | Коротко | Ролик |
 |---|---|---|---|
@@ -1111,11 +1214,14 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
 | 25 | D | Проверка модели: нарисуй цифру — увидишь предсказание — **готово** | Нарисовал цифру — сеть угадала |
 | 26 | D | Внутри модели: матрица ошибок, активации, ранняя остановка — **готово** | Что внутри у нейросети |
 | 27 | E | Датасеты как таблицы: просмотр, статистика, правка, импорт — **готово** | Правим данные, как в таблице |
-| 28 | E | Редактор «колонки → входы» с предупреждениями; регрессия | Подключаем любую таблицу к сети |
-| 29 | E | Большие тексты: словарь BPE, pdf / docx, токены цветом | Скормили книгу |
-| 30 | E | Временные ряды из выгруженных свечей (например, SOLUSDT) | Нейросеть на свечах SOLUSDT |
+| 28 | E | Редактор «колонки → входы» с предупреждениями; регрессия — **готово** | Подключаем любую таблицу к сети |
+| 29 | E | Большие тексты: словарь BPE, pdf / docx, токены цветом — **готово** | Скормили книгу |
+| 30 | E | Временные ряды из выгруженных свечей (например, SOLUSDT) — **готово** | Нейросеть на свечах SOLUSDT |
 | 31 | F | Свои функции активации: редактор формул | Придумали свою активацию |
 | 32 | F | Свои градиенты и слои с весами | Слой с нуля |
+| 33 | G | Растущие сети: GNG, SOINN, ESOINN, эволюция — правила роста и лимиты на виду | Сети, которые растут сами |
+| 34 | G | Растущие сети в графе: входы и выходы, связь со слоями | Энкодер, растущая сеть и классификатор |
+| 35 | G | Гибриды: сеть одного вида настраивает другую (исследование) | Эволюция проектирует нейросеть |
 
 Сквозные правила фазы 2: пользовательские формулы разбирает **безопасный математический
 парсер** — они никогда не исполняются как код; у парсеров файлов есть лимиты размера; у
@@ -1825,22 +1931,49 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
   окнах, 8 % на невиданных — и вердикт это говорит); проект сохранён на сервере вместе с
   токенизатором и открыт обратно.
 
-#### Этап 30 — Временные ряды: свечи
-Датасет из выгруженного таймфрейма, например свечей SOLUSDT.
-- Импорт выгруженных свечей (CSV: время, open, high, low, close, volume); колонки
-  распознаются, дыры во времени — показываются.
-- Парсер: окна истории (lookback), настраиваемые признаки (доходности, логарифм цены,
-  объём, SMA / EMA / RSI / волатильность) и цель — направление через H свечей (рост /
-  падение / флэт по порогу — классификация) или доходность (регрессия).
-- **Строго хронологическое разбиение** (без перемешивания) и предупреждения об утечке
-  будущего, нестационарности и дисбалансе классов.
-- Свечной график с разметкой цели и окон, а после обучения — предсказания на тестовом
-  периоде.
-- Честная подача: учебный и исследовательский пример — не торговая система и не
-  финансовый совет; никаких ордеров и кошельков.
-- *Готово, когда:* выгруженный файл свечей проходит путь от импорта до обученной модели и
-  графика тестового периода, а проверки утечки покрыты тестами.
-- *Ролик:* нейросеть на свечах SOLUSDT — и почему это сложнее, чем кажется.
+#### Этап 30 — Временные ряды: свечи · **ГОТОВО (2026-12-03)**
+Ваша таблица (Этап 27), прочитанная как ценовые свечи, — учебный и исследовательский пример.
+- **Открыть выгрузку:** датасет «Свечи» берёт ту же таблицу, что и «Ваши данные», — CSV со
+  свечами, как его выгружает биржа или торговый терминал. Столбцы находятся по названиям
+  (`Open time` у Binance, `Date` у Yahoo, `<DATE>` `<TIME>` у «Финама» — дата и время суток
+  в двух столбцах, — MetaTrader, `begin` у MOEX, русские названия) или выбираются вручную;
+  момент читается из секунд / мс / мкс эпохи, ISO, 05.01.2024, 2024.01.05 или 20240105.
+  Свечи берутся по порядку времени; повторы моментов и строки без времени или цены не
+  берутся и считаются; пропуски во времени находятся (шаг в 3,5 раза больше обычного —
+  выходные между дневными свечами не пропуск).
+- **Окна и метка:** окно — последние `lookback` свечей, у каждой отмеченные признаки:
+  доходность, логарифм цены, объём, размах, тело, отношение к SMA / EMA, RSI,
+  волатильность за период; метка — что цена делает через `horizon` свечей: направление
+  (вниз / вверх или вниз / вбок / вверх по порогу — классы) или доходность в % (число,
+  учится по MSE или MAE). Вход принимает окно строкой или последовательностью (в любом
+  порядке: Conv1d читает сначала признаки); окно или выходы, которые не подходят сети,
+  исправляются одним щелчком.
+- **Будущее не просачивается:** признаки свечи — из неё и свечей до неё; окно через пропуск
+  во времени (или с меткой через него) не берётся (если не оставить такие окна: у биржи с
+  сессиями пропуск каждую ночь, и это сказано); разбиение — по порядку времени: обучение,
+  затем проверка, затем тест, и перед каждой отложенной частью не берётся `horizon` окон,
+  чтобы ни одна метка обучения не заходила в неё; масштаб признаков — только по обучающим
+  окнам. До обучения сказано: пропуски, повторы моментов, цены, ушедшие за пределы
+  обучающих (логарифм цены запоминает уровни, которые не вернутся), перекос классов — и
+  результат, который нужно обойти.
+- **График:** свечи, части разбиения за ними, метка каждого окна, окно под курсором и
+  свеча, на которую смотрит его метка; после обучения «Предсказать отложенный период»
+  отмечает, где сеть права и где ошибается на тестовом периоде, рядом с ориентиром,
+  который нужно обойти (всегда самое частое направление обучающей части или всегда её
+  средняя доходность), и матрица «было → сказала». «Попробуй» выключено: окно
+  масштабированных свечей — не строка для ввода.
+- Настройки свечей сохраняются в проекте; экспорт встраивает свечи и строит те же окна,
+  метки и разбиение.
+- Честная подача везде: учебный и исследовательский пример — не торговая система и не
+  финансовый совет; ничто не выставляет заявок и не касается кошельков.
+- *Ролик:* глава сборника 2 (этапы 28–32).
+- **Сделано:** `series.py` (столбцы, моменты, свечи по порядку времени, пропуски,
+  причинные признаки, метки, окна, разбиение по времени с вырезом, масштаб по обучающим
+  окнам), датасет `candles` с `train.candles`, `candles` в `/data/preview`, `POST
+  /candles/predict`, 3 новых кода ошибок (всего 91), ключ данных прогона учитывает свечи;
+  уровень API 30; панель свечей и график в редакторе (`core/candles.ts`,
+  `editor/candle-panel`). Проверено: столбцы находятся по названиям в выгрузках Binance, Yahoo, «Финама», MetaTrader и MOEX, моменты и время суток — как в выгрузках; свечи по порядку времени, повторы и строки без времени или цены не берутся; пропуски находятся (выходные — не пропуск), окна через них не берутся; проверки утечки — признаки и метки не заглядывают вперёд, разбиение по времени вырезает горизонт перед каждой отложенной частью на окнах настоящих свечей, масштаб — только по обучающим окнам; от обучения до предсказаний периода (та же тестовая часть, что у финального теста, ориентир — по обучающей части, разница в пределах случайности так и названа), доходность в % (R² и ошибка — как у финального теста), три класса, вход-последовательность в любом порядке; ошибки с кодами и исправлениями (бирже с сессиями сказано, что снять); HTTP, проект, экспорт с теми же окнами; редактор целиком — столбцы и окно уходят на бэкенд, график, окно под курсором, подгонка одним щелчком, отметки предсказаний, по-русски — 254 юнит-теста и 74 сквозных, 174 теста бэкенда; тесты поймали все 52 ошибок, нарочно
+  внесённых в код. **Готово, когда** — проверено вживую в браузере: файл в раскладке архива Binance (2 000 часовых свечей, `Open time` в микросекундах, 12 столбцов; сделан здесь: проверка на настоящей выгрузке SOLUSDT ждёт разрешения на скачивание) прочитан сразу — все столбцы найдены, график виден ещё до того, как сеть подходит окну (строка подгонки предлагает «Вход 128» или «Вход [32, 4]», один щелчок). На всех 1 954 окнах (1 366 / 391 / 195, 2 вырезаны) трёхслойный MLP обучился за 1,5 с: 81 % на своих окнах, 52 % на новых, и вердикт говорит, что он их зазубрил; на тестовом периоде 52 % против 51 % у «всегда вверх» — сказано «в пределах случайности» (±7 п. п. на 195 окнах), жёлтым, а не как успех. Доходность: R² −0,11 против средней обучения, знак угадан в 53 %, «не лучше». Файл в раскладке «Финама» (`<DATE>` `<TIME>`, только торговые часы): 166 ночей и выходных не оставили ни одного окна по 32 свечи, и сообщение сказало, что снять; затем 1 454 окна. Экспорт (95 КБ) несёт свечи и те же окна; проект сохранён на сервере (101 КБ) и открыт обратно со всеми настройками; по-английски и по-русски. Найдено и исправлено по ходу: превью падало, пока сеть не подходила окну (теперь сначала свечи); после подгонки входа одним щелчком сведения оставались от старой сети (превью теперь следует за входом и выходами); разница в пределах случайности подсвечивалась как успех; «1,954» по-русски читалось как дробь; часовой файл с сессиями не давал окон и подсказки.
 
 #### Этап 31 — Свои функции активации: редактор формул
 Создавать слои со своей математикой и хранить их под своими названиями.
@@ -1873,3 +2006,68 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
   до конца и экспортируются в PyTorch, а сохранённый подграф загружается обратно одним
   слоем.
 - *Ролик:* слой с нуля — формула, веса и градиент.
+
+#### Этап 33 — Растущие сети: GNG, SOINN, ESOINN, эволюция
+Сети, размер которых не рисуют, а он вырастает из данных, — сначала как отдельная
+структура, где каждое правило роста на виду.
+- **Растущая сеть** — свой вид модели (не слой графа torch): узлы — прототипы в
+  пространстве входов — соединены рёбрами, у которых есть возраст. **Правила роста** —
+  параметры, которые видно и можно менять: когда добавляется узел (каждые λ шагов или
+  когда так говорит порог ошибки / сходства), насколько сдвигаются победитель и соседи
+  (ε_b, ε_n), когда ребро стареет и умирает (a_max), как затухают ошибки (α, β), когда
+  узел — шум и удаляется (SOINN / ESOINN: пороги сходства, плотность, слияние подклассов).
+- **Алгоритмы:** GNG (растущий нейронный газ), SOINN и ESOINN (самоорганизующиеся
+  инкрементные сети: учатся на лету, не требуют заданного числа узлов, устойчивы к шуму)
+  и **эволюционный** движок — популяция геномов, отбор, скрещивание и мутации, эволюция
+  весов или целых топологий (в духе NEAT). Другие (GWR, растущие самоорганизующиеся карты)
+  — на той же структуре.
+- **Лимиты расширения:** не больше N узлов / рёбер, бюджет узлов на шаг, минимальное
+  расстояние между узлами, правило остановки (ошибка ниже цели, нет роста N шагов),
+  лимиты времени и памяти — достигнутый лимит называется, а не обрезается молча.
+- **Метрики для настройки:** ошибка квантования, узлы и рёбра во времени, кластеры
+  (компоненты связности), плотность и полезность узлов, кривая роста; для эволюции —
+  приспособленность и разнообразие по поколениям.
+- **Наглядность:** сеть рисуется прямо поверх данных по мере роста (для широких входов —
+  проекция на плоскость), ползунок проигрывает рост шаг за шагом, у каждого алгоритма
+  есть готовые настройки.
+- Учится на датасетах библиотеки и ваших таблицах — без меток (кластеры) и с метками
+  (узлы получают метку большинства: классификатор); хранится с проектом;
+  экспортируется в самостоятельный Python.
+- *Готово, когда:* GNG, SOINN, ESOINN и генетический алгоритм растут вживую в приложении
+  на плоских фигурах и настоящем датасете, рост можно проиграть заново, каждое правило и
+  лимит показаны вместе с их действием, и каждый алгоритм проверен на известном
+  поведении (GNG покрывает кольцо; SOINN находит верное число кластеров сквозь шум;
+  эволюция повышает приспособленность).
+- *Ролик:* сети, которые растут сами, — GNG, SOINN и эволюция рядом.
+
+#### Этап 34 — Растущие сети в графе: входы и выходы
+- Растущая сеть становится **нодой на холсте**: на входе — вектор (сырые признаки или
+  выход другого слоя, например эмбеддинг энкодера), выход выбирается — номер
+  победителя, расстояния до ближайших узлов, one-hot или мягкая принадлежность, прототип
+  победителя (квантованный вектор), метка кластера.
+- Связь в обе стороны: ML-энкодер питает растущую сеть (признаки CNN → кластеры SOINN),
+  растущая сеть питает ML-голову (прототипы → линейный классификатор, RBF-нейроны);
+  формы выводятся, живая проверка их знает.
+- Порядок обучения явный: фазы роста и фазы градиента — замороженные, поочерёдные или
+  совместные — и что видит каждая.
+- *Готово, когда:* граф «энкодер → растущая сеть → классификатор» обучается от начала до
+  конца в живом приложении и экспортируется, а каждый режим выхода покрыт тестами.
+- *Ролик:* энкодер, растущая сеть и классификатор в одном графе.
+
+#### Этап 35 — Гибриды: сеть одного вида настраивает другую (исследование)
+«Мутанты» — скрещивание ML-сетей и растущих сетей. Этап-исследование: сначала
+продумывается и согласуется, потом строится.
+- **Первый шаг — одна настраивает параметры другой:** например, генетический алгоритм
+  подбирает настройки ML-сети (ширины, скорость обучения, dropout) или её архитектуру;
+  структура растущей сети задаёт ML-слой (прототипы — центры RBF или первые веса, число
+  найденных узлов — ширина); ML-модель предлагает параметры роста под датасет.
+- **Журнал эксперимента:** каждый кандидат с параметрами, честной оценкой на отложенных
+  данных (никогда не на тестовой части) и ценой; лучший хранится вместе с родословной;
+  повторяемые seed.
+- **Открытые вопросы — сперва в проектной записке:** что и как мутирует; что меряется и
+  как исключается утечка; бюджеты (время, память, GPU — только через координатора); как
+  показать это зрителям.
+- *Готово, когда:* записка согласована, и первый гибрид — эволюция, настраивающая
+  ML-сеть на настоящем датасете, — обходит настройки по умолчанию на отложенных данных в
+  живом приложении, а её поиск можно проиграть заново.
+- *Ролик:* эволюция проектирует нейросеть.

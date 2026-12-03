@@ -205,7 +205,7 @@ A model is a JSON graph of `nodes` + directed `edges` + a `train` block:
   probably wrong — each with a stable `code`, a title in plain words, why it happens (with
   a small glossary), what to do, where it is (`node_id` / `edge`) and one-click `fixes`:
   short lists of graph edits, each tried on a copy of the graph before it is offered.
-  `GET /errors` lists all 88 codes and the glossary; every 422 (and the 404 of weights
+  `GET /errors` lists all 91 codes and the glossary; every 422 (and the 404 of weights
   that are gone) carries the same explanation in `error`.
 * Live training on the canvas: the stream's first event says how many steps the run takes
   (`total_steps`, `epochs`), and every training result says how long it took on the server
@@ -241,6 +241,24 @@ A model is a JSON graph of `nodes` + directed `edges` + a `train` block:
   holds: the last column is the target, the numbers and categories before it the inputs.
   The editor's Data → Wiring view connects columns by dragging and checks the wiring before
   training — errors, warnings and notes, most with a one-click fix.
+* Price candles: the `candles` dataset reads `train.table` as price candles. `train.candles`
+  says how — the columns (found by name when not given: Binance's `Open time`, Yahoo's `Date`,
+  Finam's `<DATE>` `<TIME>`, MetaTrader, MOEX's `begin`; epoch s / ms / µs, 20240105,
+  2024.01.05), `lookback` candles a window, every candle's `features` (return, log price,
+  volume, range, body, against SMA / EMA, RSI, volatility over `period` candles), the
+  `horizon` and the `target`: the direction (down / flat / up by `threshold` %, else down /
+  up) or the return in %, learned by MSE or MAE. Everything is causal: a candle's features
+  come from it and the candles before it; a window across a gap in time is left out
+  (`skip_gaps`); the split keeps time order and leaves `horizon` windows out before
+  validation and the test, so no label reaches across; the features are scaled by the
+  training windows alone. `POST /data/preview` gives the candles, the gaps, every window's
+  part and label and what is worth knowing (gaps, repeated moments, drifting prices, classes
+  leaning one way); `POST /candles/predict` (`{spec, run_id}`) gives what a run says over the
+  test period, window by window, next to what happened and the baseline it has to beat —
+  always the training part's most frequent direction, or its mean return. The exported
+  `model.py` embeds the candles and builds the very same windows. A learning and research
+  example: not a trading system and not financial advice — nothing places orders or touches
+  a wallet.
 * Every answer comes in the language the request asks for: `Accept-Language: ru` gives
   Russian (layer descriptions, errors and fixes, the library, datasets, training notes),
   anything else English; codes (`code`, `type`, `id`) stay the same in both. The Russian

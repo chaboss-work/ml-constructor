@@ -36,13 +36,19 @@ const LAYERS: LayerInfo[] = [
   L('Output', 'io'),
   L('Flatten', 'shape'),
   L('Linear', 'dense', [P('out_features', 'int', 16, { min: 1 }), P('bias', 'bool', true)]),
-  L('ReLU', 'activation'),
+  { ...L('ReLU', 'activation'), formula: { formula: 'max(x, 0)', coeffs: [] } }, // Stage 31: an activation as a formula
   L('Dropout', 'reg', [P('p', 'float', 0.1, { min: 0, max: 1 })]),
   L('Add', 'merge'),
   L('Repeat', 'block', [P('repeat', 'int', 2, { min: 1 })]),
   L('Similarity', 'vision', [], ['image', 'text']),
   L('Embedding', 'embedding', [P('num_embeddings', 'int', 96, { min: 2 }), P('embedding_dim', 'int', 32, { min: 1 })]),
   L('LMHead', 'lm', [P('vocab', 'int', 96, { min: 2 })]),
+  // Stage 31: your own activation (last: the tests above take layers by their place)
+  L('Formula', 'activation', [
+    P('name', 'str', ''),
+    P('formula', 'formula', 'x * sigmoid(b * x)'),
+    P('coeffs', 'coeffs', [{ name: 'b', value: 1, trainable: true, min: 0.1, max: 5 }]),
+  ]),
 ];
 
 /** Stage 26 — a tiny picture, as the backend sends them (2 × 2, grey). */
@@ -1583,6 +1589,145 @@ describe('bigger texts: BPE, documents, top-k and top-p (Stage 29)', () => {
     expect(text('.tok-stats')).toBe(`· ${WORDS.length} токен · по ${(STORY.length / WORDS.length).toFixed(1).replace('.', ',')} симв. на токен`);
     expect(text('.fit-vocab')).toBe('Подогнать словарь (300)');
     expect(text('.text-file')).toBe('Открыть .txt, PDF или DOCX');
+    (host.querySelector('.lang-seg button[lang="en"]') as HTMLButtonElement).click();
+    await settle();
+  });
+});
+
+describe('your own activations (Stage 31)', () => {
+  type Snap = { snapshot(): EditorSnapshot; applySnapshot(s: EditorSnapshot): void; toSpec(): GraphSpec };
+  const page = () => ed as unknown as Snap;
+  const text = (sel: string, scope: ParentNode = host) => (scope.querySelector(sel)?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  function type(sel: string, value: string): void {
+    const el = host.querySelector(sel) as HTMLInputElement;
+    el.value = value;
+    el.dispatchEvent(new Event('input'));
+  }
+  const formulaNodes = () => ed.nodes().filter((n) => n.type === 'Formula');
+
+  it('writes a layer of its own: f and its slope drawn, the checks, a mistake at its place, kept among My layers', async () => {
+    (host.querySelector('.mine-new') as HTMLButtonElement).click();
+    await settle();
+    expect(host.querySelector('mlc-formula-editor')).not.toBeNull();
+    expect((host.querySelector('.fe-formula') as HTMLInputElement).value).toBe('x * sigmoid(b * x)');
+    expect(host.querySelectorAll('.fe-f').length).toBe(1); // f(x) in one piece
+    expect(host.querySelectorAll('.fe-df').length).toBe(1);
+    expect(text('.fe-ok')).toContain('Nothing to warn about');
+    type('.fe-formula', 'a * x + exp(x)');
+    await settle();
+    expect([...host.querySelectorAll('.fe-c')].map((r) => r.getAttribute('data-coeff'))).toEqual(['a']); // b went, a came
+    expect(text('.fe-check')).toContain('It reaches'); // exp(x) explodes
+    type('.fe-formula', 'x.__class__');
+    await settle();
+    expect(text('.fe-where mark')).toBe('.');
+    expect(text('.fe-issue')).toContain('«.» cannot be in a formula (at 2)');
+    expect((host.querySelector('.fe-apply') as HTMLButtonElement).disabled).toBe(true);
+    type('.fe-formula', 'x * eval(x)');
+    await settle();
+    expect(text('.fe-issue')).toContain('«eval» is not an allowed function (at 5)');
+    type('.fe-formula', 'x * sigmoid(b * x)');
+    await settle();
+    expect([...host.querySelectorAll('.fe-c')].map((r) => r.getAttribute('data-coeff'))).toEqual(['b']); // b back as it was
+    const bVal = host.querySelector('.fe-c[data-coeff="b"] .fe-cval') as HTMLInputElement;
+    expect(bVal.value).toBe('1');
+    bVal.value = '2.5';
+    bVal.dispatchEvent(new Event('input'));
+    (host.querySelector('.fe-c[data-coeff="b"] .fe-ctrain') as HTMLInputElement).click();
+    await settle();
+    expect((host.querySelector('.fe-save') as HTMLButtonElement).disabled).toBe(true); // a name first
+    type('.fe-name input', 'Swish-β');
+    await settle();
+    (host.querySelector('.fe-save') as HTMLButtonElement).click();
+    await settle();
+    expect(host.querySelector('mlc-formula-editor')).toBeNull();
+    expect([...host.querySelectorAll('.mine-item .li-name')].map((e) => e.textContent!.trim())).toEqual(['Swish-β']);
+    const kept = JSON.parse(localStorage.getItem('mlc.myLayers') ?? '[]');
+    expect(kept).toEqual([{ key: 'swish', name: 'Swish-β', description: '', family: 'activation', parent: null,
+      formula: 'x * sigmoid(b * x)', coeffs: [{ name: 'b', value: 2.5, trainable: false, min: 0.1, max: 5 }] }]);
+    expect(toProjectFile(page().snapshot()).layers?.map((l) => l.key)).toEqual(['swish']); // and with the project
+    const before = ed.nodes().length;
+    (host.querySelector('.mine-item') as HTMLButtonElement).click();
+    await settle();
+    expect(ed.nodes().length).toBe(before + 1);
+    const n = formulaNodes()[0];
+    expect(n.params).toEqual({ name: 'Swish-β', formula: 'x * sigmoid(b * x)', coeffs: [{ name: 'b', value: 2.5, trainable: false, min: 0.1, max: 5 }] });
+    expect(text('.node.sel .n-title')).toBe('Swish-β');
+    expect(page().toSpec().nodes.find((x) => x.type === 'Formula')!.params['formula']).toBe('x * sigmoid(b * x)');
+  });
+
+  it("edits a node's formula — in the inspector or in the editor — as one undo step", async () => {
+    (host.querySelector('.mine-new') as HTMLButtonElement).click();
+    await settle();
+    (host.querySelector('.fe-apply') as HTMLButtonElement).click(); // put into the graph as it is
+    await settle();
+    const id = formulaNodes()[0].id;
+    expect(host.querySelector('.insp-formula')).not.toBeNull();
+    expect(text('.insp-coeffs')).toBe('b = 1 (learned)');
+    type('.insp-formula', 'x +');
+    await settle();
+    expect(text('.insp-formula-issue')).toContain('found the end (at 4)');
+    type('.insp-formula', 'x * sigmoid(2 * b * x)'); // typed: an undo step of its own once the editor applies
+    await settle();
+    expect(host.querySelector('.insp-formula-issue')).toBeNull();
+    (host.querySelector('.insp-formula-edit') as HTMLButtonElement).click();
+    await settle();
+    expect(text('.sheet-formula .sheet-h')).toBe('The formula of this layer');
+    type('.fe-formula', 'max(x, k * x)');
+    await settle();
+    (host.querySelector('.fe-apply') as HTMLButtonElement).click();
+    await settle();
+    const node = () => ed.nodes().find((x) => x.id === id)!;
+    expect(node().params['formula']).toBe('max(x, k * x)');
+    expect(node().params['coeffs']).toEqual([{ name: 'k', value: 1, trainable: false, min: null, max: null }]);
+    key('KeyZ', 'z', { ctrl: true });
+    await settle();
+    expect(node().params['formula']).toBe('x * sigmoid(2 * b * x)'); // one step back: what was typed before
+  });
+
+  it('creates a layer from ReLU: the activation opens as its formula', async () => {
+    clickNode('relu_4');
+    await settle();
+    const from = host.querySelector('.from-this') as HTMLButtonElement;
+    expect(from.textContent!.trim()).toBe('Create a layer from ReLU');
+    from.click();
+    await settle();
+    expect((host.querySelector('.fe-formula') as HTMLInputElement).value).toBe('max(x, 0)');
+    expect((host.querySelector('.fe-parent') as HTMLSelectElement).value).toBe('ReLU');
+    expect(host.querySelectorAll('.fe-c').length).toBe(0);
+    (host.querySelector('.fe-cancel') as HTMLButtonElement).click();
+    await settle();
+    expect(host.querySelector('mlc-formula-editor')).toBeNull();
+  });
+
+  it('My layers come with a project, and can be taken out again', async () => {
+    const s = page().snapshot();
+    const mine = { key: 'gelu-ish', name: 'GELU-ish', description: 'tanh form', family: 'activation', parent: 'GELU',
+      formula: 'x * sigmoid(1.702 * x)', coeffs: [] };
+    page().applySnapshot({ ...fromProjectFile(JSON.parse(JSON.stringify({ ...toProjectFile(s), layers: [mine] }))) });
+    await settle();
+    expect([...host.querySelectorAll('.mine-item .li-name')].map((e) => e.textContent!.trim())).toEqual(['GELU-ish']);
+    expect(JSON.parse(localStorage.getItem('mlc.myLayers') ?? '[]').map((l: { key: string }) => l.key)).toEqual(['gelu-ish']);
+    expect(toProjectFile(page().snapshot()).layers?.map((l) => l.key)).toEqual(['gelu-ish']); // the project keeps them too
+    (host.querySelector('.mine-del') as HTMLButtonElement).click();
+    await settle();
+    expect(host.querySelectorAll('.mine-item').length).toBe(0);
+    expect(localStorage.getItem('mlc.myLayers')).toBe('[]');
+  });
+
+  it('speaks Russian', async () => {
+    (host.querySelector('.lang-seg button[lang="ru"]') as HTMLButtonElement).click();
+    await settle();
+    expect(text('.mine-new .li-name')).toBe('Свой слой…');
+    (host.querySelector('.mine-new') as HTMLButtonElement).click();
+    await settle();
+    expect(text('.sheet-formula .sheet-h')).toBe('Свой слой');
+    type('.fe-formula', 'log(x)');
+    await settle();
+    expect(text('.fe-check')).toContain('Не число или бесконечность при x =');
+    type('.fe-formula', '2x');
+    await settle();
+    expect(text('.fe-issue')).toContain('пишите 2 * x, а не 2x');
+    expect(text('.fe-save')).toBe('Сохранить в «Мои слои»');
     (host.querySelector('.lang-seg button[lang="en"]') as HTMLButtonElement).click();
     await settle();
   });

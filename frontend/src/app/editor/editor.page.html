@@ -211,6 +211,32 @@
     @if (layersError()) {
       <div class="callout err pal-err">{{ layersError() }}</div>
     }
+    <!-- Stage 31 — My layers: a layer of your own, and the ones you kept -->
+    <div class="pg pg-mine" [style.--fam]="famVar('activation')">
+      <div class="pg-h"><span class="pg-dot"></span>{{ T().formula.myLayers }}<span class="pg-n">{{ myLayers().length }}</span></div>
+      <button type="button" class="layer-item mine-new" [title]="T().formula.newLayerTitle" (click)="newFormulaLayer()">
+        <span class="li-ico"><svg class="ico"><use href="#i-plus"></use></svg></span>
+        <span class="li-name">{{ T().formula.newLayer }}</span>
+      </button>
+      @for (l of myLayers(); track l.key) {
+        <div class="mine-row" [style.--fam]="famVar(l.family)">
+          <button type="button" class="layer-item mine-item" [title]="T().formula.mineTitle(l.formula, l.description)" (click)="addMyLayer(l)">
+            <span class="li-ico"><svg class="ico"><use href="#i-act"></use></svg></span>
+            <span class="li-name">{{ l.name }}</span>
+            <svg class="ico li-add"><use href="#i-plus"></use></svg>
+          </button>
+          <button type="button" class="btn ghost sm icon mine-edit" [title]="T().formula.edit" (click)="editMyLayer(l)">
+            <svg class="ico"><use href="#i-pen"></use></svg>
+          </button>
+          <button type="button" class="btn ghost sm icon mine-del" [title]="T().formula.remove" (click)="removeMyLayer(l)">
+            <svg class="ico"><use href="#i-x"></use></svg>
+          </button>
+        </div>
+      }
+      @if (mineNotice()) {
+        <div class="f-help mine-notice">{{ mineNotice() }}</div>
+      }
+    </div>
     @for (g of paletteGroups(); track g.family.key) {
       <div class="pg" [style.--fam]="famVar(g.family.key)">
         <div class="pg-h"><span class="pg-dot"></span>{{ famName(g.family.key) }}<span class="pg-n">{{ g.layers.length }}</span></div>
@@ -822,6 +848,11 @@
               }
               @if (!info.params.length && n.type !== 'Repeat') {
                 <span class="f-help">{{ T().insp.noSettings }}</span>
+              }
+              @if (info.formula && n.type !== 'Formula') {
+                <button type="button" class="btn sm from-this" [title]="T().formula.fromThisTitle" (click)="formulaFromNode(n)">
+                  {{ T().formula.fromThis(n.type) }}
+                </button>
               }
             }
             @if (n.type === 'Repeat') {
@@ -1783,6 +1814,25 @@
 <!-- one field of the layer inspector: a switch, segments, a slider or a plain field, with its help -->
 <ng-template #paramField let-p let-params="params" let-node="node" let-inner="inner">
   @switch (paramKind(p)) {
+    @case ('formula') {
+      <div class="field">
+        <div class="f-label">{{ p.label || p.name }}</div>
+        <input class="input mono insp-formula" spellcheck="false" [attr.aria-label]="p.label || p.name" [value]="paramValue(params, p)"
+          (input)="setP(node, inner, p, $any($event).target.value)" />
+        @if (formulaIssueOf(params); as msg) {
+          <span class="f-help t-err insp-formula-issue">{{ msg }}</span>
+        }
+        @if (inner == null) {
+          <button type="button" class="btn sm insp-formula-edit" (click)="editNodeFormulaById(node)">{{ T().formula.openEditor }}</button>
+        }
+      </div>
+    }
+    @case ('coeffs') {
+      <div class="field">
+        <div class="f-label">{{ p.label || p.name }}</div>
+        <div class="f-help mono insp-coeffs">{{ coeffsLine(params) }}</div>
+      </div>
+    }
     @case ('switch') {
       <div class="field">
         <label class="switch">
@@ -1849,6 +1899,22 @@
     }
   }
 </ng-template>
+
+<!-- ============ a layer of your own: the formula editor (Stage 31) ============ -->
+@if (formulaDraft(); as fd) {
+  <div class="overlay" (click)="closeFormula()">
+    <div class="sheet sheet-formula" (click)="$event.stopPropagation()">
+      <div class="sheet-h">
+        <span><svg class="ico"><use href="#i-act"></use></svg>{{ fd.mode === 'node' ? T().formula.titleNode : T().formula.title }}</span>
+        <button type="button" class="btn ghost sm icon" [title]="T().formula.close" (click)="closeFormula()"><svg class="ico"><use href="#i-x"></use></svg></button>
+      </div>
+      <div class="sheet-body">
+        <mlc-formula-editor [T]="T()" [lang]="lang()" [draft]="fd" [parents]="formulaParents()" [families]="formulaFamilies()"
+          (saved)="saveFormulaLayer($event)" (applied)="applyFormula($event)" (closed)="closeFormula()" />
+      </div>
+    </div>
+  </div>
+}
 
 <!-- ============ the data: a table (Stage 8's preview, Stage 27's table) ============ -->
 @if (dataModalOpen()) {

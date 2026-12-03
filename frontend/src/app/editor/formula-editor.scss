@@ -1,0 +1,191 @@
+// Stage 31 — the formula editor: the fields, the coefficients, f and f' drawn, the checks. Tokens only.
+
+.fe {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fe-top {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.fe-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+
+  .input,
+  .select {
+    width: 100%;
+  }
+}
+
+.fe-formula {
+  font-size: var(--fs-md);
+
+  &.bad {
+    border-color: var(--danger);
+  }
+}
+
+.fe-issue {
+  margin: 0;
+}
+
+.fe-where {
+  margin-bottom: 4px;
+  white-space: pre-wrap;
+  word-break: break-all;
+
+  mark {
+    padding: 0 1px;
+    border-radius: var(--r-xs);
+    background: var(--danger);
+    color: var(--on-accent);
+  }
+}
+
+.fe-allowed,
+.fe-unused,
+.fe-ok {
+  margin: 0;
+}
+
+// ------------------------------------------------------------------ coefficients
+.fe-coeffs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fe-ch,
+.fe-c {
+  display: grid;
+  grid-template-columns: 70px 90px minmax(80px, 1fr) 64px 72px 72px;
+  gap: 6px;
+  align-items: center;
+}
+
+.fe-ch {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+.fe-cname {
+  color: var(--accent);
+  font-weight: var(--fw-semi);
+}
+
+.fe-ctrain {
+  justify-self: center;
+  accent-color: var(--accent);
+}
+
+.fe-c .input {
+  width: 100%;
+  min-width: 0;
+}
+
+// ------------------------------------------------------------------ the plot
+.fe-plot-h {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  align-items: center;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.fe-key {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+
+  &::before {
+    content: '';
+    width: 18px;
+    height: 0;
+    border-top: 2px solid var(--accent);
+  }
+
+  &.df::before {
+    border-top: 2px dashed var(--warning);
+  }
+}
+
+.fe-span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  margin-left: auto;
+}
+
+.fe-chart {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 8px;
+}
+
+.fe-yaxis,
+.fe-xaxis {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+}
+
+.fe-yaxis {
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.fe-xaxis {
+  grid-column: 2;
+}
+
+.fe-plot {
+  width: 100%;
+  height: 220px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface-1);
+}
+
+.fe-axis {
+  stroke: var(--border-2);
+  stroke-width: 1;
+}
+
+.fe-f,
+.fe-df {
+  fill: none;
+  stroke-linejoin: round;
+}
+
+.fe-f {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.fe-df {
+  stroke: var(--warning);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+.fe-check {
+  margin: 0;
+}
+
+.fe-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 6px;
+}

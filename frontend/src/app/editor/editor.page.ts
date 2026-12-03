@@ -16,8 +16,10 @@ import {
 
 import { ApiService } from '../core/api.service';
 import {
+  FAMILIES,
   Family,
   archLook,
+  fmtNum,
   familyOf,
   graphDepths,
   groupByFamily,
@@ -154,7 +156,7 @@ import {
   wrapInRepeat,
 } from '../core/graph-edit';
 import { History } from '../core/history';
-import type { CandlePredictions, CandleSettings, ColumnMapping, DataTable } from '../core/graph.models';
+import type { CandlePredictions, CandleSettings, ColumnMapping, CustomLayer, DataTable, FormulaCoeff } from '../core/graph.models';
 import { DEFAULT_CANDLES, candleSettings as readCandleSettings, candleTableParts, sameCandles } from '../core/candles';
 import {
   checkWiring,
@@ -167,6 +169,15 @@ import {
   wiringSummary,
 } from '../core/mapping';
 import { CandlePanel } from './candle-panel';
+import { FormulaEditor, issueWords, type FormulaDraft } from './formula-editor';
+import {
+  formulaParams,
+  loadLibrary,
+  mergeLayers,
+  newLayerKey,
+  readFormula,
+  saveLibrary,
+} from '../core/formula';
 import { DataSheet, type GraphFix } from './data-sheet';
 import { pictureUrl } from './pictures';
 import { cheatSheet, matchShortcut, worksWhileTyping } from '../core/shortcuts';
@@ -349,7 +360,7 @@ export function fitNote(o: ConnectionOptions): { text: string; kind: 'ok' | 'ada
   standalone: true,
   // Stage 22: the design system replaces Ionic's widgets (tokens: src/theme/tokens.css,
   // shared components: src/styles.scss) — the page is plain, themable HTML.
-  imports: [CommonModule, DataSheet, CandlePanel],
+  imports: [CommonModule, DataSheet, CandlePanel, FormulaEditor],
   templateUrl: './editor.page.html',
   styleUrls: [
     './editor.page.scss',
@@ -604,6 +615,25 @@ export class EditorPage {
     this.customMapping();
     return ++this.dataSeq;
   });
+  // ---- your own layers (Stage 31) ----
+  /** My layers kept in this browser */
+  myLibrary = signal<CustomLayer[]>(loadLibrary());
+  /** My layers kept with the open project */
+  projectLayers = signal<CustomLayer[]>([]);
+  /** the palette's My layers: this browser's and the project's (the project's version of one wins), as searched */
+  myLayers = computed(() => {
+    const q = this.paletteQuery().trim().toLowerCase();
+    const all = mergeLayers(this.myLibrary(), this.projectLayers());
+    return q ? all.filter((l) => `${l.name} ${l.formula} ${l.description}`.toLowerCase().includes(q)) : all;
+  });
+  /** the formula editor, while it is open */
+  formulaDraft = signal<FormulaDraft | null>(null);
+  /** the activations that are formulas: what a layer of yours can start from */
+  formulaParents = computed(() => this.layers().filter((l) => !!l.formula));
+  formulaFamilies = computed(() => FAMILIES.map((f) => ({ key: f.key, name: this.famName(f.key) })));
+  /** a word after My layers changed (saved, removed) */
+  mineNotice = signal<string | null>(null);
+
   // ---- your table as price candles (Stage 30) ----
   /** how the "candles" dataset reads your table (the same table as Your data) */
   candleSettings = signal<CandleSettings>(readCandleSettings(null));
@@ -1074,6 +1104,7 @@ export class EditorPage {
   /** The detailed view's line of key settings. */
   keyLine(n: EditorNode): string {
     if (n.type === 'Repeat') return this.innerSummary(n);
+    if (n.type === 'Formula') return this.formulaLine(n.params); // Stage 31
     return keyParams(n.params, this.layerByType().get(n.type)?.params);
   }
 
@@ -1121,7 +1152,8 @@ export class EditorPage {
   }
 
   /** How a parameter is edited: a switch, segments, a list, a slider or a plain field. */
-  paramKind(p: ParamDef): 'switch' | 'seg' | 'select' | 'range' | 'number' | 'list' | 'text' {
+  paramKind(p: ParamDef): 'switch' | 'seg' | 'select' | 'range' | 'number' | 'list' | 'text' | 'formula' | 'coeffs' {
+    if (p.type === 'formula' || p.type === 'coeffs') return p.type; // Stage 31
     if (p.type === 'bool') return 'switch';
     if (p.choices?.length) return p.choices.length <= 4 && p.choices.every((c) => c.length <= 12) ? 'seg' : 'select';
     if ((p.type === 'int' || p.type === 'float') && p.min != null && p.max != null && p.max > p.min) return 'range';
@@ -1442,6 +1474,7 @@ export class EditorPage {
       trainExtra: this.trainExtra(),
       table: this.customTable(),
       view: { pan_x: p.x, pan_y: p.y, zoom: this.zoom() },
+      ...(this.projectLayers().length ? { layers: this.projectLayers() } : {}), // Stage 31: My layers
     };
   });
 
@@ -2862,6 +2895,14 @@ export class EditorPage {
         this.tryRow.set('');
         this.tryClear();
         break;
+      case 'edit_formula': {
+        // Stage 31: the formula of the layer at fault — the one selected, else one with a problem, else the first
+        const ns = this.nodes().filter((n) => n.type === 'Formula');
+        const faulty = new Set(this.problemList().map((p) => p.node_id));
+        const n = ns.find((x) => x.id === this.selectedId()) ?? ns.find((x) => faulty.has(x.id)) ?? ns[0];
+        if (n) this.editNodeFormula(n);
+        break;
+      }
     }
   }
 
@@ -3146,6 +3187,9 @@ export class EditorPage {
 
   // -------------------------------------------------------- block inner chain
   nodeTitle(n: EditorNode): string {
+    if (n.type === 'Formula' && typeof n.params['name'] === 'string' && n.params['name'].trim()) {
+      return n.params['name'].trim(); // Stage 31: your activation goes by its name
+    }
     if (n.type === 'Input' && typeof n.params['name'] === 'string' && n.params['name'].trim()) {
       return `Input · ${n.params['name'].trim()}`; // Stage 19: a model can take several inputs
     }
@@ -3693,6 +3737,130 @@ export class EditorPage {
         this.candlePredBusy.set(false);
       },
     });
+  }
+
+  // ------------------------------------------------ your own layers (Stage 31)
+  /** Open the formula editor: a new layer of yours, a node's formula, or one of My layers. */
+  openFormula(d: Partial<FormulaDraft> & Pick<FormulaDraft, 'mode'>): void {
+    this.mineNotice.set(null);
+    this.formulaDraft.set({
+      name: '', description: '', family: 'activation', parent: null, formula: 'x * sigmoid(b * x)',
+      coeffs: [{ name: 'b', value: 1, trainable: true, min: 0.1, max: 5 }], ...d,
+    });
+  }
+
+  newFormulaLayer(): void {
+    this.openFormula({ mode: 'new' });
+  }
+
+  /** "Create a layer from ReLU": the activation as a formula — with this node's own setting (LeakyReLU's slope). */
+  formulaFromNode(n: EditorNode): void {
+    const f = this.layerByType().get(n.type)?.formula;
+    if (!f) return;
+    const coeffs = f.coeffs.map((c) => ({ ...c }));
+    const slope = n.params['negative_slope'];
+    if (n.type === 'LeakyReLU' && typeof slope === 'number' && coeffs.length) coeffs[0] = { ...coeffs[0], value: slope };
+    this.openFormula({ mode: 'new', parent: n.type, formula: f.formula, coeffs });
+  }
+
+  editNodeFormula(n: EditorNode): void {
+    const r = readFormula(String(n.params['formula'] ?? ''), n.params['coeffs']);
+    const coeffs = 'issue' in r ? ((Array.isArray(n.params['coeffs']) ? n.params['coeffs'] : []) as FormulaCoeff[]) : r.coeffs;
+    this.openFormula({ mode: 'node', nodeId: n.id, name: String(n.params['name'] ?? ''), formula: String(n.params['formula'] ?? ''), coeffs });
+  }
+
+  editNodeFormulaById(id: string): void {
+    const n = this.nodes().find((x) => x.id === id);
+    if (n) this.editNodeFormula(n);
+  }
+
+  editMyLayer(l: CustomLayer): void {
+    this.openFormula({ ...structuredClone(l), mode: 'layer', key: l.key });
+  }
+
+  closeFormula(): void {
+    this.formulaDraft.set(null);
+  }
+
+  private keepLibrary(layers: CustomLayer[]): void {
+    this.myLibrary.set(layers);
+    saveLibrary(layers);
+  }
+
+  /** Keep a layer among My layers: with the project and in this browser. */
+  saveFormulaLayer(d: FormulaDraft): void {
+    const all = mergeLayers(this.myLibrary(), this.projectLayers());
+    const key = d.mode === 'layer' && d.key ? d.key : newLayerKey(d.name, new Set(all.map((l) => l.key)));
+    const layer: CustomLayer = {
+      key, name: d.name, description: d.description, family: d.family, parent: d.parent, formula: d.formula,
+      coeffs: d.coeffs.map((c) => ({ ...c })),
+    };
+    this.projectLayers.update((ls) => mergeLayers(ls, [layer]));
+    this.keepLibrary(mergeLayers(this.myLibrary(), [layer]));
+    this.formulaDraft.set(null);
+    this.mineNotice.set(this.T().formula.saved(d.name));
+  }
+
+  /** Into the graph: this node's formula (one undo step), or a new layer of yours after the selected one. */
+  applyFormula(d: FormulaDraft): void {
+    const params = formulaParams(d);
+    if (d.mode === 'node' && d.nodeId) {
+      const id = d.nodeId;
+      this.recordNow();
+      this.nodes.update((ns) => ns.map((n) => (n.id === id ? { ...n, params: { ...n.params, ...params } } : n)));
+      this.invalidateBuild();
+      this.trainResult.set(null);
+      this.scheduleAnalysis();
+      this.recordNow();
+    } else {
+      this.addFormulaNode(params);
+    }
+    this.formulaDraft.set(null);
+  }
+
+  /** One of My layers into the graph, as a Formula node with its formula and coefficients. */
+  addMyLayer(l: CustomLayer): void {
+    this.addFormulaNode(formulaParams(l));
+  }
+
+  private addFormulaNode(params: Record<string, unknown>): void {
+    const v = this.visibleRect();
+    const k = this.nodes().length % 4;
+    this.step(() => {
+      const id = this.freshId('Formula');
+      const x = v.x + v.w / 2 - NODE_W / 2 + k * GRID;
+      const y = v.y + v.h / 3 + k * GRID;
+      const at = this.snapOn() ? { x: snap(x), y: snap(y) } : { x: Math.round(x), y: Math.round(y) };
+      this.nodes.update((ns) => [...ns, { id, type: 'Formula', ...at, params: structuredClone(params) }]);
+      this.selectOnly([id]);
+      this.invalidateBuild();
+      return id;
+    });
+  }
+
+  removeMyLayer(l: CustomLayer): void {
+    this.keepLibrary(this.myLibrary().filter((x) => x.key !== l.key));
+    this.projectLayers.update((ls) => ls.filter((x) => x.key !== l.key));
+  }
+
+  /** A formula node's second line: its formula and its coefficients' values. */
+  formulaLine(params: Record<string, unknown>): string {
+    const cs = Array.isArray(params['coeffs']) ? (params['coeffs'] as FormulaCoeff[]) : [];
+    const vals = cs.map((c) => `${c.name}=${typeof c.value === 'number' ? fmtNum(c.value) : '?'}`).join(' ');
+    return [String(params['formula'] ?? ''), vals].filter(Boolean).join(' · ');
+  }
+
+  /** The coefficients as the inspector lists them. */
+  coeffsLine(params: Record<string, unknown>): string {
+    const cs = Array.isArray(params['coeffs']) ? (params['coeffs'] as FormulaCoeff[]) : [];
+    const F = this.T().formula;
+    return cs.map((c) => `${c.name} = ${typeof c.value === 'number' ? fmtNum(c.value) : '?'} (${c.trainable ? F.learnedMark : F.fixedMark})`).join(' · ');
+  }
+
+  /** What is wrong with a formula node's formula, in words (empty: nothing). */
+  formulaIssueOf(params: Record<string, unknown>): string {
+    const r = readFormula(String(params['formula'] ?? ''), params['coeffs']);
+    return 'issue' in r ? issueWords(this.T(), r.issue) : '';
   }
 
   /** Stage 30 — from the training results: the Data window with its candle chart, and the period's predictions. */
@@ -4373,6 +4541,9 @@ export class EditorPage {
     this.customTable.set(s.table); // Stage 27: your data is the project's table
     this.customMapping.set(t.mapping && typeof t.mapping === 'object' ? structuredClone(t.mapping) : null); // Stage 28
     this.candleSettings.set(readCandleSettings(t.candles)); // Stage 30
+    this.projectLayers.set(s.layers ? s.layers.map((l) => structuredClone(l)) : []); // Stage 31: and into this browser's
+    if (s.layers?.length) this.keepLibrary(mergeLayers(this.myLibrary(), s.layers));
+    this.formulaDraft.set(null);
     this.candlePred.set(null);
     this.candlePredError.set(null);
     this.customParts.set(null);

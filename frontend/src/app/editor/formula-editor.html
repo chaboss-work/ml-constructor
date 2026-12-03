@@ -1,0 +1,125 @@
+<!-- Stage 31 — the formula editor: f(x; a, b, …), its coefficients, f and f' as you type, what is worth knowing -->
+<div class="fe">
+  <div class="fe-top">
+    <label class="fe-field fe-name">
+      <span class="f-label">{{ T().formula.name }}</span>
+      <input class="input" [value]="name()" [placeholder]="T().formula.namePh" (input)="name.set($any($event).target.value)" />
+    </label>
+    <label class="fe-field">
+      <span class="f-label">{{ T().formula.family }}</span>
+      <select class="select fe-family" (change)="family.set($any($event).target.value)">
+        @for (f of families(); track f.key) {
+          <option [value]="f.key" [selected]="f.key === family()">{{ f.name }}</option>
+        }
+      </select>
+    </label>
+    <label class="fe-field">
+      <span class="f-label">{{ T().formula.from }}</span>
+      <select class="select fe-parent" [title]="T().formula.fromTitle" (change)="useParent($any($event).target.value)">
+        <option value="" [selected]="!parent()">{{ T().formula.fromNone }}</option>
+        @for (p of parents(); track p.type) {
+          <option [value]="p.type" [selected]="p.type === parent()">{{ p.label }}</option>
+        }
+      </select>
+    </label>
+  </div>
+  <label class="fe-field">
+    <span class="f-label">{{ T().formula.description }}</span>
+    <input class="input fe-desc" [value]="description()" [placeholder]="T().formula.descriptionPh" (input)="description.set($any($event).target.value)" />
+  </label>
+
+  <label class="fe-field">
+    <span class="f-label">{{ T().formula.fx }}</span>
+    <input class="input mono fe-formula" [class.bad]="!!issue()" spellcheck="false" autocomplete="off" [value]="formula()"
+      [placeholder]="T().formula.formulaPh" (input)="setFormula($any($event).target.value)" />
+  </label>
+  @if (issue()) {
+    <div class="callout err fe-issue">
+      @if (where(); as w) {
+        <div class="fe-where mono">{{ w.before }}<mark>{{ w.at }}</mark>{{ w.after }}</div>
+      }
+      {{ issueText() }}
+    </div>
+  } @else {
+    <div class="f-help fe-allowed">{{ T().formula.allowed }}</div>
+  }
+
+  @if (coeffs().length) {
+    <div class="fe-coeffs">
+      <div class="fe-ch">
+        <span>{{ T().formula.coeff }}</span><span>{{ T().formula.value }}</span><span></span>
+        <span>{{ T().formula.learned }}</span><span>{{ T().formula.min }}</span><span>{{ T().formula.max }}</span>
+      </div>
+      @for (c of coeffs(); track c.name) {
+        <div class="fe-c" [attr.data-coeff]="c.name">
+          <span class="mono fe-cname">{{ c.name }}</span>
+          <input class="input fe-cval" type="number" [value]="c.value" step="any" [attr.aria-label]="c.name" (input)="value(c.name, $any($event).target.value)" />
+          <input class="range fe-cslider" type="range" [min]="sliderMin(c)" [max]="sliderMax(c)" [step]="sliderStep(c)" [value]="c.value"
+            [attr.aria-label]="c.name" (input)="value(c.name, $any($event).target.value)" />
+          <input type="checkbox" class="fe-ctrain" [checked]="c.trainable" [title]="T().formula.learnedTitle"
+            (change)="setCoeff(c.name, { trainable: $any($event).target.checked })" />
+          <input class="input fe-cmin" [value]="c.min ?? ''" [placeholder]="T().formula.noBound" (change)="bound(c.name, 'min', $any($event).target.value)" />
+          <input class="input fe-cmax" [value]="c.max ?? ''" [placeholder]="T().formula.noBound" (change)="bound(c.name, 'max', $any($event).target.value)" />
+        </div>
+      }
+    </div>
+  }
+  @if (unused().length) {
+    <div class="f-help fe-unused">{{ T().formula.unused(unused().join(', ')) }}</div>
+  }
+
+  @if (plot(); as p) {
+    <div class="fe-plot-h">
+      <span class="fe-key f">{{ T().formula.legendF }}</span>
+      <span class="fe-key df">{{ T().formula.legendDf }}</span>
+      <label class="fe-span">
+        {{ T().formula.span }}
+        <select class="select sm" (change)="span.set(+$any($event).target.value)">
+          @for (r of RANGES; track r) {
+            <option [value]="r" [selected]="r === span()">±{{ r }}</option>
+          }
+        </select>
+      </label>
+    </div>
+    <div class="fe-chart">
+      <div class="fe-yaxis">
+        <span>{{ p.hi | number : '1.0-3' : loc() }}</span>
+        <span>{{ p.lo | number : '1.0-3' : loc() }}</span>
+      </div>
+      <svg class="fe-plot" [attr.viewBox]="'0 0 ' + W + ' ' + H" preserveAspectRatio="none">
+        <line class="fe-axis" [attr.x1]="0" [attr.x2]="W" [attr.y1]="p.y0" [attr.y2]="p.y0" vector-effect="non-scaling-stroke" />
+        <line class="fe-axis" [attr.x1]="p.x0" [attr.x2]="p.x0" y1="0" [attr.y2]="H" vector-effect="non-scaling-stroke" />
+        @for (d of p.df; track $index) {
+          <polyline class="fe-df" [attr.points]="d" vector-effect="non-scaling-stroke" />
+        }
+        @for (d of p.f; track $index) {
+          <polyline class="fe-f" [attr.points]="d" vector-effect="non-scaling-stroke" />
+        }
+      </svg>
+      <div class="fe-xaxis">
+        <span>−{{ p.span }}</span>
+        <span>0</span>
+        <span>{{ p.span }}</span>
+      </div>
+    </div>
+  }
+  @for (t of checkTexts(); track t) {
+    <div class="callout warn fe-check">{{ t }}</div>
+  }
+  @if (tree() && !checkTexts().length) {
+    <div class="f-help fe-ok">{{ T().formula.allGood }}</div>
+  }
+
+  <div class="fe-actions">
+    <button type="button" class="btn primary sm fe-save" [disabled]="!canSave()" [title]="T().formula.saveTitle" (click)="save()">
+      {{ draft().mode === 'layer' ? T().formula.update : T().formula.save }}
+    </button>
+    <button type="button" class="btn sm fe-apply" [disabled]="!canApply()" (click)="apply()">
+      {{ draft().mode === 'node' ? T().formula.applyNode : T().formula.insert }}
+    </button>
+    <button type="button" class="btn ghost sm fe-cancel" (click)="closed.emit()">{{ T().formula.cancel }}</button>
+    @if (!name().trim() && canApply()) {
+      <span class="f-help">{{ T().formula.nameToSave }}</span>
+    }
+  </div>
+</div>

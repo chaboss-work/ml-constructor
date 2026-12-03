@@ -314,3 +314,60 @@
 .spark.acc polyline {
   stroke: var(--success);
 }
+
+// ------------------------------------------------------------------ Stage 31 — My layers in the palette, the formula editor's window, "create a layer from…". Tokens only.
+
+.mine-row {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+
+  .mine-item {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .mine-edit,
+  .mine-del {
+    opacity: 0;
+    transition: opacity var(--dur-1) var(--ease);
+  }
+
+  &:hover .mine-edit,
+  &:hover .mine-del,
+  .mine-edit:focus-visible,
+  .mine-del:focus-visible {
+    opacity: 1;
+  }
+}
+
+.mine-item .li-ico,
+.mine-new .li-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--fam) 16%, transparent);
+  color: var(--fam);
+}
+
+.mine-new {
+  color: var(--accent);
+}
+
+.mine-notice {
+  margin: 2px 6px 4px;
+}
+
+.sheet-formula {
+  max-width: 820px;
+}
+
+.from-this,
+.insp-formula-edit {
+  margin-top: 6px;
+}
+
+.insp-formula-issue {
+  color: var(--danger);
+}

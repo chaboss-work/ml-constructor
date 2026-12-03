@@ -12,7 +12,8 @@ Endpoints:
     GET  /errors   the catalogue of every error / warning code and the glossary (Stage 21)
     POST /train    graph spec -> tiny training run -> loss curve + accuracy
     POST /test     the final test: a run's weights on the test rows (Stage 16)
-    POST /generate continue a prompt with weights trained on your text (Stage 18)
+    POST /generate continue a prompt with weights trained on your text (Stage 18; top-k / top-p: Stage 29)
+    POST /text/extract   a PDF or DOCX as text for "Your text" (Stage 29)
     GET  /runs/{id}/weights   download a run's weights (.pt)
     POST /weights/upload      load a weights file into the graph (kept as a run)
     POST /projects/normalize   any project file version -> current format + warnings
@@ -67,6 +68,8 @@ from mlconstructor.schema import (
     TableView,
     TestRequest,
     TestResult,
+    TextExtractRequest,
+    TextExtractResult,
     TrainResult,
     WeightsInfo,
     WeightsUpload,
@@ -392,11 +395,31 @@ def generate(req: GenerateRequest) -> GenerateResult:
     """Stage 18 — your GPT writes: continue a prompt with a run's weights, trained on
     "Your text", one character at a time."""
     try:
-        return mlc.generate(req.spec, req.run_id, req.prompt, req.length, req.temperature, req.seed)
+        return mlc.generate(req.spec, req.run_id, req.prompt, req.length, req.temperature, req.seed, req.top_k, req.top_p)
     except mlc.RunNotFound as exc:
         return _not_found(exc)
     except _USER_ERRORS as exc:
         return _unprocessable(exc, req.spec)
+
+
+@app.post("/text/extract", response_model=TextExtractResult)
+async def text_extract(request: Request) -> TextExtractResult:
+    """Stage 29 — a PDF or DOCX file (base64 in ``data``) read as text for "Your text":
+    a book's lines put back together, its first 1,000,000 characters."""
+    too_big = tr("the file is over {v} MB: save a part of it, or its text as .txt", v=mlc.MAX_DOCUMENT_BYTES // 2**20)
+    raw = await _read_json(request, mlc.MAX_DOCUMENT_BYTES * 4 // 3 + 4096, too_big)
+    try:
+        req = TextExtractRequest.model_validate(raw)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=tr("not a document upload: {exc}", exc=exc))
+    try:
+        data = base64.b64decode(req.data, validate=True)
+    except (binascii.Error, ValueError):
+        raise HTTPException(status_code=422, detail=tr("the file did not arrive intact (bad base64)"))
+    try:
+        return await run_in_threadpool(mlc.extract_text, req.name, data)
+    except _USER_ERRORS as exc:
+        return _unprocessable(exc)
 
 
 @app.get("/text/example")

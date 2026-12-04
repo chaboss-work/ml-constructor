@@ -3696,6 +3696,8 @@ def test_every_code_is_explained_with_a_fix():
         ("formula_nan", {}, mlp), ("formula_dead", {}, mlp), ("formula_explodes", {}, mlp),
         # Stage 31 (addition) — L-BFGS and a generative network (raised for real in test_lbfgs_cannot_train_...)
         ("optimizer_full_loss", {}, mlp),
+        # Stage 32 — weights, sizes, a slope of its own (raised for real in test_weights_shapes_and_slopes_are_told)
+        ("formula_weight", {}, mlp), ("formula_shape", {}, mlp), ("formula_grad_weights", {}, mlp),
     ):
         p = mlc.describe_error(GraphError("x", code=code, facts=facts), spec)
         fixes.setdefault(code, []).extend(p["fixes"])
@@ -5853,6 +5855,14 @@ from mlconstructor.schema import FormulaCheckRequest  # noqa: E402
 FORMULA_CASES_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                                   "frontend", "src", "app", "core", "formula-cases.json")
 _SWISH = [{"name": "b", "value": 1.0, "trainable": True, "min": 0.1, "max": 5.0}]
+# Stage 32 — a slope of its own for a step (the fast sigmoid's), and weights: a linear layer, your normalization, a gate,
+# a polynomial layer
+_FAST_SIGMOID = "1 / (1 + abs(4 * x))^2"
+_LINEAR_W = [{"name": "W", "shape": ["out", "in"]}, {"name": "b", "shape": ["out"], "init": "zeros"}]
+_NORM_F = "(x - mean(x)) / sqrt(var(x) + 1e-5) * g + b"
+_NORM_W = [{"name": "g", "shape": ["in"], "init": "ones"}, {"name": "b", "shape": ["in"], "init": "zeros"}]
+_GATE_W = [{"name": "W", "shape": ["in", "in"]}, {"name": "b", "shape": ["in"], "init": "zeros"}]
+_POLY_W = [{"name": "W1", "shape": ["out", "in"]}, {"name": "W2", "shape": ["out", "in"]}, {"name": "b", "shape": ["out"], "init": "zeros"}]
 _FX = [-7.3, -2.5, -1.0, -0.3, 0.0, 0.4, 1.0, 2.2, 6.1, 15.0]
 
 
@@ -5882,7 +5892,23 @@ def _formula_cases() -> dict:
             FML.parse(text, FML.read_coeffs(coeffs))
             raise AssertionError(f"read without a word: {text!r}")
         except FML.FormulaError as exc:
-            errors.append({"formula": text, "coeffs": coeffs, "code": exc.code, "pos": exc.pos})
+            errors.append({"formula": text, "coeffs": coeffs, "weights": [], "code": exc.code, "pos": exc.pos})
+    # Stage 32 — the weights, @ and the reductions
+    for text, coeffs, weights in [
+        ("x @", [], []), ("W @ x", [], []), ("mean(x, x)", [], []), ("sum()", [], []), ("@ x", [], []),
+        ("W @ x", [], [{"name": "2W", "shape": [2, 2]}]), ("x", [{"name": "a", "value": 1}], [{"name": "a", "shape": [2]}]),
+        ("x", [], [{"name": "W", "shape": [2, 2, 2]}]), ("x", [], [{"name": "W", "shape": [0]}]), ("x", [], [{"name": "W", "shape": ["inn"]}]),
+        ("x", [], [{"name": "W", "shape": [2], "init": "xavier"}]), ("x", [], [{"name": f"W{i}", "shape": [2]} for i in range(7)]),
+        ("x", [], "not a list"), ("x", [], [{"name": "sum", "shape": [2]}]), ("x", [], [{"name": "W", "shape": []}]),
+        ("x", [], [{"name": "W", "shape": [5000]}]), ("x", [], [{"name": "W", "shape": [True]}]),
+        ("x", [], [{"name": "W", "shape": [2]}, {"name": "W", "shape": [3]}]), ("x", [], [7]),
+    ]:
+        try:
+            cs = FML.read_coeffs(coeffs)
+            FML.parse(text, cs, FML.read_weights(weights, cs))
+            raise AssertionError(f"read without a word: {text!r}")
+        except FML.FormulaError as exc:
+            errors.append({"formula": text, "coeffs": coeffs, "weights": weights, "code": exc.code, "pos": exc.pos})
     values = []
     for text, coeffs in [
         ("max(x, 0)", []), ("max(x, a * x)", [{"name": "a", "value": 0.01, "min": 0.0, "max": 1.0}]),
@@ -5910,14 +5936,65 @@ def _formula_cases() -> dict:
         values.append({"formula": text, "coeffs": coeffs, "x": _FX, "y": [_num(v) for v in y.tolist()],
                        "dy": [_num(v) for v in dy.tolist()]})
     checks = []
-    for text, coeffs in [("log(x)", []), ("step(x)", []), ("exp(x)", []), ("x * sigmoid(b * x)", _SWISH), ("1", []),
-                         ("x^5", []), ("tanh(5 * x)", []), ("sqrt(x)", []), ("relu(x)", []), ("1 / x", []),
-                         ("x * 0 + c", [{"name": "c", "value": 2.0}]), ("exp(x / 2) * step(x - 8)", [])]:
-        r = FML.check_formula(FormulaCheckRequest(formula=text, coeffs=coeffs, points=3))
-        found = FML.checks(*(lambda cs: (FML.parse(text, cs)[0], cs))(FML.read_coeffs(coeffs)))
-        checks.append({"formula": text, "coeffs": coeffs, "codes": [w.code for w in r.warnings],
+    for text, coeffs, grad in [*[(t, c, "") for t, c in [
+            ("log(x)", []), ("step(x)", []), ("exp(x)", []), ("x * sigmoid(b * x)", _SWISH), ("1", []), ("x^5", []), ("tanh(5 * x)", []),
+            ("sqrt(x)", []), ("relu(x)", []), ("1 / x", []), ("x * 0 + c", [{"name": "c", "value": 2.0}]), ("exp(x / 2) * step(x - 8)", [])]],
+            # Stage 32 — under a slope of its own, the slope looked at is that one
+            ("step(x)", [], _FAST_SIGMOID), ("x", [], "1 / x"), ("x", [], "0 * x"),
+            ("step(x - t)", [{"name": "t", "value": 0.5}], "where(abs(x - t) < 0.5, 1, 0)")]:
+        r = FML.check_formula(FormulaCheckRequest(formula=text, coeffs=coeffs, grad=grad, points=3))
+        cs = FML.read_coeffs(coeffs)
+        tree = FML.parse(text, cs)[0]
+        found = FML.checks(tree, cs, FML.parse_grad(grad, cs, tree))
+        checks.append({"formula": text, "coeffs": coeffs, "grad": grad, "codes": [w.code for w in r.warnings],
                        "facts": [{k: _num(v) for k, v in f.items()} for _c, f in found]})
-    return {"reserved": sorted(FML.RESERVED), "functions": FML.FUNCTIONS, "errors": errors, "values": values, "checks": checks}
+    # Stage 32 — the sizes a formula with weights gives, or that they do not fit
+    shapes = []
+    for text, weights, in_dim, out in [
+        ("W @ x + b", _LINEAR_W, 8, 16), ("x @ W", [{"name": "W", "shape": ["in", 3]}], 10, 0), (_NORM_F, _NORM_W, 10, 0),
+        ("x * sigmoid(W @ x + b)", _GATE_W, 6, 0), ("W1 @ x + W2 @ x^2 + b", _POLY_W, 5, 7), ("sum(x)", [], 4, 0), ("norm(x) * x", [], 4, 0),
+        ("x + 1", [], 3, 0), ("max(x, mean(x))", [], 5, 0), ("W @ x", [{"name": "W", "shape": [16, 8]}], 10, 0),
+        ("x + b", [{"name": "b", "shape": ["out"]}], 10, 5), ("W * x", [{"name": "W", "shape": ["out", "in"]}], 4, 4),
+        ("mean(W)", [{"name": "W", "shape": [3, 3]}], 3, 0), ("W + x", [{"name": "W", "shape": [3, 3]}], 3, 0),
+        ("x + W @ W", [{"name": "W", "shape": [3, 3]}], 3, 0), ("x @ x", [], 3, 0), ("x + mean(2)", [], 3, 0),
+        ("max(W, x)", [{"name": "W", "shape": [3, 3]}], 3, 0), ("(W * 2) @ x", [{"name": "W", "shape": [3, 3]}], 3, 0),
+        ("W", [{"name": "W", "shape": [3, 3]}], 3, 0), ("x @ W + x", [{"name": "W", "shape": ["in", "out"]}], 4, 4),
+    ]:
+        ws = FML.read_weights(weights)
+        tree, _used = FML.parse(text, [], ws)
+        try:
+            k = FML.shape_of(tree, in_dim, out or in_dim, ws)
+            shapes.append({"formula": text, "weights": weights, "in": in_dim, "out": out, "size": int(k[1]) if k[0] == "v" else 1, "code": None})
+        except FML.FormulaError as exc:
+            shapes.append({"formula": text, "weights": weights, "in": in_dim, "out": out, "size": None, "code": exc.code})
+    # Stage 32 — a slope of its own: f as it is, and the slope training gets (not a number there: none)
+    grads = []
+    for text, grad, coeffs in [
+        ("step(x)", _FAST_SIGMOID, []),
+        ("step(x - t)", "sigmoid(k * (x - t)) * (1 - sigmoid(k * (x - t))) * k", [{"name": "t", "value": 0.5}, {"name": "k", "value": 4.0}]),
+        ("sign(x)", "where(abs(x) < 1, 1, 0)", []), ("step(x) * x", "1", []), ("relu(x)", "(x > 0) * 1 + (x <= 0) * 0.1", []),
+        ("x", "1 / x", []), ("step(x)", "sqrt(x)", []),
+    ]:
+        cs = FML.read_coeffs(coeffs)
+        tree = FML.parse(text, cs)[0]
+        g = FML.parse_grad(grad, cs, tree)
+        x = torch.tensor(_FX, dtype=torch.float64, requires_grad=True)
+        y = FML.evaluate(tree, x, {c.name: torch.tensor(c.effective(), dtype=torch.float64) for c in cs}, g)
+        (dy,) = torch.autograd.grad(y.sum(), x)
+        grads.append({"formula": text, "grad": grad, "coeffs": coeffs, "x": _FX, "y": [_num(v) for v in y.tolist()],
+                      "dy": [_num(v) for v in dy.tolist()]})
+    grad_errors = []
+    for text, grad, weights in [("W @ x", "1", [{"name": "W", "shape": ["out", "in"]}]), ("x", "mean(x)", []), ("x", "2x", []),
+                                ("x", "q * x", []), ("x", "x @ x", []), ("sum(x) * x", "1", []), ("x", "exp", [])]:
+        try:
+            ws = FML.read_weights(weights)
+            tree = FML.parse(text, [], ws)[0]
+            FML.parse_grad(grad, [], tree)
+            raise AssertionError(f"a slope read without a word: {grad!r}")
+        except FML.FormulaError as exc:
+            grad_errors.append({"formula": text, "grad": grad, "weights": weights, "code": exc.code, "pos": exc.pos})
+    return {"reserved": sorted(FML.RESERVED), "functions": FML.FUNCTIONS, "errors": errors, "values": values, "checks": checks,
+            "shapes": shapes, "grads": grads, "grad_errors": grad_errors}
 
 
 def test_formula_cases_match_the_editor():
@@ -5929,6 +6006,7 @@ def test_formula_cases_match_the_editor():
     now = json.loads(json.dumps(_formula_cases()))
     assert stored == now, "formula-cases.json is out of date: regenerate it from _formula_cases()"
     assert len(stored["errors"]) >= 40 and len(stored["values"]) >= 40 and len(stored["checks"]) >= 12
+    assert len(stored["shapes"]) >= 20 and len(stored["grads"]) >= 6 and len(stored["grad_errors"]) >= 6  # Stage 32
     print(f"[stage31] the editor's formula cases are the backend's ({len(stored['errors'])} mistakes, {len(stored['values'])} formulas)")
 
 
@@ -5971,7 +6049,9 @@ def test_formula_values_slopes_and_parents():
         assert torch.allclose(mod(x), built_in[name](x), atol=1e-12), name
     infos = {i.type: i for i in mlc.catalog()}
     assert infos["GELU"].formula.formula == FML.PARENTS["GELU"][0] and infos["Linear"].formula is None
-    assert [p.type for p in infos["Formula"].params] == ["str", "formula", "coeffs"] and infos["Formula"].category == "activation"
+    assert [p.type for p in infos["Formula"].params][:3] == ["str", "formula", "coeffs"] and infos["Formula"].category == "activation"
+    # Stage 32 — a slope of its own, the weights and the output size come after
+    assert [p.name for p in infos["Formula"].params] == ["name", "formula", "coeffs", "grad", "weights", "out"]
     cs = FML.read_coeffs([{"name": "b", "value": 9.0, "trainable": True, "min": 0.1, "max": 5.0}])
     mod = FormulaModule(FML.parse("x * sigmoid(b * x)", cs)[0], cs, "x * sigmoid(b * x)")
     assert abs(float(mod(torch.tensor([1.0]))[0]) - 1 / (1 + math.exp(-5.0))) < 1e-6  # 9 kept at 5
@@ -6266,6 +6346,191 @@ def test_lbfgs_cannot_train_a_generative_network():
     print("[stage31+] L-BFGS refused for a generative network: at training, over HTTP, and told before with AdamW as the fix")
 
 
+# --------------------------------------------------------------------------- #
+# Stage 32 — your own gradients and layers with weights; a chain saved as one block
+# --------------------------------------------------------------------------- #
+def _narrow_step_net(grad: str = "", first: int = 2) -> dict:
+    return {"nodes": [{"id": "in", "type": "Input", "params": {"shape": [8]}},
+                      {"id": "fc1", "type": "Linear", "params": {"out_features": first}},
+                      {"id": "act", "type": "Formula", "params": {"name": "Spike", "formula": "step(x)", "coeffs": [], "grad": grad}},
+                      {"id": "fc2", "type": "Linear", "params": {"out_features": 4}},
+                      {"id": "out", "type": "Output", "params": {}}],
+            "edges": [["in", "fc1"], ["fc1", "act"], ["act", "fc2"], ["fc2", "out"]],
+            "train": {"dataset": "blobs", "epochs": 8, "lr": 0.01, "samples": 512, "num_classes": 4, "seed": 0}}
+
+
+def _weighted_net(formula: str, weights: list, out: int = 0, name: str = "Mine") -> dict:
+    return {"nodes": [{"id": "in", "type": "Input", "params": {"shape": [8]}},
+                      {"id": "fc1", "type": "Linear", "params": {"out_features": 12}},
+                      {"id": "mine", "type": "Formula", "params": {"name": name, "formula": formula, "coeffs": [], "weights": weights, "out": out}},
+                      {"id": "fc2", "type": "Linear", "params": {"out_features": 4}},
+                      {"id": "out", "type": "Output", "params": {}}],
+            "edges": [["in", "fc1"], ["fc1", "mine"], ["mine", "fc2"], ["fc2", "out"]],
+            "train": {"dataset": "blobs", "epochs": 6, "lr": 0.01, "samples": 512, "num_classes": 4, "seed": 0}}
+
+
+def _same_as_exported(spec: GraphSpec, model) -> tuple:
+    """The exported model.py's Model with the app's weights loaded: (exported, its namespace)."""
+    ns = _exec_exported(mlc.generate_pytorch(spec, include_training=True))
+    exported = ns["Model"]()
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "w.pt")
+        with open(path, "wb") as f:
+            f.write(W.weights_bytes(model, data=None))
+        ns["load_weights"](exported, path)
+    model.eval()
+    exported.eval()
+    return exported, ns
+
+
+def test_a_slope_of_its_own_trains_what_the_true_one_cannot():
+    """Stage 32 — a step's true slope is zero: the layer before it gets no gradient. With a slope of its own (a
+    surrogate gradient) the forward pass still gives the step and training gets s(x): a network that barely learns
+    learns; the export carries the same slope (its backward gives s(x) too)."""
+    tree = FML.parse("step(x)")[0]
+    g = FML.parse_grad(_FAST_SIGMOID, [], tree)
+    xs = [-1.0, -0.1, 0.0, 0.2, 2.0]
+    x = torch.tensor(xs, requires_grad=True)
+    y = FML.evaluate(tree, x, {}, g)
+    y.sum().backward()
+    assert y.tolist() == [0.0, 0.0, 0.0, 1.0, 1.0]
+    assert all(abs(a - 1 / (1 + abs(4 * v)) ** 2) < 1e-6 for a, v in zip(x.grad.tolist(), xs)), x.grad
+    res = {}
+    for grad in ("", _FAST_SIGMOID):
+        spec = GraphSpec.model_validate(_narrow_step_net(grad))
+        model, _build = mlc.build_model(spec, seed=0)
+        res[grad] = mlc.train_model(model, (8,), spec.train)
+    off, on = res[""].final_val_accuracy, res[_FAST_SIGMOID].final_val_accuracy
+    assert off < 0.7 and on > 0.85, (off, on)
+    spec = GraphSpec.model_validate(_narrow_step_net(_FAST_SIGMOID))
+    model, _build = mlc.build_model(spec, seed=0)
+    code = mlc.generate_pytorch(spec, include_training=True)
+    assert "_xd = x.detach()" in code and "torch.nan_to_num" in code and "its slope in training" in code
+    exported, _ns = _same_as_exported(spec, model)
+    inp = torch.randn(6, 8)
+    a, b = inp.clone().requires_grad_(), inp.clone().requires_grad_()
+    out_a, out_b = model(a), exported(b)
+    assert torch.allclose(out_a, out_b, atol=1e-6)
+    out_a.sum().backward()
+    out_b.sum().backward()
+    assert torch.allclose(a.grad, b.grad, atol=1e-6) and float(a.grad.abs().sum()) > 0  # the same slope flows back
+    print(f"[stage32] a step with a slope of its own: {off:.0%} -> {on:.0%} on new data; the export's backward is the same")
+
+
+def test_a_layer_with_weights_trains_and_exports():
+    """Stage 32 — a formula over the features and weights of its own: a linear layer of your making (out 16), a gate,
+    a polynomial layer and your own normalization (the very LayerNorm) — shapes inferred, trained, exported to the
+    very same outputs, one class each."""
+    cases = {"linear": ("relu(W @ x + b)", _LINEAR_W, 16, 16), "gate": ("x * sigmoid(W @ x + b)", _GATE_W, 0, 12),
+             "poly": ("W1 @ x + W2 @ x^2 + b", _POLY_W, 6, 6), "norm": (_NORM_F, _NORM_W, 0, 12)}
+    for key, (formula, weights, out, size) in cases.items():
+        spec = GraphSpec.model_validate(_weighted_net(formula, weights, out, name=key.title()))
+        model, build = mlc.build_model(spec, seed=0)
+        assert [s.out_shape for s in build.layers if s.id == "mine"][0] == [size], key
+        fm = [m for m in model.modules() if isinstance(m, FormulaModule)][0]
+        assert not fm.elementwise and set(fm.w) == {w["name"] for w in weights}, key
+        before = {k: v.detach().clone() for k, v in fm.w.items()}
+        res = mlc.train_model(model, (8,), spec.train)
+        assert res.final_accuracy > 0.8, (key, res.final_accuracy)
+        assert any(not torch.equal(before[k], fm.w[k].detach()) for k in before), key  # the weights learned
+        exported, ns = _same_as_exported(spec, model)
+        assert any(k.startswith(key.title() + "_") for k in ns), key  # a class of its own
+        inp = torch.randn(5, 8)
+        assert torch.allclose(model(inp), exported(inp), atol=1e-5), key
+    tree = FML.parse(_NORM_F, [], FML.read_weights(_NORM_W))[0]
+    x = torch.randn(3, 10)
+    mine = FML.evaluate(tree, x, {"g": torch.ones(10), "b": torch.zeros(10)})
+    assert torch.allclose(mine, torch.nn.functional.layer_norm(x, (10,)), atol=1e-5)  # your normalization is LayerNorm's
+    print("[stage32] layers with weights — a linear one, a gate, a polynomial and a LayerNorm of your own — train and export")
+
+
+def test_weights_shapes_and_slopes_are_told():
+    """Stage 32 — a weight that is not right, sizes that do not fit, a slope of its own on a formula that mixes the
+    numbers, a mistake in the slope: each told at its node, with its code, its part and a fix that opens the formula
+    editor; too many numbers is refused; a layer with weights is checked on random inputs."""
+    def problems(formula="W @ x", weights=_LINEAR_W, out=0, **extra):
+        spec = GraphSpec.model_validate(_weighted_net(formula, weights, out))
+        spec.nodes[2].params.update(extra)
+        d = mlc.diagnose(spec)
+        errs = [(p.code, p.node_id, p.param) for p in d.problems]
+        assert all([f.label for f in p.fixes] == ["Open the formula editor"] for p in d.problems), d.problems
+        return errs, [w.code for w in d.warnings if w.node_id == "mine"]
+
+    assert problems(weights=[{"name": "W", "shape": [16, 9]}])[0] == [("formula_shape", "mine", "formula")]
+    assert problems(weights=[{"name": "W", "shape": [3, "inn"]}])[0] == [("formula_weight", "mine", "weights")]
+    assert problems(formula="relu(W @ x + b)", grad="1")[0] == [("formula_grad_weights", "mine", "grad")]
+    assert problems(formula="step(x)", weights=[], grad="2x")[0] == [("formula_syntax", "mine", "grad")]
+    assert problems(weights=_LINEAR_W + [{"name": "V", "shape": [4096, 4096]}], out=16)[0] == [("formula_size", "mine", "weights")]
+    assert problems(formula="x + q", weights=[])[0] == [("formula_name", "mine", "formula")]
+    errs, warns = problems(formula="log(W @ x - 100)", weights=[{"name": "W", "shape": ["out", "in"]}], out=4)
+    assert not errs and "formula_nan" in warns, (errs, warns)
+    errs, warns = problems(formula="exp(20 * (W @ x))", weights=[{"name": "W", "shape": ["out", "in"]}], out=4)
+    assert not errs and "formula_explodes" in warns, (errs, warns)
+    errs, warns = problems(formula="step(x)", weights=[], grad=_FAST_SIGMOID)
+    assert not errs and "formula_dead" not in warns, warns  # its own slope is not dead
+    assert "formula_dead" in problems(formula="step(x)", weights=[])[1]
+    print("[stage32] weights, sizes and slopes of their own told at their node, with the part and a fix")
+
+
+def test_formula_http_stage32():
+    """Stage 32 — POST /formula/check with a slope of its own (the slope training uses and the true one), with weights
+    (no plot, the output's size) and with a mistake in the slope (its part); a project keeps layers of yours with a
+    slope, with weights, and a saved block."""
+    st, r = _post("/formula/check", {"formula": "step(x)", "grad": _FAST_SIGMOID, "points": 5})
+    assert st == 200 and r["ok"] and r["auto_dy"] == [0.0] * 5 and r["dy"][2] == 1.0 and r["elementwise"], r
+    st, r = _post("/formula/check", {"formula": "step(x)", "grad": "1 / (1 + abs(k * x))^2", "coeffs": [{"name": "k", "value": 4}]})
+    assert st == 200 and r["used"] == ["k"] and r["unused"] == [], r  # its slope's coefficient is used
+    st, r = _post("/formula/check", {"formula": "relu(W @ x + b)", "weights": _LINEAR_W, "in_dim": 10, "out": 16})
+    assert st == 200 and r["ok"] and not r["elementwise"] and r["out_dim"] == 16 and r["x"] == [] and r["used"] == ["W", "b"], r
+    st, r = _post("/formula/check", {"formula": "step(x)", "grad": "2x"})
+    assert st == 200 and not r["ok"] and r["error"]["field"] == "grad" and r["error"]["code"] == "formula_syntax", r
+    st, r = _post("/formula/check", {"formula": "W @ x", "weights": [{"name": "W", "shape": [3, 3]}], "in_dim": 5})
+    assert st == 200 and not r["ok"] and r["error"]["code"] == "formula_shape" and r["error"]["field"] == "formula", r
+    mine = [{"key": "spike", "name": "Spike", "formula": "step(x)", "coeffs": [], "grad": _FAST_SIGMOID},
+            {"key": "my-linear", "name": "My linear", "formula": "relu(W @ x + b)", "coeffs": [], "weights": _LINEAR_W, "out": 16},
+            {"key": "mlp", "name": "MLP block", "kind": "block",
+             "layers": [{"type": "Linear", "params": {"out_features": 16}}, {"type": "ReLU", "params": {}}]}]
+    project = _project_from(_formula_net(), name="Слои с нуля")
+    project["layers"] = mine
+    st, norm = _post("/projects/normalize", project)
+    assert st == 200, norm
+    kept = {lay["key"]: lay for lay in norm["project"]["layers"]}
+    assert kept["spike"]["grad"] == _FAST_SIGMOID and kept["my-linear"]["weights"][0]["shape"] == ["out", "in"], kept
+    assert kept["mlp"]["kind"] == "block" and kept["mlp"]["layers"][1]["type"] == "ReLU" and kept["spike"]["kind"] == "formula", kept
+    print("[stage32] /formula/check with a slope of its own and with weights; a project keeps slopes, weights and blocks")
+
+
+def test_a_saved_block_comes_back_as_one_layer():
+    """Stage 32 — a chain saved from the graph is a block: one Repeat node with its name and the chain inside — it
+    builds with the chain's parameters, trains and exports as one."""
+    chain = [{"type": "Linear", "params": {"out_features": 16}}, {"type": "ReLU", "params": {}},
+             {"type": "Linear", "params": {"out_features": 16}}]
+    g = {"nodes": [{"id": "in", "type": "Input", "params": {"shape": [8]}},
+                   {"id": "blk", "type": "Repeat", "params": {"repeat": 1, "name": "My MLP", "layers": chain}},
+                   {"id": "head", "type": "Linear", "params": {"out_features": 4}}, {"id": "out", "type": "Output", "params": {}}],
+         "edges": [["in", "blk"], ["blk", "head"], ["head", "out"]],
+         "train": {"dataset": "blobs", "epochs": 4, "lr": 0.01, "samples": 512, "num_classes": 4, "seed": 0}}
+    flat = {"nodes": [g["nodes"][0]] + [{"id": f"l{i}", "type": c["type"], "params": c["params"]} for i, c in enumerate(chain)]
+            + g["nodes"][2:], "edges": [["in", "l0"], ["l0", "l1"], ["l1", "l2"], ["l2", "head"], ["head", "out"]], "train": g["train"]}
+    sb, sf = GraphSpec.model_validate(g), GraphSpec.model_validate(flat)
+    mb, bb = mlc.build_model(sb, seed=0)
+    _mf, bf = mlc.build_model(sf, seed=0)
+    assert bb.total_params == bf.total_params and [s.out_shape for s in bb.layers if s.id == "blk"][0] == [16]
+    res = mlc.train_model(mb, (8,), sb.train)
+    assert res.final_accuracy > 0.8, res.final_accuracy
+    exported, _ns = _same_as_exported(sb, mb)
+    assert sum(p.numel() for p in exported.parameters()) == bb.total_params
+    inp = torch.randn(4, 8)
+    assert torch.allclose(mb(inp), exported(inp), atol=1e-6)
+    info = {lay.type: lay for lay in mlc.catalog()}["Repeat"]
+    assert [p.name for p in info.params] == ["repeat", "name"]
+    broken = json.loads(json.dumps(g))
+    broken["nodes"][1]["params"]["repeat"] = 0
+    resets = [f for p in mlc.diagnose(GraphSpec.model_validate(broken)).problems for f in p.fixes if f.label.startswith("Reset")]
+    assert resets and all(o.get("name") != "name" for f in resets for o in f.model_dump()["ops"]), resets  # its name stays
+    print(f"[stage32] a saved chain is one block: {bb.total_params} parameters as the chain, {res.final_accuracy:.0%}, exported")
+
+
 if __name__ == "__main__":
     test_layer_catalog()
     test_build_summary_shapes()
@@ -6452,8 +6717,13 @@ if __name__ == "__main__":
     test_every_optimizer_is_its_torch_class_and_descends()
     test_optimizers_train_export_and_are_told()
     test_lbfgs_cannot_train_a_generative_network()
+    test_a_slope_of_its_own_trains_what_the_true_one_cannot()
+    test_a_layer_with_weights_trains_and_exports()
+    test_weights_shapes_and_slopes_are_told()
+    test_formula_http_stage32()
+    test_a_saved_block_comes_back_as_one_layer()
     print(
         "\nALL CHECKS PASSED (v1 + Stage 1 + Stage 2 + Stage 3 + Stage 4 + Stage 5 + Stage 6 "
         "+ Stage 7 + Stage 8 + Stage 9 + Stage 10 offline + Stage 11 + Stage 12 + Stage 13 + Stage 14 "
-        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22 + Stage 23 + Stage 24 + Stage 25 + Stage 26 + Stage 27 + Stage 28 + Stage 29 + Stage 30 + Stage 31)"
+        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22 + Stage 23 + Stage 24 + Stage 25 + Stage 26 + Stage 27 + Stage 28 + Stage 29 + Stage 30 + Stage 31 + Stage 32)"
     )

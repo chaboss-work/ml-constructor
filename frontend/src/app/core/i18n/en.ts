@@ -212,6 +212,17 @@ export const EN = {
     batchHelp: 'Rows per step.',
     samples: 'Samples',
     samplesHelp: 'How many rows to make or take from the dataset.',
+    optimizer: 'Optimizer',
+    optimizerAria: 'Choose the optimizer',
+    optFamily: (f: string): string =>
+      f === 'sgd' ? 'SGD and momentum' : f === 'adam' ? 'The Adam family' : f === 'adaptive' ? 'Adaptive steps' : 'All the rows at once',
+    optUsualLr: (lr: string) => `It usually starts well at a learning rate of ${lr}.`,
+    optSetLr: (lr: string) => `Set ${lr}`,
+    optMore: 'More about it',
+    optLess: 'Less',
+    weightDecay: 'Weight decay',
+    decayHelp: 'Every step the weights shrink a little: they stay small and the network simpler, so it overfits less. 0 = off.',
+    decayOwn: (v: string) => `${v} — this optimizer's own`,
     checks: 'Checks',
     valCheck: 'Check on new data',
     ofRows: (pct: string) => `${pct} of rows`,
@@ -961,6 +972,16 @@ export const EN = {
     learnedMark: 'learned',
     fixedMark: 'fixed',
     saved: (name: string) => `«${name}» is among My layers.`,
+  },
+  // Stage 31 (addition) — the hint card beside a layer or an optimizer
+  hint: {
+    pros: 'Strengths',
+    use: 'When to take it',
+    watch: 'Watch out',
+    lr: 'Usual learning rate',
+    addTip: 'Click to add it, or drag it onto the canvas',
+    mine: 'One of My layers',
+    pickTip: 'Click to train with it',
   },
   // ── sections end ──
 };

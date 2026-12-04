@@ -17,6 +17,9 @@ Endpoints:
     POST /text/extract   a PDF or DOCX as text for "Your text" (Stage 29)
     POST /candles/predict  a run's predictions over the held-out period of your candles (Stage 30)
     POST /formula/check    your activation's formula read and looked at: f and f' over x, the checks (Stage 31)
+    GET  /growing          the growing networks: every growth rule and limit with what it does, the presets (Stage 33)
+    POST /grow[/stream]    grow GNG, SOINN, ESOINN or a genetic algorithm on a shape or the project's rows (Stage 33)
+    POST /grow/export      a grown network as standalone Python (NumPy only) (Stage 33)
     GET  /runs/{id}/weights   download a run's weights (.pt)
     POST /weights/upload      load a weights file into the graph (kept as a run)
     POST /projects/normalize   any project file version -> current format + warnings
@@ -61,6 +64,7 @@ from mlconstructor.schema import (
     GenerateRequest,
     GenerateResult,
     GraphSpec,
+    GrowRequest,
     InspectRequest,
     InspectResult,
     LayerInfo,
@@ -435,6 +439,52 @@ def formula_check(req: FormulaCheckRequest) -> FormulaCheckResult:
     the coefficients it uses, f and f' (autograd) over x, and what is worth knowing — or where
     and why it cannot be read."""
     return mlc.check_formula(req)
+
+
+@app.get("/growing")
+def growing_catalog() -> dict:
+    """Stage 33 — the growing networks: every algorithm with its growth rules (each with what it does and
+    the rule whose effect it moves), the limits of expansion and stop rules, the 2D shapes, the presets."""
+    return mlc.growing_catalog()
+
+
+@app.post("/grow")
+def grow(req: GrowRequest):
+    """Stage 33 — grow a network on a 2D shape or the rows the project trains on: its snapshots to replay,
+    the numbers over the steps, what every rule did and every limit reached, the network itself."""
+    try:
+        return JSONResponse(content=_json_safe(mlc.grow_run(mlc.grow_prepare(req))))
+    except _USER_ERRORS as exc:
+        return _unprocessable(exc, req.project)
+
+
+@app.post("/grow/stream")
+def grow_stream(req: GrowRequest) -> StreamingResponse:
+    """Stage 33 — the growth live, as newline-delimited JSON: ``start`` with the data's picture, a ``snap``
+    per snapshot as the network grows, then ``done`` with the result. Bad settings or data fail fast (422)."""
+    try:
+        prep = mlc.grow_prepare(req)
+    except _USER_ERRORS as exc:
+        return _unprocessable(exc, req.project)
+
+    def events():
+        try:
+            for event in mlc.grow_stream(prep):
+                yield json.dumps(_json_safe(event)) + "\n"
+        except _USER_ERRORS as exc:
+            yield json.dumps({"type": "error", "detail": str(exc), "error": _error_info(exc, req.project)}) + "\n"
+
+    return StreamingResponse(events(), media_type="application/x-ndjson")
+
+
+@app.post("/grow/export", response_model=ExportResult)
+def grow_export(req: GrowRequest) -> ExportResult:
+    """Stage 33 — the network as standalone Python that needs only NumPy: the growing code itself, the
+    settings, the nodes as grown here, ``classify(rows)`` — and, for a shape, growing it again to check."""
+    try:
+        return ExportResult(**mlc.grow_export(mlc.grow_prepare(req)))
+    except _USER_ERRORS as exc:
+        return _unprocessable(exc, req.project)
 
 
 @app.post("/text/extract", response_model=TextExtractResult)

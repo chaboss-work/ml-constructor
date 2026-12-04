@@ -288,6 +288,18 @@ A model is a JSON graph of `nodes` + directed `edges` + a `train` block:
   `in_dim` and `out` (and gives `auto_dy`, `elementwise`, `out_dim`). A chain of layers saved as a
   layer of yours is a block (`kind: "block"`, `layers`) that goes in as one Repeat node with its
   `name`; My layers go to a file (`format: "mlc-my-layers"`, `version: 1`) and back.
+* Growing networks: `GET /growing` lists the four algorithms — GNG, SOINN, ESOINN and a genetic
+  algorithm — with every growth rule (`params`: its symbol, range and starting value, what it does
+  and the counted rule it moves), the limits and stop rules (`limits`), the 2D shapes and the
+  presets. `POST /grow` grows one on a shape (`source: "shape"`) or on the rows the project trains
+  on (`source: "project"` with `project`, its graph: the training part grows it, the validation part
+  scores the nodes' majority labels; wide rows are standardized and drawn in their main plane), and
+  gives its snapshots to replay (`history`), the numbers over the steps (`curve`, `generations`),
+  what every rule did (`rules`), every limit reached — when first and how often (`limits`) —, why it
+  stopped and the network itself. `POST /grow/stream` sends the snapshots live; `POST /grow/export`
+  gives a standalone script that needs only NumPy: the growing code itself
+  (`backend/mlconstructor/growing_core.py`) copied whole, so it grows the same network from the same
+  data and seed. A project keeps its grown network (`growing`).
 * Every answer comes in the language the request asks for: `Accept-Language: ru` gives
   Russian (layer descriptions, errors and fixes, the library, datasets, training notes),
   anything else English; codes (`code`, `type`, `id`) stay the same in both. The Russian

@@ -228,7 +228,7 @@ user's request):
 | 30 | E | Time series from exported candles (e.g. SOLUSDT) — **done** | A network on SOLUSDT candles |
 | 31 | F | Your own activations: a formula editor — **done** | Invent an activation function |
 | 32 | F | Your own gradients and weighted layers — **done** | A layer from scratch |
-| 33 | G | Growing networks: GNG, SOINN, ESOINN, evolution — growth rules and limits exposed | Networks that grow themselves |
+| 33 | G | Growing networks: GNG, SOINN, ESOINN, evolution — growth rules and limits exposed — **done** | Networks that grow themselves |
 | 34 | G | Growing networks in the graph: inputs and outputs, wired to layers | An encoder, a growing network, a classifier |
 | 35 | G | Hybrids: one kind of network tunes the other (research) | Evolution designs a neural network |
 
@@ -1137,7 +1137,7 @@ A layer from scratch: its formula, its weights, its gradient.
   2 already there, left out: Broken (its formula cannot be read)», a file of format 2 refused; in
   Russian and in English.
 
-### Stage 33 — Growing networks: GNG, SOINN, ESOINN, evolution · *planned*
+### Stage 33 — Growing networks: GNG, SOINN, ESOINN, evolution · **DONE (2026-12-04)**
 Networks whose size is not drawn but grows from the data — as a structure of their own
 first, with every rule of their growth in plain sight.
 - **A growing network** is its own kind of model (not a layer of a torch graph): nodes —
@@ -1166,7 +1166,50 @@ first, with every rule of their growth in plain sight.
   and a real dataset, their growth replayable, every rule and limit shown with its effect,
   and each is tested against known behaviour (GNG covering a ring; SOINN finding the right
   number of clusters through noise; evolution improving its fitness).
-- *Video:* networks that grow themselves — GNG, SOINN and evolution side by side.
+- *Video:* networks that grow themselves — GNG, SOINN and evolution side by side (a chapter of compilation 3).
+- **Shipped:** the growing itself in `growing_core.py`, plain NumPy — one structure (nodes joined by edges that age)
+  and four sets of rules: GNG (Fritzke's: a node every λ steps where the error is largest), SOINN (one layer: an
+  input beyond the winner's or the second's similarity threshold becomes a node, noise goes every λ steps), ESOINN
+  (node density, subclasses by peaks of density, the paper's merge rule — the density counted in mean edge lengths
+  with a contrast k of its own, as the paper's units blurred our shapes' densities together; a node newer than a
+  period that bridges two others is not taken for noise) and a genetic algorithm (a genome a set of nodes;
+  tournaments, an elite, crossover by a random cut, nodes moved, added or removed; fitness the cover in units of the
+  data's spread — or the labels' accuracy — minus a cost per node; diversity by fingerprints). Every rule counts
+  what it did, every limit — nodes, edges, a budget per period, a minimum distance, memory, time, the target error,
+  no growth — says when it was first reached and how often. The app's side (`growing.py`): the catalogue (24 growth
+  rules, 9 limits, 7 shapes, 6 presets — in Russian too), `GET /growing`, `POST /grow`, `/grow/stream` (the
+  snapshots live, grown in a thread of its own in the request's language; a reader gone stops it) and `/grow/export`
+  (the core copied whole, so the script grows the same network); the project's rows (the training part grows it,
+  the validation part scores its majority labels; wide rows drawn in their main plane; tables standardized by
+  default, pictures not); a grown network kept with the project (`growing`). The editor's «Growing network» window:
+  the algorithm, presets, the data, every rule and limit with what it does and, after a growth, what it did — in the
+  page's language and numbers, a kept network's too; the network grown live over the data, a slider and «Play» to
+  replay it, its numbers per snapshot and their curves (for evolution the fitness and the diversity per generation);
+  «Keep in the project», «Python». Tested: GNG covering a ring (60 nodes at radius 0.93–1.07, no point of the circle
+  further than 0.097 from a node, one piece), SOINN finding 4 clusters through 10 % noise on 4 seeds of 4 with every
+  held-out point right, ESOINN keeping 4 big clean clusters, evolution improving its fitness (−0.244 → −0.206, never
+  falling, the diversity 0.62 → 0.23), every limit told, the same seed growing the same network, the stream the same
+  as one call, the export grown again in a process of its own, pictures left as they are; the editor's words and
+  numbers for every effect, the window end to end — growing live, replaying, ranges kept, algorithms and presets, the
+  project's rows, kept and opened again, the export, a refusal told, in Russian — 292 unit and 92 end-to-end tests,
+  197 backend tests; the tests caught all 41 bugs planted on purpose in the code (39 at first: one turned out to
+  equal the working code and was replaced, one slipped past a test that did not redraw the page — the test is
+  fixed). Told as it is: on our
+  shapes ESOINN does not part two overlapping clusters reliably — its density contrast k is a rule shown with its
+  effect, not a promise. **Done when**, checked live in the browser: «GNG covers a ring» grew live over 1,500
+  points — the window caught it at step 14,718 of 20,000 with «Stop» — into 60 nodes on the ring, 88 edges, one
+  cluster, the quantization error 0.0543, in 1.5 s; under λ «nodes inserted every λ steps: 58», the node limit lit
+  up: «the node limit (60) was reached at step 5,900; insertions skipped: 142»; «Play» replayed it snapshot by
+  snapshot, a marker moving along the curves; SOINN on four clusters under 10 % noise: 59 nodes, 4 clusters, 100 %
+  of the held-out points right, «nodes removed as noise: 3,215», its node count a saw-tooth; ESOINN: 4 clusters, 4
+  subclasses; on overlapping clusters with k = 5 it cut 25 edges between subclasses yet stayed one cluster (98 % by
+  its labels); evolution without labels: the best fitness rose in 18 generations of 60 (−0.2056 at the end), the
+  mean following it, the diversity falling, in 0.8 s; GNG on two moons, nodes labelled: 80 nodes, the moons two
+  clusters, 100 %; on a real dataset — the project's MNIST rows (2,800 pictures of 784 numbers to grow on, 800 held
+  out): 100 nodes in 4.5 s, 83 % of the held-out pictures right by their nearest node as they are, 75.4 %
+  standardized — so pictures are no longer standardized by default; kept in the project (552 KB on the server) and
+  shown again when the project opened; the export grew the ring again in a process of its own — «the same network
+  as in the app: True»; in Russian and in English.
 
 ### Stage 34 — Growing networks in the graph: inputs and outputs · *planned*
 - A growing network becomes a **node on the canvas**: its input is a vector — raw features
@@ -1341,7 +1384,7 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
 | 30 | E | Временные ряды из выгруженных свечей (например, SOLUSDT) — **готово** | Нейросеть на свечах SOLUSDT |
 | 31 | F | Свои функции активации: редактор формул — **готово** | Придумали свою активацию |
 | 32 | F | Свои градиенты и слои с весами — **готово** | Слой с нуля |
-| 33 | G | Растущие сети: GNG, SOINN, ESOINN, эволюция — правила роста и лимиты на виду | Сети, которые растут сами |
+| 33 | G | Растущие сети: GNG, SOINN, ESOINN, эволюция — правила роста и лимиты на виду — **готово** | Сети, которые растут сами |
 | 34 | G | Растущие сети в графе: входы и выходы, связь со слоями | Энкодер, растущая сеть и классификатор |
 | 35 | G | Гибриды: сеть одного вида настраивает другую (исследование) | Эволюция проектирует нейросеть |
 
@@ -2247,7 +2290,7 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
   (формат mlc-my-layers, версия 1) и вернулись: «Добавлено: 1 слой; уже были: 2. Пропущены:
   Сломанный (формула не читается)», файл формата 2 отклонён; по-русски и по-английски.
 
-#### Этап 33 — Растущие сети: GNG, SOINN, ESOINN, эволюция
+#### Этап 33 — Растущие сети: GNG, SOINN, ESOINN, эволюция · **ГОТОВО (2026-12-04)**
 Сети, размер которых не рисуют, а он вырастает из данных, — сначала как отдельная
 структура, где каждое правило роста на виду.
 - **Растущая сеть** — свой вид модели (не слой графа torch): узлы — прототипы в
@@ -2278,7 +2321,51 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
   лимит показаны вместе с их действием, и каждый алгоритм проверен на известном
   поведении (GNG покрывает кольцо; SOINN находит верное число кластеров сквозь шум;
   эволюция повышает приспособленность).
-- *Ролик:* сети, которые растут сами, — GNG, SOINN и эволюция рядом.
+- *Ролик:* сети, которые растут сами, — GNG, SOINN и эволюция рядом (глава сборника 3).
+- **Сделано:** сам рост — `growing_core.py` на чистом NumPy: одна структура (узлы, соединённые рёбрами, у которых
+  есть возраст) и четыре набора правил: GNG (по Фрицке: узел каждые λ шагов там, где ошибка больше всего), SOINN
+  (однослойный: вход за порогом сходства победителя или второго становится узлом, шум уходит каждые λ шагов),
+  ESOINN (плотность узлов, подклассы по пикам плотности, правило объединения из статьи — плотность считается в
+  средних длинах ребра со своим контрастом k, потому что в единицах статьи плотности наших фигур сливались; узел
+  моложе периода, соединяющий два других, не принимается за шум) и генетический алгоритм (геном — набор узлов;
+  турниры, элита, скрещивание по случайному разрезу, сдвиг, добавление и удаление узлов; приспособленность —
+  покрытие в единицах разброса данных, или точность меток, минус цена за узел; разнообразие по «отпечаткам»).
+  Каждое правило считает, что сделало, каждый лимит — узлы, рёбра, бюджет за период, минимальное расстояние,
+  память, время, целевая ошибка, стоп без роста — говорит, когда сработал впервые и сколько раз. Сторона
+  приложения (`growing.py`): каталог (24 правила роста, 9 лимитов, 7 фигур, 6 готовых настроек — и по-русски),
+  `GET /growing`, `POST /grow`, `/grow/stream` (снимки вживую; рост в своём потоке на языке запроса, ушедший
+  читатель его останавливает) и `/grow/export` (ядро копируется целиком, поэтому скрипт выращивает ту же сеть);
+  данные проекта (обучающая часть растит сеть, проверочная проверяет метки большинства; широкие строки рисуются в
+  плоскости наибольшего разброса; таблицы по умолчанию нормируются, картинки — нет); выращенная сеть хранится с
+  проектом (`growing`). Окно «Растущая сеть» в редакторе: алгоритм, готовые настройки, данные, каждое правило и
+  лимит с тем, что они делают, а после роста — что сделали, на языке и в числах страницы (и у сохранённой сети);
+  сеть растёт вживую поверх данных, ползунок и «Проиграть» повторяют рост, числа каждого снимка и их графики (у
+  эволюции — приспособленность и разнообразие по поколениям); «Сохранить в проект», «В Python». Проверено: GNG
+  покрывает кольцо (60 узлов на радиусе 0,93–1,07, ни одна точка окружности не дальше 0,097 от узла, одна
+  компонента), SOINN находит 4 кластера сквозь 10 % шума на 4 зёрнах из 4, все отложенные точки верны, ESOINN
+  держит 4 крупных чистых кластера, эволюция повышает приспособленность (−0,244 → −0,206, никогда не падая,
+  разнообразие 0,62 → 0,23), каждый лимит назван, то же зерно растит ту же сеть, поток совпадает с одним вызовом,
+  экспорт выращивает сеть заново в отдельном процессе, картинки остаются как есть; слова и числа редактора для
+  каждого действия, окно целиком — рост вживую, повтор, диапазоны, алгоритмы и готовые настройки, данные проекта,
+  сохранение и повторное открытие, экспорт, отказ словами — и по-русски — 292 юнит-теста и 92 сквозных, 197 тестов
+  бэкенда; тесты поймали все 41 ошибку, нарочно внесённую в код (сначала 39: одна оказалась равносильной исправному
+  коду и заменена, одну пропускал тест, не перерисовывавший страницу, — тест исправлен). Как есть: на наших фигурах
+  ESOINN не делит
+  надёжно два перекрывающихся кластера — контраст плотности k показан как правило с его действием, а не обещан.
+  **Готово, когда** — проверено вживую в браузере: «GNG покрывает кольцо» вырос вживую поверх 1 500 точек (окно
+  застало шаг 14 718 из 20 000 с кнопкой «Стоп») — 60 узлов на кольце, 88 рёбер, один кластер, ошибка квантования
+  0,0543, за 1,5 с; под λ — «Узлов вставлено по правилу «каждые λ шагов»: 58», лимит узлов подсвечен: «Лимит узлов
+  (60) достигнут на шаге 5 900; пропущено вставок: 142»; «Проиграть» повторил рост снимок за снимком, маркер
+  двигался по графикам; SOINN на четырёх кластерах под 10 % шума: 59 узлов, 4 кластера, 100 % отложенных точек,
+  «Узлов удалено как шум: 3 215», число узлов — пилой; ESOINN: 4 кластера, 4 подкласса; на перекрывающихся
+  кластерах с k = 5 разрезал 25 рёбер между подклассами, но остался одним кластером (98 % по меткам); эволюция без
+  меток: лучшая приспособленность росла в 18 поколениях из 60 (в конце −0,2056), средняя — следом, разнообразие
+  падало, за 0,8 с; GNG на двух лунах с метками: 80 узлов, луны — два кластера, 100 %; на настоящем датасете —
+  строках MNIST из проекта (2 800 картинок по 784 числа для роста, 800 отложено): 100 узлов за 4,5 с, ближайший
+  узел верен для 83 % отложенных картинок как есть и для 75,4 % после нормировки — поэтому картинки больше не
+  нормируются по умолчанию; сеть сохранена в проекте (552 КБ на сервере) и показана снова при открытии проекта;
+  экспорт вырастил кольцо заново в отдельном процессе — «the same network as in the app: True»; по-русски и
+  по-английски.
 
 #### Этап 34 — Растущие сети в графе: входы и выходы
 - Растущая сеть становится **нодой на холсте**: на входе — вектор (сырые признаки или

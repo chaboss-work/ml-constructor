@@ -37,7 +37,9 @@ class RepeatNode(LayerNode):
     def param_defs(cls) -> list[ParamDef]:
         # `layers` is a structured sub-graph the editor edits with its own UI,
         # so only the repeat count is a plain, catalogue-editable param here.
-        return [ParamDef(name="repeat", type="int", default=2, min=1, label="Repeat ×N")]
+        return [ParamDef(name="repeat", type="int", default=2, min=1, label="Repeat ×N"),
+                # Stage 32 — a block saved from the graph goes by its name
+                ParamDef(name="name", type="str", default="", label="Name", help="What you call this block (empty: Block ×N)")]
 
     def _repeat(self) -> int:
         reps = int(self.p("repeat", 2))

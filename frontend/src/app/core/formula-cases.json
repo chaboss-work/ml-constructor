@@ -41,9 +41,11 @@
   "match",
   "math",
   "max",
+  "mean",
   "min",
   "nn",
   "nonlocal",
+  "norm",
   "not",
   "or",
   "pass",
@@ -60,11 +62,13 @@
   "softplus",
   "sqrt",
   "step",
+  "sum",
   "tan",
   "tanh",
   "torch",
   "try",
   "type",
+  "var",
   "where",
   "while",
   "with",
@@ -90,6 +94,10 @@
   "erf": 1,
   "sign": 1,
   "step": 1,
+  "mean": 1,
+  "sum": 1,
+  "var": 1,
+  "norm": 1,
   "min": 2,
   "max": 2,
   "pow": 2,
@@ -100,186 +108,217 @@
   {
    "formula": "__import__('os')",
    "coeffs": [],
+   "weights": [],
    "code": "formula_syntax",
    "pos": 11
   },
   {
    "formula": "x.__class__",
    "coeffs": [],
+   "weights": [],
    "code": "formula_syntax",
    "pos": 1
   },
   {
    "formula": "eval(x)",
    "coeffs": [],
+   "weights": [],
    "code": "formula_function",
    "pos": 0
   },
   {
    "formula": "open(x)",
    "coeffs": [],
+   "weights": [],
    "code": "formula_function",
    "pos": 0
   },
   {
    "formula": "os.system",
    "coeffs": [],
+   "weights": [],
    "code": "formula_syntax",
    "pos": 2
   },
   {
    "formula": "x[0]",
    "coeffs": [],
+   "weights": [],
    "code": "formula_syntax",
    "pos": 1
   },
   {
    "formula": "lambda",
    "coeffs": [],
+   "weights": [],
    "code": "formula_name",
    "pos": 0
   },
   {
    "formula": "2x",
    "coeffs": [],
+   "weights": [],
    "code": "formula_syntax",
    "pos": 1
   },
   {
    "formula": "exp",
    "coeffs": [],
+   "weights": [],
    "code": "formula_function",
    "pos": 0
   },
   {
    "formula": "exp()",
    "coeffs": [],
+   "weights": [],
    "code": "formula_arity",
    "pos": 0
   },
   {
    "formula": "max(x)",
    "coeffs": [],
+   "weights": [],
    "code": "formula_arity",
    "pos": 0
   },
   {
    "formula": "clamp(x, 1)",
    "coeffs": [],
+   "weights": [],
    "code": "formula_arity",
    "pos": 0
   },
   {
    "formula": "x +",
    "coeffs": [],
+   "weights": [],
    "code": "formula_syntax",
    "pos": 3
   },
   {
    "formula": "(x",
    "coeffs": [],
+   "weights": [],
    "code": "formula_syntax",
    "pos": 2
   },
   {
    "formula": "x)",
    "coeffs": [],
+   "weights": [],
    "code": "formula_syntax",
    "pos": 1
   },
   {
    "formula": "x < 1 < 2",
    "coeffs": [],
+   "weights": [],
    "code": "formula_syntax",
    "pos": 6
   },
   {
    "formula": "1e400",
    "coeffs": [],
+   "weights": [],
    "code": "formula_syntax",
    "pos": 0
   },
   {
    "formula": "α*x",
    "coeffs": [],
+   "weights": [],
    "code": "formula_syntax",
    "pos": 0
   },
   {
    "formula": "x; 1",
    "coeffs": [],
+   "weights": [],
    "code": "formula_syntax",
    "pos": 1
   },
   {
    "formula": "x == 1",
    "coeffs": [],
+   "weights": [],
    "code": "formula_syntax",
    "pos": 2
   },
   {
    "formula": "x & 1",
    "coeffs": [],
+   "weights": [],
    "code": "formula_syntax",
    "pos": 2
   },
   {
    "formula": "",
    "coeffs": [],
+   "weights": [],
    "code": "formula_syntax",
    "pos": 0
   },
   {
    "formula": "   ",
    "coeffs": [],
+   "weights": [],
    "code": "formula_syntax",
    "pos": 0
   },
   {
    "formula": "c * x",
    "coeffs": [],
+   "weights": [],
    "code": "formula_name",
    "pos": 0
   },
   {
    "formula": "x * * 2",
    "coeffs": [],
+   "weights": [],
    "code": "formula_syntax",
    "pos": 4
   },
   {
    "formula": "sin x",
    "coeffs": [],
+   "weights": [],
    "code": "formula_function",
    "pos": 0
   },
   {
    "formula": "x ,1",
    "coeffs": [],
+   "weights": [],
    "code": "formula_syntax",
    "pos": 2
   },
   {
    "formula": "٣ + x",
    "coeffs": [],
+   "weights": [],
    "code": "formula_syntax",
    "pos": 0
   },
   {
    "formula": "x + 1",
    "coeffs": [],
+   "weights": [],
    "code": "formula_syntax",
    "pos": 1
   },
   {
    "formula": "(((((((((((((((((((((((((((((((((((((((((x)))))))))))))))))))))))))))))))))))))))))",
    "coeffs": [],
+   "weights": [],
    "code": "formula_size",
    "pos": 40
   },
   {
    "formula": "x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x",
    "coeffs": [],
+   "weights": [],
    "code": "formula_size",
    "pos": 400
   },
@@ -291,6 +330,7 @@
      "value": 1
     }
    ],
+   "weights": [],
    "code": "formula_coeff",
    "pos": null
   },
@@ -302,6 +342,7 @@
      "value": 1
     }
    ],
+   "weights": [],
    "code": "formula_coeff",
    "pos": null
   },
@@ -313,6 +354,7 @@
      "value": 1
     }
    ],
+   "weights": [],
    "code": "formula_coeff",
    "pos": null
   },
@@ -324,6 +366,7 @@
      "value": 1
     }
    ],
+   "weights": [],
    "code": "formula_coeff",
    "pos": null
   },
@@ -339,6 +382,7 @@
      "value": 2
     }
    ],
+   "weights": [],
    "code": "formula_coeff",
    "pos": null
   },
@@ -350,6 +394,7 @@
      "value": "1"
     }
    ],
+   "weights": [],
    "code": "formula_coeff",
    "pos": null
   },
@@ -361,6 +406,7 @@
      "value": true
     }
    ],
+   "weights": [],
    "code": "formula_coeff",
    "pos": null
   },
@@ -374,6 +420,7 @@
      "max": 1
     }
    ],
+   "weights": [],
    "code": "formula_coeff",
    "pos": null
   },
@@ -417,6 +464,7 @@
      "value": 1
     }
    ],
+   "weights": [],
    "code": "formula_size",
    "pos": null
   },
@@ -428,13 +476,283 @@
      "value": 1
     }
    ],
+   "weights": [],
    "code": "formula_coeff",
    "pos": null
   },
   {
    "formula": "x",
    "coeffs": "not a list",
+   "weights": [],
    "code": "formula_coeff",
+   "pos": null
+  },
+  {
+   "formula": "x @",
+   "coeffs": [],
+   "weights": [],
+   "code": "formula_syntax",
+   "pos": 3
+  },
+  {
+   "formula": "W @ x",
+   "coeffs": [],
+   "weights": [],
+   "code": "formula_name",
+   "pos": 0
+  },
+  {
+   "formula": "mean(x, x)",
+   "coeffs": [],
+   "weights": [],
+   "code": "formula_arity",
+   "pos": 0
+  },
+  {
+   "formula": "sum()",
+   "coeffs": [],
+   "weights": [],
+   "code": "formula_arity",
+   "pos": 0
+  },
+  {
+   "formula": "@ x",
+   "coeffs": [],
+   "weights": [],
+   "code": "formula_syntax",
+   "pos": 0
+  },
+  {
+   "formula": "W @ x",
+   "coeffs": [],
+   "weights": [
+    {
+     "name": "2W",
+     "shape": [
+      2,
+      2
+     ]
+    }
+   ],
+   "code": "formula_weight",
+   "pos": null
+  },
+  {
+   "formula": "x",
+   "coeffs": [
+    {
+     "name": "a",
+     "value": 1
+    }
+   ],
+   "weights": [
+    {
+     "name": "a",
+     "shape": [
+      2
+     ]
+    }
+   ],
+   "code": "formula_weight",
+   "pos": null
+  },
+  {
+   "formula": "x",
+   "coeffs": [],
+   "weights": [
+    {
+     "name": "W",
+     "shape": [
+      2,
+      2,
+      2
+     ]
+    }
+   ],
+   "code": "formula_weight",
+   "pos": null
+  },
+  {
+   "formula": "x",
+   "coeffs": [],
+   "weights": [
+    {
+     "name": "W",
+     "shape": [
+      0
+     ]
+    }
+   ],
+   "code": "formula_weight",
+   "pos": null
+  },
+  {
+   "formula": "x",
+   "coeffs": [],
+   "weights": [
+    {
+     "name": "W",
+     "shape": [
+      "inn"
+     ]
+    }
+   ],
+   "code": "formula_weight",
+   "pos": null
+  },
+  {
+   "formula": "x",
+   "coeffs": [],
+   "weights": [
+    {
+     "name": "W",
+     "shape": [
+      2
+     ],
+     "init": "xavier"
+    }
+   ],
+   "code": "formula_weight",
+   "pos": null
+  },
+  {
+   "formula": "x",
+   "coeffs": [],
+   "weights": [
+    {
+     "name": "W0",
+     "shape": [
+      2
+     ]
+    },
+    {
+     "name": "W1",
+     "shape": [
+      2
+     ]
+    },
+    {
+     "name": "W2",
+     "shape": [
+      2
+     ]
+    },
+    {
+     "name": "W3",
+     "shape": [
+      2
+     ]
+    },
+    {
+     "name": "W4",
+     "shape": [
+      2
+     ]
+    },
+    {
+     "name": "W5",
+     "shape": [
+      2
+     ]
+    },
+    {
+     "name": "W6",
+     "shape": [
+      2
+     ]
+    }
+   ],
+   "code": "formula_size",
+   "pos": null
+  },
+  {
+   "formula": "x",
+   "coeffs": [],
+   "weights": "not a list",
+   "code": "formula_weight",
+   "pos": null
+  },
+  {
+   "formula": "x",
+   "coeffs": [],
+   "weights": [
+    {
+     "name": "sum",
+     "shape": [
+      2
+     ]
+    }
+   ],
+   "code": "formula_weight",
+   "pos": null
+  },
+  {
+   "formula": "x",
+   "coeffs": [],
+   "weights": [
+    {
+     "name": "W",
+     "shape": []
+    }
+   ],
+   "code": "formula_weight",
+   "pos": null
+  },
+  {
+   "formula": "x",
+   "coeffs": [],
+   "weights": [
+    {
+     "name": "W",
+     "shape": [
+      5000
+     ]
+    }
+   ],
+   "code": "formula_weight",
+   "pos": null
+  },
+  {
+   "formula": "x",
+   "coeffs": [],
+   "weights": [
+    {
+     "name": "W",
+     "shape": [
+      true
+     ]
+    }
+   ],
+   "code": "formula_weight",
+   "pos": null
+  },
+  {
+   "formula": "x",
+   "coeffs": [],
+   "weights": [
+    {
+     "name": "W",
+     "shape": [
+      2
+     ]
+    },
+    {
+     "name": "W",
+     "shape": [
+      3
+     ]
+    }
+   ],
+   "code": "formula_weight",
+   "pos": null
+  },
+  {
+   "formula": "x",
+   "coeffs": [],
+   "weights": [
+    7
+   ],
+   "code": "formula_weight",
    "pos": null
   }
  ],
@@ -2123,6 +2441,7 @@
   {
    "formula": "log(x)",
    "coeffs": [],
+   "grad": "",
    "codes": [
     "formula_nan"
    ],
@@ -2135,6 +2454,7 @@
   {
    "formula": "step(x)",
    "coeffs": [],
+   "grad": "",
    "codes": [
     "formula_dead"
    ],
@@ -2147,6 +2467,7 @@
   {
    "formula": "exp(x)",
    "coeffs": [],
+   "grad": "",
    "codes": [
     "formula_explodes"
    ],
@@ -2168,12 +2489,14 @@
      "max": 5.0
     }
    ],
+   "grad": "",
    "codes": [],
    "facts": []
   },
   {
    "formula": "1",
    "coeffs": [],
+   "grad": "",
    "codes": [
     "formula_no_x",
     "formula_dead"
@@ -2187,6 +2510,7 @@
   {
    "formula": "x^5",
    "coeffs": [],
+   "grad": "",
    "codes": [
     "formula_explodes"
    ],
@@ -2200,12 +2524,14 @@
   {
    "formula": "tanh(5 * x)",
    "coeffs": [],
+   "grad": "",
    "codes": [],
    "facts": []
   },
   {
    "formula": "sqrt(x)",
    "coeffs": [],
+   "grad": "",
    "codes": [
     "formula_nan"
    ],
@@ -2218,12 +2544,14 @@
   {
    "formula": "relu(x)",
    "coeffs": [],
+   "grad": "",
    "codes": [],
    "facts": []
   },
   {
    "formula": "1 / x",
    "coeffs": [],
+   "grad": "",
    "codes": [
     "formula_nan"
    ],
@@ -2241,6 +2569,7 @@
      "value": 2.0
     }
    ],
+   "grad": "",
    "codes": [
     "formula_dead"
    ],
@@ -2253,6 +2582,7 @@
   {
    "formula": "exp(x / 2) * step(x - 8)",
    "coeffs": [],
+   "grad": "",
    "codes": [
     "formula_dead"
    ],
@@ -2261,6 +2591,738 @@
      "share": 90.0
     }
    ]
+  },
+  {
+   "formula": "step(x)",
+   "coeffs": [],
+   "grad": "1 / (1 + abs(4 * x))^2",
+   "codes": [],
+   "facts": []
+  },
+  {
+   "formula": "x",
+   "coeffs": [],
+   "grad": "1 / x",
+   "codes": [
+    "formula_nan"
+   ],
+   "facts": [
+    {
+     "at": 0.0
+    }
+   ]
+  },
+  {
+   "formula": "x",
+   "coeffs": [],
+   "grad": "0 * x",
+   "codes": [
+    "formula_dead"
+   ],
+   "facts": [
+    {
+     "share": 100.0
+    }
+   ]
+  },
+  {
+   "formula": "step(x - t)",
+   "coeffs": [
+    {
+     "name": "t",
+     "value": 0.5
+    }
+   ],
+   "grad": "where(abs(x - t) < 0.5, 1, 0)",
+   "codes": [
+    "formula_dead"
+   ],
+   "facts": [
+    {
+     "share": 95.0
+    }
+   ]
+  }
+ ],
+ "shapes": [
+  {
+   "formula": "W @ x + b",
+   "weights": [
+    {
+     "name": "W",
+     "shape": [
+      "out",
+      "in"
+     ]
+    },
+    {
+     "name": "b",
+     "shape": [
+      "out"
+     ],
+     "init": "zeros"
+    }
+   ],
+   "in": 8,
+   "out": 16,
+   "size": 16,
+   "code": null
+  },
+  {
+   "formula": "x @ W",
+   "weights": [
+    {
+     "name": "W",
+     "shape": [
+      "in",
+      3
+     ]
+    }
+   ],
+   "in": 10,
+   "out": 0,
+   "size": 3,
+   "code": null
+  },
+  {
+   "formula": "(x - mean(x)) / sqrt(var(x) + 1e-5) * g + b",
+   "weights": [
+    {
+     "name": "g",
+     "shape": [
+      "in"
+     ],
+     "init": "ones"
+    },
+    {
+     "name": "b",
+     "shape": [
+      "in"
+     ],
+     "init": "zeros"
+    }
+   ],
+   "in": 10,
+   "out": 0,
+   "size": 10,
+   "code": null
+  },
+  {
+   "formula": "x * sigmoid(W @ x + b)",
+   "weights": [
+    {
+     "name": "W",
+     "shape": [
+      "in",
+      "in"
+     ]
+    },
+    {
+     "name": "b",
+     "shape": [
+      "in"
+     ],
+     "init": "zeros"
+    }
+   ],
+   "in": 6,
+   "out": 0,
+   "size": 6,
+   "code": null
+  },
+  {
+   "formula": "W1 @ x + W2 @ x^2 + b",
+   "weights": [
+    {
+     "name": "W1",
+     "shape": [
+      "out",
+      "in"
+     ]
+    },
+    {
+     "name": "W2",
+     "shape": [
+      "out",
+      "in"
+     ]
+    },
+    {
+     "name": "b",
+     "shape": [
+      "out"
+     ],
+     "init": "zeros"
+    }
+   ],
+   "in": 5,
+   "out": 7,
+   "size": 7,
+   "code": null
+  },
+  {
+   "formula": "sum(x)",
+   "weights": [],
+   "in": 4,
+   "out": 0,
+   "size": 1,
+   "code": null
+  },
+  {
+   "formula": "norm(x) * x",
+   "weights": [],
+   "in": 4,
+   "out": 0,
+   "size": 4,
+   "code": null
+  },
+  {
+   "formula": "x + 1",
+   "weights": [],
+   "in": 3,
+   "out": 0,
+   "size": 3,
+   "code": null
+  },
+  {
+   "formula": "max(x, mean(x))",
+   "weights": [],
+   "in": 5,
+   "out": 0,
+   "size": 5,
+   "code": null
+  },
+  {
+   "formula": "W @ x",
+   "weights": [
+    {
+     "name": "W",
+     "shape": [
+      16,
+      8
+     ]
+    }
+   ],
+   "in": 10,
+   "out": 0,
+   "size": null,
+   "code": "formula_shape"
+  },
+  {
+   "formula": "x + b",
+   "weights": [
+    {
+     "name": "b",
+     "shape": [
+      "out"
+     ]
+    }
+   ],
+   "in": 10,
+   "out": 5,
+   "size": null,
+   "code": "formula_shape"
+  },
+  {
+   "formula": "W * x",
+   "weights": [
+    {
+     "name": "W",
+     "shape": [
+      "out",
+      "in"
+     ]
+    }
+   ],
+   "in": 4,
+   "out": 4,
+   "size": null,
+   "code": "formula_shape"
+  },
+  {
+   "formula": "mean(W)",
+   "weights": [
+    {
+     "name": "W",
+     "shape": [
+      3,
+      3
+     ]
+    }
+   ],
+   "in": 3,
+   "out": 0,
+   "size": null,
+   "code": "formula_shape"
+  },
+  {
+   "formula": "W + x",
+   "weights": [
+    {
+     "name": "W",
+     "shape": [
+      3,
+      3
+     ]
+    }
+   ],
+   "in": 3,
+   "out": 0,
+   "size": null,
+   "code": "formula_shape"
+  },
+  {
+   "formula": "x + W @ W",
+   "weights": [
+    {
+     "name": "W",
+     "shape": [
+      3,
+      3
+     ]
+    }
+   ],
+   "in": 3,
+   "out": 0,
+   "size": null,
+   "code": "formula_shape"
+  },
+  {
+   "formula": "x @ x",
+   "weights": [],
+   "in": 3,
+   "out": 0,
+   "size": null,
+   "code": "formula_shape"
+  },
+  {
+   "formula": "x + mean(2)",
+   "weights": [],
+   "in": 3,
+   "out": 0,
+   "size": null,
+   "code": "formula_shape"
+  },
+  {
+   "formula": "max(W, x)",
+   "weights": [
+    {
+     "name": "W",
+     "shape": [
+      3,
+      3
+     ]
+    }
+   ],
+   "in": 3,
+   "out": 0,
+   "size": null,
+   "code": "formula_shape"
+  },
+  {
+   "formula": "(W * 2) @ x",
+   "weights": [
+    {
+     "name": "W",
+     "shape": [
+      3,
+      3
+     ]
+    }
+   ],
+   "in": 3,
+   "out": 0,
+   "size": null,
+   "code": "formula_shape"
+  },
+  {
+   "formula": "W",
+   "weights": [
+    {
+     "name": "W",
+     "shape": [
+      3,
+      3
+     ]
+    }
+   ],
+   "in": 3,
+   "out": 0,
+   "size": null,
+   "code": "formula_shape"
+  },
+  {
+   "formula": "x @ W + x",
+   "weights": [
+    {
+     "name": "W",
+     "shape": [
+      "in",
+      "out"
+     ]
+    }
+   ],
+   "in": 4,
+   "out": 4,
+   "size": 4,
+   "code": null
+  }
+ ],
+ "grads": [
+  {
+   "formula": "step(x)",
+   "grad": "1 / (1 + abs(4 * x))^2",
+   "coeffs": [],
+   "x": [
+    -7.3,
+    -2.5,
+    -1.0,
+    -0.3,
+    0.0,
+    0.4,
+    1.0,
+    2.2,
+    6.1,
+    15.0
+   ],
+   "y": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "dy": [
+    0.0010964431384588396,
+    0.008264462809917356,
+    0.04,
+    0.20661157024793386,
+    1.0,
+    0.14792899408284022,
+    0.04,
+    0.010412328196584754,
+    0.0015500031000062,
+    0.0002687449610319806
+   ]
+  },
+  {
+   "formula": "step(x - t)",
+   "grad": "sigmoid(k * (x - t)) * (1 - sigmoid(k * (x - t))) * k",
+   "coeffs": [
+    {
+     "name": "t",
+     "value": 0.5
+    },
+    {
+     "name": "k",
+     "value": 4.0
+    }
+   ],
+   "x": [
+    -7.3,
+    -2.5,
+    -1.0,
+    -0.3,
+    0.0,
+    0.4,
+    1.0,
+    2.2,
+    6.1,
+    15.0
+   ],
+   "y": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "dy": [
+    1.1273847501884722e-13,
+    2.4576547405332702e-05,
+    0.009866037165440192,
+    0.15052707581828548,
+    0.419974341614026,
+    0.9610429829661166,
+    0.41997434161402647,
+    0.004445193185743198,
+    7.479341589112043e-10,
+    0.0
+   ]
+  },
+  {
+   "formula": "sign(x)",
+   "grad": "where(abs(x) < 1, 1, 0)",
+   "coeffs": [],
+   "x": [
+    -7.3,
+    -2.5,
+    -1.0,
+    -0.3,
+    0.0,
+    0.4,
+    1.0,
+    2.2,
+    6.1,
+    15.0
+   ],
+   "y": [
+    -1.0,
+    -1.0,
+    -1.0,
+    -1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "dy": [
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "formula": "step(x) * x",
+   "grad": "1",
+   "coeffs": [],
+   "x": [
+    -7.3,
+    -2.5,
+    -1.0,
+    -0.3,
+    0.0,
+    0.4,
+    1.0,
+    2.2,
+    6.1,
+    15.0
+   ],
+   "y": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.4,
+    1.0,
+    2.2,
+    6.1,
+    15.0
+   ],
+   "dy": [
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "formula": "relu(x)",
+   "grad": "(x > 0) * 1 + (x <= 0) * 0.1",
+   "coeffs": [],
+   "x": [
+    -7.3,
+    -2.5,
+    -1.0,
+    -0.3,
+    0.0,
+    0.4,
+    1.0,
+    2.2,
+    6.1,
+    15.0
+   ],
+   "y": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.4,
+    1.0,
+    2.2,
+    6.1,
+    15.0
+   ],
+   "dy": [
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "formula": "x",
+   "grad": "1 / x",
+   "coeffs": [],
+   "x": [
+    -7.3,
+    -2.5,
+    -1.0,
+    -0.3,
+    0.0,
+    0.4,
+    1.0,
+    2.2,
+    6.1,
+    15.0
+   ],
+   "y": [
+    -7.3,
+    -2.5,
+    -1.0,
+    -0.3,
+    0.0,
+    0.4,
+    1.0,
+    2.2,
+    6.1,
+    15.0
+   ],
+   "dy": [
+    -0.136986301369863,
+    -0.4,
+    -1.0,
+    -3.3333333333333335,
+    0.0,
+    2.5,
+    1.0,
+    0.45454545454545453,
+    0.1639344262295082,
+    0.06666666666666667
+   ]
+  },
+  {
+   "formula": "step(x)",
+   "grad": "sqrt(x)",
+   "coeffs": [],
+   "x": [
+    -7.3,
+    -2.5,
+    -1.0,
+    -0.3,
+    0.0,
+    0.4,
+    1.0,
+    2.2,
+    6.1,
+    15.0
+   ],
+   "y": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "dy": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.6324555320336759,
+    1.0,
+    1.4832396974191326,
+    2.4698178070456938,
+    3.872983346207417
+   ]
+  }
+ ],
+ "grad_errors": [
+  {
+   "formula": "W @ x",
+   "grad": "1",
+   "weights": [
+    {
+     "name": "W",
+     "shape": [
+      "out",
+      "in"
+     ]
+    }
+   ],
+   "code": "formula_grad_weights",
+   "pos": null
+  },
+  {
+   "formula": "x",
+   "grad": "mean(x)",
+   "weights": [],
+   "code": "formula_grad_weights",
+   "pos": null
+  },
+  {
+   "formula": "x",
+   "grad": "2x",
+   "weights": [],
+   "code": "formula_syntax",
+   "pos": 1
+  },
+  {
+   "formula": "x",
+   "grad": "q * x",
+   "weights": [],
+   "code": "formula_name",
+   "pos": 0
+  },
+  {
+   "formula": "x",
+   "grad": "x @ x",
+   "weights": [],
+   "code": "formula_grad_weights",
+   "pos": null
+  },
+  {
+   "formula": "sum(x) * x",
+   "grad": "1",
+   "weights": [],
+   "code": "formula_grad_weights",
+   "pos": null
+  },
+  {
+   "formula": "x",
+   "grad": "exp",
+   "weights": [],
+   "code": "formula_function",
+   "pos": 0
   }
  ]
 }

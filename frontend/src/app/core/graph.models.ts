@@ -3,8 +3,9 @@
  * Keep these in sync with the FastAPI models.
  */
 
-/** Stage 31 — "formula": f(x) as text; "coeffs": its coefficients (FormulaCoeff[]). */
-export type ParamType = 'int' | 'float' | 'bool' | 'str' | 'intlist' | 'formula' | 'coeffs';
+/** Stage 31 — "formula": f(x) as text; "coeffs": its coefficients (FormulaCoeff[]); Stage 32 — "weights": its weights
+ * (FormulaWeight[]). */
+export type ParamType = 'int' | 'float' | 'bool' | 'str' | 'intlist' | 'formula' | 'coeffs' | 'weights';
 
 export interface ParamDef {
   name: string;
@@ -80,6 +81,22 @@ export interface CustomLayer {
   parent: string | null;
   formula: string;
   coeffs: FormulaCoeff[];
+  /** Stage 32 — a slope of its own (empty: the true one), weights and the output size they call out */
+  grad?: string;
+  weights?: FormulaWeight[];
+  out?: number;
+  /** Stage 32 — a block: a chain of layers saved from the graph, put in as one Repeat node */
+  kind?: 'formula' | 'block';
+  layers?: { type: string; params: Record<string, unknown> }[];
+}
+
+/** Stage 32 — a weight of your formula (mirrors schema.FormulaWeight): a vector [n] or a matrix [n, m] — each size a
+ * number, 'in' (the input's features) or 'out' (the layer's output size) —, how it starts, learned or fixed. */
+export interface FormulaWeight {
+  name: string;
+  shape: (number | 'in' | 'out')[];
+  init: 'normal' | 'zeros' | 'ones';
+  trainable: boolean;
 }
 
 /** A node as held by the editor (adds canvas position). */

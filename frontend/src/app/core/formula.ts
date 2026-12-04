@@ -6,12 +6,20 @@
  * autograd), so the plot and the checks follow every keystroke and every slider; the cases the backend
  * writes (formula-cases.json) keep the two readers in step: the same errors at the same places, the same
  * values and slopes.
+ *
+ * Stage 32 — a slope of its own (a surrogate gradient: s(x), which training uses in place of f'(x)) and
+ * weights (vectors and matrices whose sizes are numbers, in or out, used with @ and mean / sum / var / norm
+ * over the features); a formula with weights has no f(x) to draw, so its shapes are checked instead —
+ * the same rules as the backend's, the same cases. And My layers: blocks saved from the graph, and the
+ * library as a file to share.
  */
-import type { CustomLayer, FormulaCoeff } from './graph.models';
+import type { CustomLayer, FormulaCoeff, FormulaWeight } from './graph.models';
 
 export const MAX_FORMULA = 400;
 export const MAX_DEPTH = 40;
 export const MAX_COEFFS = 8;
+export const MAX_WEIGHTS = 6;
+export const MAX_WEIGHT_SIZE = 4096;
 export const CHECK_LO = -10;
 export const CHECK_HI = 10;
 export const CHECK_POINTS = 2001;
@@ -24,15 +32,20 @@ export const CONSTS: Readonly<Record<string, number>> = { pi: Math.PI, e: Math.E
 export const FUNCTIONS: Readonly<Record<string, number>> = {
   exp: 1, log: 1, sqrt: 1, abs: 1, sin: 1, cos: 1, tan: 1, tanh: 1, sinh: 1, cosh: 1,
   atan: 1, asinh: 1, sigmoid: 1, relu: 1, softplus: 1, erf: 1, sign: 1, step: 1,
+  mean: 1, sum: 1, var: 1, norm: 1,
   min: 2, max: 2, pow: 2,
   clamp: 3, where: 3,
 };
+/** Stage 32 — the functions over the features (the last axis): one number per example */
+export const REDUCTIONS: ReadonlySet<string> = new Set(['mean', 'sum', 'var', 'norm']);
+/** Stage 32 — how a weight starts */
+export const INITS = ['normal', 'zeros', 'ones'] as const;
 const PY_KEYWORDS = [
   'False', 'None', 'True', 'and', 'as', 'assert', 'async', 'await', 'break', 'class', 'continue', 'def', 'del', 'elif',
   'else', 'except', 'finally', 'for', 'from', 'global', 'if', 'import', 'in', 'is', 'lambda', 'nonlocal', 'not', 'or',
   'pass', 'raise', 'return', 'try', 'while', 'with', 'yield', '_', 'case', 'match', 'type',
 ];
-/** names a coefficient may not have (the backend's RESERVED) */
+/** names a coefficient or a weight may not have (the backend's RESERVED) */
 export const RESERVED: ReadonlySet<string> = new Set([
   'x', 'self', 'torch', 'nn', 'math', 'F', ...Object.keys(CONSTS), ...Object.keys(FUNCTIONS), ...PY_KEYWORDS,
 ]);
@@ -43,16 +56,20 @@ export type FNode =
   | { k: 'x' }
   | { k: 'const'; name: string }
   | { k: 'coef'; name: string }
+  | { k: 'w'; name: string }
   | { k: 'neg'; a: FNode }
-  | { k: 'op'; op: '+' | '-' | '*' | '/' | '^'; a: FNode; b: FNode }
+  | { k: 'op'; op: '+' | '-' | '*' | '/' | '^' | '@'; a: FNode; b: FNode }
   | { k: 'cmp'; op: '<' | '<=' | '>' | '>='; a: FNode; b: FNode }
   | { k: 'call'; f: string; args: FNode[] };
 
 /** What is wrong with a formula: the backend's code, the place (from 0), and what the words need. */
 export interface FormulaIssue {
-  code: 'formula_syntax' | 'formula_name' | 'formula_function' | 'formula_arity' | 'formula_size' | 'formula_coeff';
+  code:
+    | 'formula_syntax' | 'formula_name' | 'formula_function' | 'formula_arity' | 'formula_size' | 'formula_coeff'
+    | 'formula_weight' | 'formula_shape' | 'formula_grad_weights';
   /** which message: char, expected, continue, compare, empty, number, notAllowed, isFunction, arity, unknown, long,
-   * deep, many, badName, twice, notNumber, range */
+   * deep, many, badName, twice, notNumber, range; Stage 32 — wNotList, wMany, wNotObject, wBadName, wTaken, wShape,
+   * wSize, wInit; shapes: matmul, mix, sizes, reduce, fnMatrix, outMatrix; slopes: gradMixes, gradNotFlat */
   kind: string;
   pos: number | null;
   /** the character, token, name or function at fault; what was expected; counts */
@@ -60,7 +77,15 @@ export interface FormulaIssue {
   want?: string;
   n?: number;
   got?: number;
+  /** Stage 32 — the two things whose sizes do not fit */
+  a?: Kind;
+  b?: Kind;
+  /** Stage 32 — which part: the formula, the slope of its own, the coefficients, the weights */
+  field?: 'formula' | 'grad' | 'coeffs' | 'weights';
 }
+
+/** Stage 32 — what a formula gives for one example: a single number, n features, an n × m matrix (a weight) */
+export type Kind = { k: 's' } | { k: 'v'; n: number } | { k: 'm'; n: number; m: number };
 
 export class FormulaParseError extends Error {
   constructor(readonly issue: FormulaIssue) {
@@ -69,7 +94,7 @@ export class FormulaParseError extends Error {
 }
 
 type Tok = { kind: 'num' | 'name' | 'op'; v: string; pos: number };
-const TOKEN = /[ \t\r\n]*(?:((?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)|([A-Za-z_][A-Za-z0-9_]*)|(\*\*|<=|>=|[-+*/^(),<>]))/y;
+const TOKEN = /[ \t\r\n]*(?:((?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)|([A-Za-z_][A-Za-z0-9_]*)|(\*\*|<=|>=|[-+*/^(),<>@]))/y;
 const SPACE = /^[ \t\r\n]*$/;
 const CMP = new Set(['<', '<=', '>', '>=']);
 
@@ -99,7 +124,11 @@ class Parser {
   readonly used: string[] = [];
   private readonly toks: Tok[];
 
-  constructor(private readonly text: string, private readonly coeffs: ReadonlySet<string>) {
+  constructor(
+    private readonly text: string,
+    private readonly coeffs: ReadonlySet<string>,
+    private readonly weights: ReadonlySet<string> = new Set(),
+  ) {
     this.toks = tokens(text);
   }
 
@@ -164,7 +193,7 @@ class Parser {
 
   private product(): FNode {
     let a = this.unary();
-    for (let t = this.peek(); t && (t.v === '*' || t.v === '/'); t = this.peek()) {
+    for (let t = this.peek(); t && (t.v === '*' || t.v === '/' || t.v === '@'); t = this.peek()) {
       this.i++;
       a = { k: 'op', op: t.v, a, b: this.unary() };
     }
@@ -230,15 +259,15 @@ class Parser {
     if (t.v === 'x') return { k: 'x' };
     if (t.v in CONSTS) return { k: 'const', name: t.v };
     if (t.v in FUNCTIONS) throw new FormulaParseError({ code: 'formula_function', kind: 'isFunction', pos: t.pos, what: t.v });
-    if (this.coeffs.has(t.v)) {
+    if (this.coeffs.has(t.v) || this.weights.has(t.v)) {
       if (!this.used.includes(t.v)) this.used.push(t.v);
-      return { k: 'coef', name: t.v };
+      return this.coeffs.has(t.v) ? { k: 'coef', name: t.v } : { k: 'w', name: t.v };
     }
     throw new FormulaParseError({ code: 'formula_name', kind: 'unknown', pos: t.pos, what: t.v });
   }
 }
 
-/** The names in a formula that are not x, pi, e or a function — the coefficients it asks for, in order. */
+/** The names in a formula that are not x, pi, e or a function — the coefficients (and weights) it asks for, in order. */
 export function namesIn(text: string): string[] {
   const out: string[] = [];
   let toks: Tok[];
@@ -282,10 +311,42 @@ export function readCoeffs(raw: unknown): FormulaCoeff[] {
   });
 }
 
-/** The formula's tree and the coefficients it uses (in order of first use). */
-export function parseFormula(text: string, coeffs: readonly FormulaCoeff[] = []): { tree: FNode; used: string[] } {
+/** Stage 32 — the weights as a layer keeps them, checked like the backend's read_weights. */
+export function readWeights(raw: unknown, coeffs: readonly FormulaCoeff[] = []): FormulaWeight[] {
+  if (raw === null || raw === undefined) return [];
+  if (!Array.isArray(raw)) throw new FormulaParseError({ code: 'formula_weight', kind: 'wNotList', pos: null });
+  if (raw.length > MAX_WEIGHTS) throw new FormulaParseError({ code: 'formula_size', kind: 'wMany', pos: null, n: MAX_WEIGHTS });
+  const taken = new Set(coeffs.map((c) => c.name));
+  return raw.map((w) => {
+    if (!w || typeof w !== 'object' || Array.isArray(w)) throw new FormulaParseError({ code: 'formula_weight', kind: 'wNotObject', pos: null });
+    const r = w as Record<string, unknown>;
+    const name = String(r['name'] ?? '');
+    if (!COEFF_NAME.test(name) || RESERVED.has(name)) throw new FormulaParseError({ code: 'formula_weight', kind: 'wBadName', pos: null, what: name });
+    if (taken.has(name)) throw new FormulaParseError({ code: 'formula_weight', kind: 'wTaken', pos: null, what: name });
+    taken.add(name);
+    const shape = r['shape'];
+    if (!Array.isArray(shape) || shape.length < 1 || shape.length > 2) {
+      throw new FormulaParseError({ code: 'formula_weight', kind: 'wShape', pos: null, what: name });
+    }
+    const dims = shape.map((d) => {
+      if (d === 'in' || d === 'out') return d;
+      if (typeof d === 'number' && Number.isInteger(d) && d >= 1 && d <= MAX_WEIGHT_SIZE) return d;
+      throw new FormulaParseError({ code: 'formula_weight', kind: 'wSize', pos: null, what: name, n: MAX_WEIGHT_SIZE });
+    });
+    const init = String(r['init'] ?? 'normal');
+    if (!(INITS as readonly string[]).includes(init)) throw new FormulaParseError({ code: 'formula_weight', kind: 'wInit', pos: null, what: name });
+    return { name, shape: dims as FormulaWeight['shape'], init: init as FormulaWeight['init'], trainable: r['trainable'] === undefined ? true : !!r['trainable'] };
+  });
+}
+
+/** The formula's tree and the names it uses — coefficients and weights — in order of first use. */
+export function parseFormula(
+  text: string,
+  coeffs: readonly FormulaCoeff[] = [],
+  weights: readonly FormulaWeight[] = [],
+): { tree: FNode; used: string[] } {
   if (text.length > MAX_FORMULA) throw new FormulaParseError({ code: 'formula_size', kind: 'long', pos: MAX_FORMULA, n: MAX_FORMULA });
-  const p = new Parser(text, new Set(coeffs.map((c) => c.name)));
+  const p = new Parser(text, new Set(coeffs.map((c) => c.name)), new Set(weights.map((w) => w.name)));
   const tree = p.parse();
   return { tree, used: p.used };
 }
@@ -297,6 +358,7 @@ export function usesX(n: FNode): boolean {
     case 'num':
     case 'const':
     case 'coef':
+    case 'w':
       return false;
     case 'neg':
       return usesX(n.a);
@@ -306,6 +368,100 @@ export function usesX(n: FNode): boolean {
     case 'call':
       return n.args.some(usesX);
   }
+}
+
+/** Stage 32 — every number on its own: no weight, no @, no mean / sum / var / norm. Only then is there an f(x) to draw
+ * and a slope that a slope of its own can replace. */
+export function isElementwise(n: FNode): boolean {
+  switch (n.k) {
+    case 'w':
+      return false;
+    case 'num':
+    case 'const':
+    case 'coef':
+    case 'x':
+      return true;
+    case 'neg':
+      return isElementwise(n.a);
+    case 'op':
+      return n.op !== '@' && isElementwise(n.a) && isElementwise(n.b);
+    case 'cmp':
+      return isElementwise(n.a) && isElementwise(n.b);
+    case 'call':
+      return !REDUCTIONS.has(n.f) && n.args.every(isElementwise);
+  }
+}
+
+/** Stage 32 — a slope of its own: its tree (null: none, the true slope), like the backend's parse_grad. */
+export function parseGrad(text: string, coeffs: readonly FormulaCoeff[], tree: FNode): FNode | null {
+  if (!text.trim()) return null;
+  if (!isElementwise(tree)) throw new FormulaParseError({ code: 'formula_grad_weights', kind: 'gradMixes', pos: null, field: 'grad' });
+  const grad = parseFormula(text, coeffs).tree;
+  if (!isElementwise(grad)) throw new FormulaParseError({ code: 'formula_grad_weights', kind: 'gradNotFlat', pos: null, field: 'grad' });
+  return grad;
+}
+
+/** Stage 32 — a weight's sizes, with in and out put in. */
+export function weightDims(w: FormulaWeight, inDim: number, outDim: number): number[] {
+  return w.shape.map((d) => (d === 'in' ? inDim : d === 'out' ? outDim : d));
+}
+
+/** Stage 32 — what the formula gives for one example, by the backend's rules (shape_of): numbers combine element by
+ * element when their sizes agree (or one is a single number, or one feature), a weight matrix multiplies a vector of
+ * its width, a reduction gives one feature. Throws a formula_shape issue when they do not fit. */
+export function shapeOf(tree: FNode, inDim: number, outDim: number, weights: readonly FormulaWeight[]): Kind {
+  const byName = new Map(weights.map((w) => [w.name, w]));
+  const fail = (kind: string, a?: Kind, b?: Kind, what?: string): never => {
+    throw new FormulaParseError({ code: 'formula_shape', kind, pos: null, a, b, what });
+  };
+  const both = (a: Kind, b: Kind): Kind => {
+    if (a.k === 'm' || b.k === 'm') return fail('mix', a, b);
+    if (a.k === 's') return b;
+    if (b.k === 's' || a.n === b.n || b.n === 1) return a;
+    if (a.n === 1) return b;
+    return fail('sizes', a, b);
+  };
+  const go = (n: FNode): Kind => {
+    switch (n.k) {
+      case 'num':
+      case 'const':
+      case 'coef':
+        return { k: 's' };
+      case 'x':
+        return { k: 'v', n: inDim };
+      case 'w': {
+        const d = weightDims(byName.get(n.name)!, inDim, outDim);
+        return d.length === 1 ? { k: 'v', n: d[0] } : { k: 'm', n: d[0], m: d[1] };
+      }
+      case 'neg':
+        return go(n.a);
+      case 'op':
+        if (n.op === '@') {
+          const a = go(n.a);
+          const b = go(n.b);
+          if (a.k === 'm' && b.k === 'v' && a.m === b.n && n.a.k === 'w') return { k: 'v', n: a.n };
+          if (a.k === 'v' && b.k === 'm' && a.n === b.n && n.b.k === 'w') return { k: 'v', n: b.m };
+          return fail('matmul', a, b);
+        }
+        return both(go(n.a), go(n.b));
+      case 'cmp':
+        return both(go(n.a), go(n.b));
+      case 'call': {
+        const args = n.args.map(go);
+        if (REDUCTIONS.has(n.f)) {
+          if (args[0].k !== 'v') return fail('reduce', args[0], undefined, n.f);
+          return { k: 'v', n: 1 };
+        }
+        let out = args[0];
+        for (const a of args.slice(1)) out = both(out, a);
+        if (out.k === 'm') return fail('fnMatrix', out, undefined, n.f);
+        return out;
+      }
+    }
+  };
+  const out = go(tree);
+  if (out.k === 'm') return fail('outMatrix', out);
+  return out;
 }
 
 /** a coefficient's value as the formula sees it: kept within its range */
@@ -458,7 +614,7 @@ function callDual(f: string, args: Dual[]): Dual {
       ]);
     }
   }
-  throw new Error(`not an allowed function: ${f}`);
+  throw new Error(`not a function of one number: ${f}`);
 }
 
 function evalDual(n: FNode, x: number, env: Readonly<Record<string, number>>): Dual {
@@ -501,7 +657,7 @@ function evalDual(n: FNode, x: number, env: Readonly<Record<string, number>>): D
     case 'call':
       return callDual(n.f, n.args.map((a) => evalDual(a, x, env)));
   }
-  throw new Error('unknown node');
+  throw new Error('not a formula of one number'); // weights, @, reductions: no f(x) to draw
 }
 
 /** The coefficients' values the formula sees (each kept within its range). */
@@ -515,6 +671,16 @@ export function evalAt(tree: FNode, x: number, env: Readonly<Record<string, numb
   return { y: r.v, dy: r.d };
 }
 
+/** Stage 32 — a slope of its own at one point, as it is (not a number stays not a number: for the plot and the checks). */
+export function slopeAt(grad: FNode, x: number, env: Readonly<Record<string, number>>): number {
+  return evalDual(grad, x, env).v;
+}
+
+/** Stage 32 — the slope training gets from a slope of its own: not a number, or infinite, is no slope (torch.nan_to_num). */
+export function trainSlope(s: number): number {
+  return Number.isFinite(s) ? s : 0;
+}
+
 /** The grid torch.linspace makes: from both ends towards the middle. */
 export function linspace(lo: number, hi: number, n: number): number[] {
   const step = (hi - lo) / (n - 1);
@@ -522,8 +688,8 @@ export function linspace(lo: number, hi: number, n: number): number[] {
   return Array.from({ length: n }, (_, i) => (i < half ? lo + i * step : hi - (n - 1 - i) * step));
 }
 
-/** f and f' over a grid. */
-export function curve(tree: FNode, coeffs: readonly FormulaCoeff[], lo = CHECK_LO, hi = CHECK_HI, n = CHECK_POINTS) {
+/** f and its slope over a grid — the true slope f', or s(x) under a slope of its own. */
+export function curve(tree: FNode, coeffs: readonly FormulaCoeff[], lo = CHECK_LO, hi = CHECK_HI, n = CHECK_POINTS, grad: FNode | null = null) {
   const env = envOf(coeffs);
   const xs = linspace(lo, hi, n);
   const ys: number[] = [];
@@ -531,7 +697,7 @@ export function curve(tree: FNode, coeffs: readonly FormulaCoeff[], lo = CHECK_L
   for (const x of xs) {
     const r = evalDual(tree, x, env);
     ys.push(r.v);
-    dys.push(r.d);
+    dys.push(grad ? slopeAt(grad, x, env) : r.d);
   }
   return { xs, ys, dys };
 }
@@ -545,11 +711,12 @@ export type FormulaCheck =
 const round4 = (v: number) => Math.round(v * 1e4) / 1e4;
 
 /** What is worth knowing over x from -10 to 10, as the backend's checks: not a number or infinite somewhere, a
- * slope that vanishes over most of the range (a dead function), explosive growth — and no x at all. */
-export function checksOf(tree: FNode, coeffs: readonly FormulaCoeff[]): FormulaCheck[] {
+ * slope that vanishes over most of the range (a dead function), explosive growth — and no x at all. Under a slope of
+ * its own, the slope looked at is s(x): the one training uses. */
+export function checksOf(tree: FNode, coeffs: readonly FormulaCoeff[], grad: FNode | null = null): FormulaCheck[] {
   const out: FormulaCheck[] = [];
   if (!usesX(tree)) out.push({ code: 'formula_no_x' });
-  const { xs, ys, dys } = curve(tree, coeffs);
+  const { xs, ys, dys } = curve(tree, coeffs, CHECK_LO, CHECK_HI, CHECK_POINTS, grad);
   let firstBad = -1;
   let ok = 0;
   let flat = 0;
@@ -574,21 +741,39 @@ export function checksOf(tree: FNode, coeffs: readonly FormulaCoeff[]): FormulaC
   return out;
 }
 
-/** A formula read whole: its tree, the coefficients it uses and leaves unused — or what is wrong. */
-export function readFormula(text: string, coeffs: unknown): { tree: FNode; coeffs: FormulaCoeff[]; used: string[]; unused: string[] } | { issue: FormulaIssue } {
+/** A formula read whole: its tree, the coefficients and weights, the slope of its own (null: none), the names it uses
+ * and leaves unused — or what is wrong, and in which part. */
+export function readFormula(
+  text: string,
+  coeffs: unknown,
+  weights: unknown = [],
+  gradText = '',
+):
+  | { tree: FNode; coeffs: FormulaCoeff[]; weights: FormulaWeight[]; grad: FNode | null; used: string[]; unused: string[] }
+  | { issue: FormulaIssue } {
+  let field: FormulaIssue['field'] = 'coeffs';
   try {
     const cs = readCoeffs(coeffs);
-    const { tree, used } = parseFormula(text, cs);
-    return { tree, coeffs: cs, used, unused: cs.map((c) => c.name).filter((n) => !used.includes(n)) };
+    field = 'weights';
+    const ws = readWeights(weights, cs);
+    field = 'formula';
+    const { tree, used } = parseFormula(text, cs, ws);
+    field = 'grad';
+    const grad = parseGrad(gradText, cs, tree);
+    const all = grad ? [...used, ...parseFormula(gradText, cs).used.filter((n) => !used.includes(n))] : used; // its slope's names too
+    const names = [...cs.map((c) => c.name), ...ws.map((w) => w.name)];
+    return { tree, coeffs: cs, weights: ws, grad, used: all, unused: names.filter((n) => !all.includes(n)) };
   } catch (e) {
-    if (e instanceof FormulaParseError) return { issue: e.issue };
+    if (e instanceof FormulaParseError) return { issue: { ...e.issue, field: e.issue.field ?? field } };
     throw e;
   }
 }
 
-/** The coefficients a formula asks for: the ones it names, those already set keeping their values, new ones at 1. */
-export function coeffsFor(text: string, have: readonly FormulaCoeff[]): FormulaCoeff[] {
-  const names = namesIn(text).filter((n) => COEFF_NAME.test(n) && !RESERVED.has(n)).slice(0, MAX_COEFFS);
+/** The coefficients a formula (and its slope of its own) asks for: the names they use that are not weights, those
+ * already set keeping their values, new ones at 1. */
+export function coeffsFor(text: string, have: readonly FormulaCoeff[], weightNames: readonly string[] = [], gradText = ''): FormulaCoeff[] {
+  const all = [...namesIn(text), ...namesIn(gradText)].filter((n, i, a) => a.indexOf(n) === i);
+  const names = all.filter((n) => COEFF_NAME.test(n) && !RESERVED.has(n) && !weightNames.includes(n)).slice(0, MAX_COEFFS);
   return names.map((n) => have.find((c) => c.name === n) ?? { name: n, value: 1, trainable: false, min: null, max: null });
 }
 
@@ -614,9 +799,14 @@ export function saveLibrary(layers: readonly CustomLayer[], storage: Pick<Storag
   }
 }
 
+/** A layer of yours: a formula (with its coefficients) or, Stage 32, a block — a chain of layers saved from the graph. */
 export function isLayer(v: unknown): v is CustomLayer {
   const r = v as Record<string, unknown> | null;
-  return !!r && typeof r['key'] === 'string' && typeof r['name'] === 'string' && typeof r['formula'] === 'string' && Array.isArray(r['coeffs']);
+  if (!r || typeof r['key'] !== 'string' || typeof r['name'] !== 'string') return false;
+  if (r['kind'] === 'block') {
+    return Array.isArray(r['layers']) && r['layers'].length > 0 && r['layers'].every((l) => !!l && typeof (l as { type?: unknown }).type === 'string');
+  }
+  return (r['kind'] === undefined || r['kind'] === 'formula') && typeof r['formula'] === 'string' && Array.isArray(r['coeffs']);
 }
 
 /** Two lists of layers as one: by key, the second one's version of a layer winning. */
@@ -634,7 +824,87 @@ export function newLayerKey(name: string, taken: ReadonlySet<string>): string {
   return key;
 }
 
-/** The node params a layer of yours gives a Formula node. */
-export function formulaParams(l: Pick<CustomLayer, 'name' | 'formula' | 'coeffs'>): Record<string, unknown> {
-  return { name: l.name, formula: l.formula, coeffs: l.coeffs.map((c) => ({ ...c })) };
+/** The node params a formula layer of yours gives a Formula node (Stage 32: with its slope, weights and output size). */
+export function formulaParams(
+  l: Pick<CustomLayer, 'name' | 'formula' | 'coeffs'> & Partial<Pick<CustomLayer, 'grad' | 'weights' | 'out'>>,
+): Record<string, unknown> {
+  const p: Record<string, unknown> = { name: l.name, formula: l.formula, coeffs: l.coeffs.map((c) => ({ ...c })) };
+  if (l.grad?.trim()) p['grad'] = l.grad.trim();
+  if (l.weights?.length) p['weights'] = l.weights.map((w) => ({ ...w, shape: [...w.shape] }));
+  if (l.out) p['out'] = l.out;
+  return p;
+}
+
+/** Stage 32 — the node params a block of yours gives a Repeat node: the chain once, under its name. */
+export function blockParams(l: Pick<CustomLayer, 'name' | 'layers'>): Record<string, unknown> {
+  return { repeat: 1, name: l.name, layers: (l.layers ?? []).map((x) => ({ type: x.type, params: structuredClone(x.params ?? {}) })) };
+}
+
+// ------------------------------------------------------------------ the library as a file (Stage 32)
+export const LIBRARY_FORMAT = 'mlc-my-layers';
+export const LIBRARY_VERSION = 1;
+
+/** Your layers as a file to share: what it is, its version, the layers. */
+export function libraryFile(layers: readonly CustomLayer[]): string {
+  return JSON.stringify({ format: LIBRARY_FORMAT, version: LIBRARY_VERSION, layers }, null, 1);
+}
+
+/** Why a layer from a file was left out. */
+export type SkipWhy = 'notLayer' | 'formula' | 'unknownType';
+
+/** A library file read: its layers that can be used — a formula that reads, a block of known layer types — and the ones
+ * left out with why; or why the file cannot be read at all (not JSON, not a library, made by a newer version). */
+export function readLibraryFile(
+  text: string,
+  knownTypes: ReadonlySet<string>,
+): { layers: CustomLayer[]; skipped: { name: string; why: SkipWhy }[] } | { error: 'notJson' | 'notLibrary' | 'newer'; version?: number } {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return { error: 'notJson' };
+  }
+  const r = data as Record<string, unknown> | null;
+  if (!r || typeof r !== 'object' || r['format'] !== LIBRARY_FORMAT || !Array.isArray(r['layers'])) return { error: 'notLibrary' };
+  const version = Number(r['version']);
+  if (!Number.isInteger(version) || version < 1) return { error: 'notLibrary' };
+  if (version > LIBRARY_VERSION) return { error: 'newer', version };
+  const layers: CustomLayer[] = [];
+  const skipped: { name: string; why: SkipWhy }[] = [];
+  for (const raw of r['layers'] as unknown[]) {
+    const name = String((raw as Record<string, unknown> | null)?.['name'] ?? '?');
+    if (!isLayer(raw)) {
+      skipped.push({ name, why: 'notLayer' });
+      continue;
+    }
+    if (raw.kind === 'block') {
+      if (raw.layers!.some((l) => !knownTypes.has(l.type))) skipped.push({ name, why: 'unknownType' });
+      else layers.push(raw);
+      continue;
+    }
+    if ('issue' in readFormula(raw.formula, raw.coeffs, raw.weights ?? [], raw.grad ?? '')) skipped.push({ name, why: 'formula' });
+    else layers.push(raw);
+  }
+  return { layers, skipped };
+}
+
+/** Layers from a file added to yours: one already there unchanged is not doubled; one whose key is taken by another
+ * layer gets a key of its own. */
+export function addLayers(have: readonly CustomLayer[], incoming: readonly CustomLayer[]): { layers: CustomLayer[]; added: number; same: number } {
+  const out = [...have];
+  const keys = new Set(have.map((l) => l.key));
+  let added = 0;
+  let same = 0;
+  for (const l of incoming) {
+    const twin = out.find((x) => x.key === l.key);
+    if (twin && JSON.stringify(twin) === JSON.stringify(l)) {
+      same++;
+      continue;
+    }
+    const key = keys.has(l.key) ? newLayerKey(l.name, keys) : l.key;
+    keys.add(key);
+    out.push({ ...l, key });
+    added++;
+  }
+  return { layers: out, added, same };
 }

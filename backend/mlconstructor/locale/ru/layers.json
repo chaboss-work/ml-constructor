@@ -323,5 +323,12 @@
  "Turns a small latent back into a full picture, so the rest of the network works in a space 48 times smaller.": "Превращает маленький латент обратно в полную картинку, так что остальная сеть работает в пространстве в 48 раз меньше.",
  "The end of latent diffusion (Stable Diffusion) and of VAE generation.": "Конец латентной диффузии (Stable Diffusion) и генерации VAE.",
  "Squeezes a picture into a small latent (8 times smaller per side) that keeps what the eye cares about.": "Сжимает картинку в маленький латент (в 8 раз меньше по каждой стороне), сохраняя то, что важно глазу.",
- "In front of latent diffusion (Stable Diffusion) and in VAE training.": "Перед латентной диффузией (Stable Diffusion) и при обучении VAE."
+ "In front of latent diffusion (Stable Diffusion) and in VAE training.": "Перед латентной диффузией (Stable Diffusion) и при обучении VAE.",
+ "Empty: the true slope f'(x). A formula s(x) of x and the coefficients — training uses it instead of f'(x) (a surrogate gradient for a step or a spike)": "Пусто — настоящий наклон f'(x). Формула s(x) от x и коэффициентов — обучение берёт её вместо f'(x) (surrogate-градиент для ступеньки или спайка)",
+ "Output size": "Размер выхода",
+ "Slope of its own": "Свой наклон",
+ "Tensors the layer learns — a vector [n] or a matrix [n, m]; a size is a number, in (the input's features) or out (the output size). Use them with @: W @ x": "Тензоры, которые учит слой, — вектор [n] или матрица [n, m]; размер — число, in (признаки входа) или out (размер выхода). Применяются через @: W @ x",
+ "Weights": "Веса",
+ "What out means in the weights' shapes (0: the input's features)": "Чему равно out в формах весов (0 — числу признаков входа)",
+ "What you call this block (empty: Block ×N)": "Как вы называете этот блок (пусто — «Блок ×N»)"
 }

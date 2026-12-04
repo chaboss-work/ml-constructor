@@ -26,6 +26,11 @@ from .documents import MAX_DOCUMENT_BYTES, extract_text  # Stage 29: a PDF or DO
 from .example_text import EXAMPLE_TEXT
 from .export import generate_pytorch
 from .formula import check_formula  # Stage 31
+from .growing import catalog as growing_catalog  # Stage 33: growing networks
+from .growing import export_python as grow_export
+from .growing import prepare as grow_prepare
+from .growing import run as grow_run
+from .growing import stream as grow_stream
 from .optimizers import catalog as optimizer_catalog  # Stage 31 (addition)
 from .projects import (
     create_project,
@@ -63,7 +68,7 @@ from .weights import MAX_WEIGHTS_BYTES, RunNotFound, read_weights, run_path, wei
 __version__ = "0.1.0"
 #: The latest stage whose HTTP contract this backend serves (``GET /health`` reports
 #: it), so the editor can tell when the server runs an older backend than the page.
-API_LEVEL = 32
+API_LEVEL = 33
 
 __all__ = [
     "extract_text",

@@ -359,6 +359,52 @@ class FormulaProblem(BaseModel):
     field: str | None = None
 
 
+class GrowShape(BaseModel):
+    """Stage 33 — a 2D shape to grow a network on (``growing_core.make_shape``)."""
+
+    kind: Literal["ring", "rings", "moons", "spiral", "blobs", "overlap", "square"] = "ring"
+    points: int = Field(default=1500, ge=50, le=10000)
+    #: the share of the points replaced by uniform noise
+    noise: float = Field(default=0.0, ge=0.0, le=0.5)
+    clusters: int = Field(default=4, ge=1, le=12)
+    seed: int = Field(default=0, ge=0, le=2**31 - 1)
+
+
+class GrowLimits(BaseModel):
+    """Stage 33 — the limits of expansion and the stop rules of a growth run; a missing one is the algorithm's
+    own. Checked (with what each means) by ``growing.prepare``."""
+
+    steps: float | None = None
+    max_nodes: float | None = None
+    max_edges: float | None = None
+    budget: float | None = None
+    min_dist: float | None = None
+    target_error: float | None = None
+    patience: float | None = None
+    seconds: float | None = None
+    memory_mb: float | None = None
+
+
+class GrowRequest(BaseModel):
+    """Stage 33 — grow a network: the algorithm, its growth rules (``params``; missing ones keep their
+    starting values), the limits, and the data — a 2D shape, or the rows the project trains on (``project``:
+    its graph, the training part to grow on, the validation part to score the nodes' labels on)."""
+
+    algorithm: Literal["gng", "soinn", "esoinn", "ga"] = "gng"
+    params: dict[str, float] = Field(default_factory=dict)
+    limits: GrowLimits = Field(default_factory=GrowLimits)
+    source: Literal["shape", "project"] = "shape"
+    shape: GrowShape = Field(default_factory=GrowShape)
+    project: GraphSpec | None = None
+    #: label the nodes by majority (a classifier) when the data has labels
+    labels: bool = True
+    #: standardize the features (None: yes for the project's rows, no for a shape)
+    standardize: bool | None = None
+    seed: int = Field(default=0, ge=0, le=2**31 - 1)
+    #: how many snapshots of the growth to keep for the replay
+    snapshots: int = Field(default=60, ge=2, le=200)
+
+
 class FormulaCheckResult(BaseModel):
     """The formula read (or why not), the coefficients it uses and leaves unused, f and f' (autograd)
     over the grid — None where not a number — and what is worth knowing."""
@@ -1420,6 +1466,8 @@ class ProjectFile(BaseModel):
     data: DataTable | None = None
     #: Stage 31 — your own layers ("My layers") kept with the project
     layers: list[CustomLayer] = Field(default_factory=list, max_length=200)
+    #: Stage 33 — the growing network kept with the project: its settings, the network grown and its summary
+    growing: dict[str, Any] | None = None
 
 
 class ProjectWarning(BaseModel):

@@ -6531,6 +6531,228 @@ def test_a_saved_block_comes_back_as_one_layer():
     print(f"[stage32] a saved chain is one block: {bb.total_params} parameters as the chain, {res.final_accuracy:.0%}, exported")
 
 
+# --------------------------------------------------------------------------- #
+# Stage 33 — growing networks: GNG, SOINN, ESOINN and a genetic algorithm
+# --------------------------------------------------------------------------- #
+import subprocess  # noqa: E402
+
+from mlconstructor import growing as GR  # noqa: E402
+from mlconstructor import growing_core as GC  # noqa: E402
+from mlconstructor.schema import GrowRequest  # noqa: E402
+
+
+def _grow(body: dict, lang: str = "en") -> dict:
+    st, r = _asgi("POST", "/grow", json.dumps(body).encode(), extra_headers=[(b"accept-language", lang.encode())])
+    assert st == 200, (st, r)
+    return r
+
+
+def test_growing_catalog():
+    """Stage 33 — every algorithm with all its growth rules (each saying what it does, its range and its starting
+    value, and the counted rule it moves), the limits, the shapes and the presets — every preset valid; in Russian
+    too, the algorithms' own names kept."""
+    st, cat = _asgi("GET", "/growing")
+    assert st == 200 and [a["id"] for a in cat["algorithms"]] == ["gng", "soinn", "esoinn", "ga"], cat
+    limits = {d["key"]: d for d in cat["limits"]}
+    assert list(limits) == list(GC.LIMITS)
+    for a in cat["algorithms"]:
+        assert [p["key"] for p in a["params"]] == list(GC.DEFAULTS[a["id"]]), a["id"]  # every rule of the core, no more
+        for p in a["params"]:
+            assert p["lo"] <= p["value"] <= p["hi"] and p["label"] and len(p["help"]) > 30, p
+            assert p["rule"] is None or p["rule"] in a["rules"], p
+            assert all(code in GR.RULES for code in a["rules"])
+        for key, value in a["limits"].items():
+            assert limits[key]["lo"] <= value <= limits[key]["hi"], (a["id"], key, value)
+    assert {sh["id"] for sh in cat["shapes"]} == set(GC.SHAPES) and len(cat["presets"]) >= 6
+    for pr in cat["presets"]:
+        GR.prepare(GrowRequest.model_validate({k: pr[k] for k in ("algorithm", "params", "limits", "shape", "labels") if k in pr}))
+    assert {p["id"]: p.get("labels", True) for p in cat["presets"]}["ga-clusters"] is False  # evolution's curve: the cover
+    st, ru = _asgi("GET", "/growing", extra_headers=[(b"accept-language", b"ru")])
+    gng = ru["algorithms"][0]
+    assert _CYR.search(gng["name"]) and _CYR.search(gng["summary"]) and _CYR.search(gng["params"][0]["help"]), gng
+    assert ru["algorithms"][1]["name"] == "SOINN" and _CYR.search(ru["limits"][0]["help"]) and _CYR.search(ru["presets"][0]["name"])
+    print(f"[stage33] the catalogue: 4 algorithms, {sum(len(a['params']) for a in cat['algorithms'])} growth rules, "
+          f"{len(cat['limits'])} limits, {len(cat['presets'])} presets, in Russian too")
+
+
+def test_gng_covers_a_ring():
+    """Stage 33 — GNG grown on a ring covers it: its nodes lie on the ring and none in its hole, no point of the circle is
+    far from a node, the network is one piece; the node limit it reached is told with when and how often; its
+    snapshots replay the growth from two nodes, the error falling."""
+    r = _grow({"algorithm": "gng", "shape": {"kind": "ring", "points": 1500, "seed": 0},
+               "limits": {"steps": 20000, "max_nodes": 60}})
+    W = _np.array(r["network"]["nodes"])
+    rad = _np.linalg.norm(W, axis=1)
+    a = _np.linspace(0, 2 * _np.pi, 360, endpoint=False)
+    gap = float(GC.nearest(W, _np.c_[_np.cos(a), _np.sin(a)])[1].max())
+    assert len(W) == 60 and 0.88 < rad.min() and rad.max() < 1.12 and gap < 0.15, (len(W), rad.min(), rad.max(), gap)
+    assert r["summary"]["clusters"] == 1 and r["summary"]["qe"] < 0.08 and r["network"]["node_labels"] is None, r["summary"]
+    lim = {x["code"]: x for x in r["limits"]}
+    assert lim["max_nodes"]["count"] > 0 and lim["max_nodes"]["first"] == 5900, r["limits"]
+    assert lim["max_nodes"]["text"] == f"The node limit (60) was reached at step 5,900; insertions skipped: {lim['max_nodes']['count']:,}"
+    rules = {x["code"]: x for x in r["rules"]}
+    assert rules["insert"]["value"] == 58 and rules["edge_died"]["value"] > 0 and rules["insert"]["params"] == ["lam", "alpha"]
+    assert 0 < rules["moved_n"]["value"] < rules["moved_b"]["value"] < 0.1, rules
+    hist = r["history"]
+    steps = [h["step"] for h in hist]
+    assert len(hist) >= 50 and hist[0]["n"] == 2 and hist[-1]["n"] == 60 and steps == sorted(set(steps)), steps[:5]
+    assert r["curve"][-1]["qe"] < r["curve"][1]["qe"] / 3 and r["stopped"] == "steps"
+    assert r["stopped_text"] == "All 20,000 steps done" and not r["meta"]["projected"] and r["meta"]["classes"] is None
+    ru = _grow({"algorithm": "gng", "shape": {"kind": "ring", "points": 1500, "seed": 0},
+                "limits": {"steps": 20000, "max_nodes": 60}}, lang="ru")
+    text = {x["code"]: x["text"] for x in ru["limits"]}["max_nodes"]
+    assert text.startswith("Лимит узлов (60) достигнут на шаге 5\u00a0900; пропущено вставок: "), text
+    assert ru["stopped_text"] == "Пройдены все шаги: 20\u00a0000" and _CYR.search(ru["rules"][0]["text"])
+    print(f"[stage33] GNG covers a ring: {len(W)} nodes at radius {rad.min():.2f}..{rad.max():.2f}, the circle within "
+          f"{gap:.3f} of a node, one piece; the node limit told from step 5,900")
+
+
+def test_soinn_finds_the_clusters_through_noise():
+    """Stage 33 — SOINN on four clusters under 10 % uniform noise finds exactly four clusters, every seed, its nodes'
+    labels right on the held-out points, the noise nodes removed and counted; ESOINN keeps four big clusters
+    (each over a tenth of the points), none of them mixing two."""
+    for seed in range(4):
+        r = _grow({"algorithm": "soinn", "seed": seed, "limits": {"steps": 10000, "max_nodes": 300},
+                   "shape": {"kind": "blobs", "points": 1000, "noise": 0.1, "clusters": 4, "seed": seed}})
+        rules = {x["code"]: x["value"] for x in r["rules"]}
+        assert r["summary"]["clusters"] == 4 and r["summary"]["accuracy"] == 1.0, (seed, r["summary"])
+        assert rules["noise_removed"] > 0 and rules["insert_new"] > 0, rules
+    sizes = []
+    for seed in range(4):
+        X, y = GC.make_shape("blobs", 1000, noise=0.1, clusters=4, seed=seed)
+        r = _grow({"algorithm": "esoinn", "seed": seed, "limits": {"steps": 10000, "max_nodes": 300},
+                   "shape": {"kind": "blobs", "points": 1000, "noise": 0.1, "clusters": 4, "seed": seed}})
+        W, comp = _np.array(r["network"]["nodes"]), _np.array(r["network"]["components"])
+        win, yy = comp[GC.nearest(W, X[y >= 0])[0]], y[y >= 0]
+        big = [c for c in range(int(comp.max()) + 1) if (win == c).mean() >= 0.1]
+        assert len(big) == 4, (seed, r["summary"], [(win == c).mean() for c in range(int(comp.max()) + 1)])
+        for c in big:
+            labs = _np.bincount(yy[win == c])
+            assert labs.max() / labs.sum() > 0.97, (seed, c, labs)
+        sizes.append(r["summary"]["clusters"])
+    print(f"[stage33] SOINN finds 4 clusters through 10 % noise on 4 seeds of 4; ESOINN keeps 4 big clean ones ({sizes} in all)")
+
+
+def test_evolution_improves_its_fitness():
+    """Stage 33 — the genetic algorithm: the best fitness never falls (the elite) and ends well above where it began,
+    the population's diversity is measured every generation and narrows as it converges, crossover and mutations
+    are counted; with labels its nodes become a classifier that gets the held-out points right."""
+    r = _grow({"algorithm": "ga", "labels": False, "shape": {"kind": "blobs", "points": 800, "clusters": 4, "seed": 0},
+               "limits": {"steps": 60, "max_nodes": 40}})
+    gens = r["generations"]
+    best = [g["best"] for g in gens]
+    assert len(gens) == 61 and all(b >= a - 1e-9 for a, b in zip(best, best[1:])) and best[-1] > best[0] + 0.01, best
+    assert gens[-1]["diversity"] < gens[0]["diversity"] and all(g["diversity"] >= 0 for g in gens)
+    rules = {x["code"]: x["value"] for x in r["rules"]}
+    assert rules["crossover"] > 0 and rules["mut_move"] > 0 and rules["improved"] > 0 and rules["elite"] == 120, rules
+    assert r["summary"]["qe"] < 0.15 and r["curve"][-1]["best"] == best[-1] and r["stopped_text"] == "All 60 generations done"
+    lab = _grow({"algorithm": "ga", "shape": {"kind": "blobs", "points": 800, "clusters": 4, "seed": 0},
+                 "limits": {"steps": 40, "max_nodes": 40}})
+    assert lab["summary"]["accuracy"] >= 0.95 and set(lab["network"]["node_labels"]) <= {0, 1, 2, 3}, lab["summary"]
+    print(f"[stage33] evolution: the best fitness {best[0]:.3f} -> {best[-1]:.3f}, never falling; diversity "
+          f"{gens[0]['diversity']:.2f} -> {gens[-1]['diversity']:.2f}; labelled: {lab['summary']['accuracy']:.0%} held out")
+
+
+def test_growth_limits_are_told():
+    """Stage 33 — every limit, when reached, is told (when first and how often) and the stop rules say why the growth
+    stopped; settings out of range, or unknown, are refused in words, in Russian too."""
+    sq = {"algorithm": "gng", "shape": {"kind": "square", "points": 800, "seed": 1}}
+    told = {}
+    r = _grow({**sq, "limits": {"steps": 3000, "max_nodes": 10}})
+    told["max_nodes"] = {x["code"]: x for x in r["limits"]}["max_nodes"]
+    assert r["summary"]["nodes"] == 10 and told["max_nodes"]["first"] == 900, r["limits"]
+    r = _grow({**sq, "limits": {"steps": 3000, "max_edges": 5}})
+    told["max_edges"] = {x["code"]: x for x in r["limits"]}["max_edges"]
+    assert r["summary"]["edges"] <= 5 and told["max_edges"]["count"] > 0
+    r = _grow({**sq, "limits": {"steps": 6000, "min_dist": 0.5}})
+    told["min_dist"] = {x["code"]: x for x in r["limits"]}["min_dist"]
+    W = _np.array(r["network"]["nodes"])
+    gaps = _np.linalg.norm(W[:, None] - W[None], axis=2) + _np.eye(len(W)) * 9
+    assert told["min_dist"]["count"] > 0 and len(W) < 40, (len(W), gaps.min())
+    r = _grow({"algorithm": "soinn", "shape": {"kind": "blobs", "points": 600, "seed": 0}, "limits": {"steps": 3000, "budget": 2}})
+    told["budget"] = {x["code"]: x for x in r["limits"]}["budget"]
+    assert told["budget"]["count"] > 0 and "per period" in told["budget"]["text"]
+    r = _grow({**sq, "limits": {"steps": 50000, "target_error": 0.2}})
+    assert r["stopped"] == "target_error" and r["steps"] < 50000 and r["summary"]["qe"] <= 0.2 and "target error (0.2)" in r["stopped_text"]
+    r = _grow({**sq, "limits": {"steps": 50000, "max_nodes": 10, "patience": 1000}})
+    assert r["stopped"] == "patience" and r["steps"] == 1800, (r["steps"], r["stopped_text"])  # 10 nodes by step 800
+    r = _grow({**sq, "limits": {"steps": 500000, "seconds": 0.5}})
+    assert r["stopped"] == "seconds" and r["steps"] < 500000 and "0.5 s" in r["stopped_text"], r["stopped_text"]
+    wide = _np.random.default_rng(0).normal(size=(400, 512))
+    raw = GC.grow(wide, "gng", limits={"steps": 3000, "memory_mb": 0.05})
+    assert raw["limits"]["memory"]["count"] > 0 and len(raw["nodes"]) == 12, (len(raw["nodes"]), raw["limits"])
+    for body, words in (({"params": {"eps_b": 2}}, "Winner's step must be from 0 to 1, not 2"),
+                        ({"params": {"bogus": 1}}, "Growing neural gas (GNG) has no growth rule 'bogus'"),
+                        ({"limits": {"steps": 0}}, "Steps must be from 1 to 500,000, not 0"),
+                        ({"source": "project"}, "growing on the project's data needs the project's graph")):
+        st, err = _post("/grow", {**sq, **body})
+        assert st == 422 and err["detail"] == words, (st, err)
+    st, err = _asgi("POST", "/grow", json.dumps({**sq, "params": {"eps_b": 2}}).encode(), extra_headers=[(b"accept-language", b"ru")])
+    assert st == 422 and err["detail"] == "Шаг победителя: нужно от 0 до 1, а не 2", err
+    print(f"[stage33] every limit told: {sorted(told)} + memory, target error, no growth and time stop the growth; mistakes in words")
+
+
+def test_growth_replays_streams_and_exports():
+    """Stage 33 — the same seed grows the same network; the live stream sends the data's picture, each snapshot as it is
+    made and the result — the same as one call; the export (NumPy only) runs on its own and grows the very same
+    network again."""
+    body = {"algorithm": "soinn", "shape": {"kind": "moons", "points": 600, "seed": 2}, "limits": {"steps": 4000},
+            "seed": 2, "snapshots": 20}
+    a, b = _grow(body), _grow(body)
+    assert a["network"] == b["network"] and a["history"] == b["history"]
+    st, text = _post_raw_stream("/grow/stream", body)
+    events = [json.loads(line) for line in text.splitlines() if line.strip()]
+    assert st == 200 and events[0]["type"] == "start" and events[-1]["type"] == "done", [e["type"] for e in events][:4]
+    snaps = []
+    for e in events:
+        if e["type"] == "snap":
+            if snaps and snaps[-1]["step"] == e["snap"]["step"]:
+                snaps[-1] = e["snap"]  # the same step again: the newer state (after the final clean-up)
+            else:
+                snaps.append(e["snap"])
+    assert snaps == a["history"] and events[-1]["result"]["network"] == a["network"] and "history" not in events[-1]["result"]
+    meta = events[0]["meta"]
+    assert len(meta["points"]) == 480 and meta["classes"] == ["upper moon", "lower moon"] and meta["held_out"] == 120, meta["classes"]
+    st, ex = _post("/grow/export", body)
+    assert st == 200 and ex["filename"] == "growing_soinn_moons.py" and "torch" not in ex["code"], ex.get("filename")
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, ex["filename"])
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(ex["code"])
+        out = subprocess.run([sys.executable, "-I", path], capture_output=True, text=True, timeout=300)
+    assert out.returncode == 0 and "the same network as in the app: True" in out.stdout, (out.stdout, out.stderr[-2000:])
+    print(f"[stage33] the same seed, the same network; the stream = one call ({len(snaps)} snapshots); "
+          f"the export grows it again: {out.stdout.strip()}")
+
+
+def test_growing_on_project_data():
+    """Stage 33 — a growing network learns from the very rows the project trains on: its training part grows it, the
+    validation part scores the nodes' majority labels; wide rows are standardized and drawn in their main plane; the
+    project file keeps the network."""
+    g = {"nodes": [{"id": "in", "type": "Input", "params": {"shape": [8]}}, {"id": "fc", "type": "Linear", "params": {"out_features": 4}},
+                   {"id": "out", "type": "Output", "params": {}}],
+         "edges": [["in", "fc"], ["fc", "out"]], "train": {"dataset": "blobs", "samples": 800, "num_classes": 4, "seed": 0}}
+    r = _grow({"algorithm": "gng", "source": "project", "project": g, "limits": {"steps": 6000, "max_nodes": 40}})
+    meta = r["meta"]
+    assert meta["dim"] == 8 and meta["projected"] and meta["standardized"] and meta["classes"] == ["0", "1", "2", "3"], meta["classes"]
+    assert meta["held_out"] > 0 and meta["rows"] + meta["held_out"] <= 800 and len(r["network"]["nodes"][0]) == 8
+    assert r["summary"]["accuracy"] > 0.9 and len(r["network"]["standardize"]["mean"]) == 8, r["summary"]
+    with language("ru"):
+        assert GR._num(3.92e-05) == "0,0000392" and GR._num(20000) == "20\u00a0000" and GR._num(0.0151) == "0,0151"
+    pictures = {**g, "nodes": [{"id": "in", "type": "Input", "params": {"shape": [1, 28, 28]}}, {"id": "fl", "type": "Flatten", "params": {}},
+                               {"id": "fc", "type": "Linear", "params": {"out_features": 10}}, {"id": "out", "type": "Output", "params": {}}],
+                "edges": [["in", "fl"], ["fl", "fc"], ["fc", "out"]], "train": {"dataset": "mnist", "samples": 300, "seed": 0}}
+    prep = GR.prepare(GrowRequest.model_validate({"source": "project", "project": pictures}))
+    assert prep.standardize is None and prep.X.shape[1] == 784 and float(prep.X.max()) <= 1.0  # pictures are left as they are
+    assert GR.prepare(GrowRequest.model_validate({"source": "project", "project": pictures, "standardize": True})).standardize is not None
+    project = _project_from(g, name="Растущая сеть")
+    project["growing"] = {"request": {"algorithm": "gng", "source": "project"}, "network": r["network"], "summary": r["summary"]}
+    st, norm = _post("/projects/normalize", project)
+    assert st == 200 and norm["project"]["growing"]["summary"] == r["summary"], st
+    print(f"[stage33] grown on the project's rows (8 numbers, standardized): {r['summary']['nodes']} nodes, "
+          f"{r['summary']['accuracy']:.0%} of the validation rows right; kept in the project")
+
+
 if __name__ == "__main__":
     test_layer_catalog()
     test_build_summary_shapes()
@@ -6722,8 +6944,15 @@ if __name__ == "__main__":
     test_weights_shapes_and_slopes_are_told()
     test_formula_http_stage32()
     test_a_saved_block_comes_back_as_one_layer()
+    test_growing_catalog()
+    test_gng_covers_a_ring()
+    test_soinn_finds_the_clusters_through_noise()
+    test_evolution_improves_its_fitness()
+    test_growth_limits_are_told()
+    test_growth_replays_streams_and_exports()
+    test_growing_on_project_data()
     print(
         "\nALL CHECKS PASSED (v1 + Stage 1 + Stage 2 + Stage 3 + Stage 4 + Stage 5 + Stage 6 "
         "+ Stage 7 + Stage 8 + Stage 9 + Stage 10 offline + Stage 11 + Stage 12 + Stage 13 + Stage 14 "
-        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22 + Stage 23 + Stage 24 + Stage 25 + Stage 26 + Stage 27 + Stage 28 + Stage 29 + Stage 30 + Stage 31 + Stage 32)"
+        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22 + Stage 23 + Stage 24 + Stage 25 + Stage 26 + Stage 27 + Stage 28 + Stage 29 + Stage 30 + Stage 31 + Stage 32 + Stage 33)"
     )

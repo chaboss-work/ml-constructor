@@ -220,7 +220,9 @@ def _formula_class_name(m: FormulaModule) -> str:
     base = "".join(w[:1].upper() + w[1:] for w in words) or "Formula"
     if not base[0].isalpha():
         base = "Formula" + base
-    spec = repr((m.formula, [(c.name, c.trainable, c.min, c.max) for c in m.coeffs]))
+    spec = repr((m.formula, [(c.name, c.trainable, c.min, c.max) for c in m.coeffs],
+                 # Stage 32: its slope of its own and its weights make another class
+                 m.grad_text if m.grad is not None else "", [(w.name, m.dims[w.name], w.init, w.trainable) for w in m.weights]))
     return f"{base[:40]}_{hashlib.sha1(spec.encode('utf-8')).hexdigest()[:6]}"
 
 

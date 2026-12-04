@@ -259,8 +259,9 @@ class ParamDef(BaseModel):
     """One editable parameter of a layer, so the UI can render the right control."""
 
     name: str
-    #: Stage 31 — "formula": f(x) as text; "coeffs": its coefficients (a list of FormulaCoeff)
-    type: Literal["int", "float", "bool", "str", "intlist", "formula", "coeffs"]
+    #: Stage 31 — "formula": f(x) as text; "coeffs": its coefficients (a list of FormulaCoeff); Stage 32 — "weights":
+    #: its weights (a list of FormulaWeight)
+    type: Literal["int", "float", "bool", "str", "intlist", "formula", "coeffs", "weights"]
     default: Any = None
     label: str | None = None
     min: float | None = None
@@ -279,6 +280,16 @@ class FormulaCoeff(BaseModel):
     trainable: bool = False
     min: float | None = None
     max: float | None = None
+
+
+class FormulaWeight(BaseModel):
+    """Stage 32 — a weight of your formula: a vector ``[n]`` or a matrix ``[n, m]`` — each size a number, ``"in"``
+    (the input's features) or ``"out"`` (the layer's output size) —, how it starts, learned or fixed."""
+
+    name: str = Field(min_length=1, max_length=16)
+    shape: list[int | Literal["in", "out"]] = Field(min_length=1, max_length=2)
+    init: Literal["normal", "zeros", "ones"] = "normal"
+    trainable: bool = True
 
 
 class FormulaSpec(BaseModel):
@@ -331,6 +342,12 @@ class FormulaCheckRequest(BaseModel):
     lo: float = Field(default=-10.0, ge=-1e4, le=1e4)
     hi: float = Field(default=10.0, ge=-1e4, le=1e4)
     points: int = Field(default=401, ge=3, le=4001)
+    #: Stage 32 — a slope of its own (empty: the true one), the weights, and for a layer with weights the input's
+    #: features and the output size (0: the input's)
+    grad: str = Field(default="", max_length=2000)
+    weights: list[dict] = Field(default_factory=list)
+    in_dim: int = Field(default=8, ge=1, le=4096)
+    out: int = Field(default=0, ge=0, le=4096)
 
 
 class FormulaProblem(BaseModel):
@@ -338,6 +355,8 @@ class FormulaProblem(BaseModel):
     message: str
     #: where in the formula it goes wrong (from 0), None: not at one place
     pos: int | None = None
+    #: Stage 32 — which part: "formula", "grad" (the slope of its own), "coeffs" or "weights" (None: a check)
+    field: str | None = None
 
 
 class FormulaCheckResult(BaseModel):
@@ -352,6 +371,11 @@ class FormulaCheckResult(BaseModel):
     y: list[float | None] = Field(default_factory=list)
     dy: list[float | None] = Field(default_factory=list)
     warnings: list[FormulaProblem] = Field(default_factory=list)
+    #: Stage 32 — under a slope of its own, dy is it and auto_dy the true slope; a layer with weights draws nothing
+    #: (elementwise False) and says the size of its output
+    auto_dy: list[float | None] | None = None
+    elementwise: bool = True
+    out_dim: int | None = None
 
 
 class CustomLayer(BaseModel):
@@ -363,8 +387,15 @@ class CustomLayer(BaseModel):
     description: str = Field(default="", max_length=300)
     family: str = Field(default="activation", max_length=24)
     parent: str | None = Field(default=None, max_length=40)
-    formula: str = Field(max_length=400)
+    formula: str = Field(default="", max_length=400)
     coeffs: list[FormulaCoeff] = Field(default_factory=list, max_length=8)
+    #: Stage 32 — a slope of its own (empty: the true one), weights and the output size; or a block — a chain of
+    #: layers saved from the graph (kind "block": ``layers`` is ``[{"type", "params"}, ...]``, put in as one block)
+    grad: str = Field(default="", max_length=400)
+    weights: list[FormulaWeight] = Field(default_factory=list, max_length=6)
+    out: int = Field(default=0, ge=0, le=4096)
+    kind: Literal["formula", "block"] = "formula"
+    layers: list[dict] = Field(default_factory=list, max_length=64)
 
 
 # --------------------------------------------------------------------------- #

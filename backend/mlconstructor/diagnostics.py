@@ -40,7 +40,8 @@ MAX_FIXES = 4
 #: problems found only when the modules are made (the plan cannot see them)
 _BUILD_CODES = {"tie_no_embedding", "tie_size"}
 # Stage 31 — your activation's formula (imported here: the layers import the registry, not this module)
-from .formula import FormulaError, check_messages, checks as formula_checks, parse as parse_formula, read_coeffs  # noqa: E402
+from .formula import (FormulaError, check_messages, checks as formula_checks, is_elementwise, parse as parse_formula,  # noqa: E402
+                      parse_grad, probe as formula_probe, read_coeffs, read_weights)
 from .layers.formula import DEFAULT_COEFFS as FORMULA_COEFFS, DEFAULT_FORMULA as FORMULA_DEFAULT  # noqa: E402
 #: problems that concern the whole graph, not one node (a fix may move where they show)
 _GLOBAL_CODES = {"no_input", "several_outputs", "cycle", "duplicate_id"}
@@ -476,7 +477,8 @@ def _fix_reset(exc, c: _Ctx) -> list[dict]:
     if not x or exc.inner is not None or x not in c.by_id:
         return []
     current = c.params(x)
-    ops = [fx.op_set_param(x, k, v) for k, v in c.defaults(x).items() if current.get(k) != v]
+    # Stage 32: a name is yours, not a setting (a block's, an input's): resetting the settings keeps it
+    ops = [fx.op_set_param(x, k, v) for k, v in c.defaults(x).items() if k != "name" and current.get(k) != v]
     return [fx.fix(tr("Reset “{x}” to its default settings", x=x), *ops)] if ops else []
 
 
@@ -862,16 +864,30 @@ def _lint(spec: GraphSpec, plan=None, build=None, task: str | None = None) -> li
                      [fx.set_param(n.id, param, 0.5 if param == "p" else 0.1),
                       fx.set_param(n.id, param, 0.2 if param == "p" else 0.0)], param)
 
-    # Stage 31 — your activation: where it breaks, a dead one, explosive growth
+    # Stage 31 — your activation: where it breaks, a dead one, explosive growth (Stage 32: under its slope of its own;
+    # a layer with weights on random inputs)
     for n in spec.nodes:
         if n.type != "Formula":
             continue
         try:
             coeffs = read_coeffs(n.params.get("coeffs", FORMULA_COEFFS))
-            tree, _used = parse_formula(n.params.get("formula", FORMULA_DEFAULT), coeffs)
-        except FormulaError:
+            weights = read_weights(n.params.get("weights", []), coeffs)
+            tree, _used = parse_formula(n.params.get("formula", FORMULA_DEFAULT), coeffs, weights)
+            grad = parse_grad(n.params.get("grad", ""), coeffs, tree)
+            if is_elementwise(tree):
+                found = formula_checks(tree, coeffs, grad)
+            else:
+                preds = c.preds(n.id)
+                shape = c.shape(preds[0]) if len(preds) == 1 else None
+                if not shape:
+                    continue
+                size = n.params.get("out", 0)
+                in_dim = int(shape[-1])
+                out_dim = int(size) if isinstance(size, int) and not isinstance(size, bool) and size > 0 else in_dim
+                found = formula_probe(tree, coeffs, weights, in_dim, out_dim)
+        except (FormulaError, KeyError, IndexError, ValueError, RuntimeError):
             continue  # told as an error by the build
-        for code, message in check_messages(formula_checks(tree, coeffs)):
+        for code, message in check_messages(found):
             warn(code, f"“{n.id}”: " + message, n.id, [fx.ui("edit_formula", tr("Open the formula editor"))], "formula")
 
     out_id = c.output_node()

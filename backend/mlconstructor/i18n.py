@@ -137,6 +137,7 @@ NOUNS: dict[str, tuple[str, str, str, str, str]] = {
     "window": ("window", "windows", "окно", "окна", "окон"),
     "candle": ("candle", "candles", "свеча", "свечи", "свечей"),
     "gap": ("gap", "gaps", "пропуск", "пропуска", "пропусков"),
+    "feature": ("feature", "features", "признак", "признака", "признаков"),  # Stage 32
 }
 
 

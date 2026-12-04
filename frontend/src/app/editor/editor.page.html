@@ -161,7 +161,7 @@
 
 <div class="layout">
   <!-- ===================== palette ===================== -->
-  <aside class="panel palette">
+  <aside class="panel palette" (scroll)="hideHint()">
     @if (architectures().length) {
       <div class="panel-h"><svg class="ico"><use href="#i-library"></use></svg>{{ T().pal.architectures }}</div>
       <div class="arch-list" [class.flash]="libraryFlash()">
@@ -220,7 +220,9 @@
       </button>
       @for (l of myLayers(); track l.key) {
         <div class="mine-row" [style.--fam]="famVar(l.family)">
-          <button type="button" class="layer-item mine-item" [title]="T().formula.mineTitle(l.formula, l.description)" (click)="addMyLayer(l)">
+          <button type="button" class="layer-item mine-item" (click)="hideHint(); addMyLayer(l)" (mouseenter)="hintMine(l, $event)"
+            (mouseleave)="hideHint()" (focus)="hintMine(l, $event, true)" (blur)="hideHint()"
+            [attr.aria-description]="T().formula.mineTitle(l.formula, l.description)">
             <span class="li-ico"><svg class="ico"><use href="#i-act"></use></svg></span>
             <span class="li-name">{{ l.name }}</span>
             <svg class="ico li-add"><use href="#i-plus"></use></svg>
@@ -241,8 +243,9 @@
       <div class="pg" [style.--fam]="famVar(g.family.key)">
         <div class="pg-h"><span class="pg-dot"></span>{{ famName(g.family.key) }}<span class="pg-n">{{ g.layers.length }}</span></div>
         @for (l of g.layers; track l.type) {
-          <button type="button" class="layer-item" draggable="true" (click)="addNode(l)" (dragstart)="onLayerDragStart(l, $event)"
-            [title]="T().pal.layerTitle(l.doc || l.label)">
+          <button type="button" class="layer-item" draggable="true" (click)="hideHint(); addNode(l)"
+            (dragstart)="hideHint(); onLayerDragStart(l, $event)" (mouseenter)="hintLayer(l, $event)" (mouseleave)="hideHint()"
+            (focus)="hintLayer(l, $event, true)" (blur)="hideHint()" [attr.aria-description]="T().pal.layerTitle(plainDoc(l.doc) || l.label)">
             <span class="li-ico"><svg class="ico"><use [attr.href]="'#i-' + layerIcon(l)"></use></svg></span>
             <span class="li-name">{{ l.label }}</span>
             <svg class="ico li-add"><use href="#i-plus"></use></svg>
@@ -817,7 +820,15 @@
               }
             </div>
             @if (docOpen() && info?.doc) {
-              <div class="doc">{{ info?.doc }}</div>
+              <div class="doc">
+                {{ plainDoc(info?.doc) }}
+                @if (info?.pros) {
+                  <div class="doc-line"><b>{{ T().hint.pros }}.</b> {{ info?.pros }}</div>
+                }
+                @if (info?.use) {
+                  <div class="doc-line"><b>{{ T().hint.use }}.</b> {{ info?.use }}</div>
+                }
+              </div>
             }
             @if (info) {
               @let g = selectedGroups();
@@ -1002,6 +1013,65 @@
             </div>
             <span class="f-help">{{ T().train.epochsHelp }}</span>
           </div>
+          <!-- Stage 31 (addition): the optimizer, from every one the backend has -->
+          <div class="field opt-field">
+            <div class="f-label">{{ T().train.optimizer }}</div>
+            <button type="button" class="opt-pick" [class.on]="optOpen()" aria-haspopup="listbox" [attr.aria-expanded]="optOpen()"
+              [attr.aria-label]="T().train.optimizerAria" (click)="optOpen.set(!optOpen()); hideHint()">
+              <span class="op-name">{{ optimizerInfo()?.name ?? optimizer() }}</span>
+              <svg class="ico op-chev"><use href="#i-chev"></use></svg>
+            </button>
+            @if (optOpen()) {
+              <div class="opt-list" role="listbox" [attr.aria-label]="T().train.optimizer" (keydown.escape)="optOpen.set(false); hideHint()"
+                (scroll)="hideHint()">
+                @for (g of optimizerGroups(); track g.family) {
+                  <div class="opt-fam">{{ T().train.optFamily(g.family) }}</div>
+                  @for (o of g.items; track o.id) {
+                    <button type="button" role="option" class="opt-item" [class.on]="o.id === optimizer()" [attr.aria-selected]="o.id === optimizer()"
+                      [attr.aria-description]="o.summary" (click)="setOptimizer(o)" (mouseenter)="hintOptimizer(o, $event)" (mouseleave)="hideHint()"
+                      (focus)="hintOptimizer(o, $event, true)" (blur)="hideHint()">
+                      <span class="oi-name">{{ o.name }}</span>
+                      <span class="oi-lr">{{ o.lr | number: '1.0-4' : loc() }}</span>
+                    </button>
+                  }
+                }
+              </div>
+            }
+            @if (optimizerInfo(); as o) {
+              <span class="f-help">
+                {{ o.summary }}
+                <button type="button" class="link-btn opt-more-btn" [attr.aria-expanded]="optMore()" (click)="optMore.set(!optMore())">{{ optMore() ? T().train.optLess : T().train.optMore }}</button>
+              </span>
+              @if (optMore()) {
+                <div class="opt-more">
+                  <div class="doc-line"><b>{{ T().hint.pros }}.</b> {{ o.pros }}</div>
+                  <div class="doc-line"><b>{{ T().hint.use }}.</b> {{ o.best_for }}</div>
+                  <div class="doc-line"><b>{{ T().hint.watch }}.</b> {{ o.watch }}</div>
+                </div>
+              }
+              @if (lrAdvice(); as usual) {
+                <span class="f-help opt-lr">
+                  {{ T().train.optUsualLr(numText(usual)) }}
+                  <button type="button" class="link-btn opt-set-lr" (click)="lr.set(usual)">{{ T().train.optSetLr(numText(usual)) }}</button>
+                </span>
+              }
+            }
+          </div>
+          @if (optimizerInfo()?.takes_decay) {
+            <div class="field decay-field">
+              <div class="f-label">{{ T().train.weightDecay }}</div>
+              <div class="seg decay-seg" role="radiogroup" [attr.aria-label]="T().train.weightDecay">
+                @for (v of DECAY_CHOICES; track v) {
+                  <button type="button" role="radio" [attr.aria-checked]="v === weightDecay()" [class.on]="v === weightDecay()"
+                    [title]="v === optimizerInfo()?.decay ? T().train.decayOwn(numText(v)) : numText(v)" (click)="setWeightDecay(v)">{{ v | number: '1.0-4' : loc() }}</button>
+                }
+                @if (!DECAY_CHOICES.includes(weightDecay())) {
+                  <button type="button" class="on">{{ weightDecay() | number: '1.0-4' : loc() }}</button>
+                }
+              </div>
+              <span class="f-help">{{ T().train.decayHelp }}</span>
+            </div>
+          }
           <div class="field">
             <div class="f-label">{{ T().train.lr }}</div>
             <div class="slider-row">
@@ -1193,6 +1263,9 @@
               }
             </div>
           } @else if (diagnosis()?.train_issue; as ti) {
+            @if (ti.message !== analysis()?.train_note) {
+              <div class="callout warn train-issue"><b>{{ ti.title }}.</b> {{ ti.message }}</div>
+            }
             @if (ti.fixes.length) {
               <div class="train-fixes">
                 @for (f of ti.fixes; track $index) {
@@ -2194,5 +2267,22 @@
         }
       </div>
     </div>
+  </div>
+}
+
+<!-- Stage 31 (addition) — the card beside the layer or optimizer under the pointer -->
+@if (hint(); as h) {
+  <div class="hint-card" role="tooltip" [style.left.px]="h.place.left" [style.top.px]="h.place.top" [style.bottom.px]="h.place.bottom">
+    <div class="hc-title">{{ h.title }}</div>
+    <div class="hc-sub">{{ h.sub }}</div>
+    @for (l of h.lines; track $index) {
+      <div class="hc-line" [class.plain]="!l.label">
+        @if (l.label) {
+          <span class="hc-label">{{ l.label }}</span>
+        }
+        <span class="hc-text">{{ l.text }}</span>
+      </div>
+    }
+    <div class="hc-foot">{{ h.foot }}</div>
   </div>
 }

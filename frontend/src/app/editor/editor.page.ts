@@ -1,4 +1,4 @@
-import { CommonModule, registerLocaleData } from '@angular/common';
+import { CommonModule, formatNumber, registerLocaleData } from '@angular/common';
 import localeRu from '@angular/common/locales/ru';
 import {
   Component,
@@ -156,7 +156,20 @@ import {
   wrapInRepeat,
 } from '../core/graph-edit';
 import { History } from '../core/history';
-import type { CandlePredictions, CandleSettings, ColumnMapping, CustomLayer, DataTable, FormulaCoeff } from '../core/graph.models';
+import type { CandlePredictions, CandleSettings, ColumnMapping, CustomLayer, DataTable, FormulaCoeff, OptimizerInfo } from '../core/graph.models';
+import {
+  DECAY_CHOICES,
+  type HintCard,
+  decayOf,
+  groupOptimizers,
+  hintLines,
+  hintPlace,
+  lrFarFrom,
+  optimizerOf,
+  plainDoc,
+  withDecay,
+  withOptimizer,
+} from '../core/optimizers';
 import { DEFAULT_CANDLES, candleSettings as readCandleSettings, candleTableParts, sameCandles } from '../core/candles';
 import {
   checkWiring,
@@ -374,6 +387,7 @@ export function fitNote(o: ConnectionOptions): { text: string; kind: 'ok' | 'ada
     './problems.scss',
     './try.scss',
     './inside.scss',
+    './hints.scss',
   ],
 })
 export class EditorPage {
@@ -634,6 +648,31 @@ export class EditorPage {
   /** a word after My layers changed (saved, removed) */
   mineNotice = signal<string | null>(null);
 
+  // ---- Stage 31 (addition): every optimizer, and the hint card on hover ----
+  readonly DECAY_CHOICES = DECAY_CHOICES;
+  /** a layer's description without the docstring's ``code`` marks */
+  readonly plainDoc = plainDoc;
+  /** every optimizer with its texts in the page's language (GET /optimizers) */
+  optimizers = signal<OptimizerInfo[]>([]);
+  optimizerGroups = computed(() => groupOptimizers(this.optimizers()));
+  /** the optimizer and its weight decay: kept with the training settings the project carries */
+  optimizer = computed(() => optimizerOf(this.trainExtra()));
+  optimizerInfo = computed(() => this.optimizers().find((o) => o.id === this.optimizer()) ?? null);
+  weightDecay = computed(() => decayOf(this.trainExtra(), this.optimizerInfo()));
+  /** the chosen optimizer's usual learning rate, when the one set is ten times or more away from it */
+  lrAdvice = computed(() => {
+    const o = this.optimizerInfo();
+    return o && lrFarFrom(this.lr(), o.lr) ? o.lr : null;
+  });
+  /** the list of optimizers while it is open; the chosen one's full card in the panel */
+  optOpen = signal(false);
+  optMore = signal(false);
+  /** the card beside the layer or optimizer under the pointer (or the keyboard's focus) */
+  hint = signal<HintCard | null>(null);
+  private hintTimer: ReturnType<typeof setTimeout> | null = null;
+  /** how long the pointer rests on an item before its card shows (ms; the keyboard's focus shows it at once) */
+  hintDelay = 350;
+
   // ---- your table as price candles (Stage 30) ----
   /** how the "candles" dataset reads your table (the same table as Your data) */
   candleSettings = signal<CandleSettings>(readCandleSettings(null));
@@ -871,6 +910,7 @@ export class EditorPage {
       next: (ls) => this.layers.set(ls),
       error: (e) => this.layersError.set(this.errMsg(e)),
     });
+    this.loadOptimizers();
     this.api.architectures().subscribe({
       next: (a) => this.architectures.set(a),
       error: () => this.architectures.set([]), // non-fatal: the templates menu just stays hidden
@@ -1421,6 +1461,7 @@ export class EditorPage {
         this.testFraction(),
         this.dataset() === 'custom' || this.dataset() === 'candles' ? this.dataKey() : 0, // Stage 28: your table and its wiring
         this.dataset() === 'candles' ? JSON.stringify(this.candleSettings()) : '', // Stage 30: read as candles
+        this.optimizer(), // Stage 31 (addition): L-BFGS refuses a generative network; the learning rate is judged per optimizer
         this.textData().length,
         this.dataset() === 'text' ? `${this.tokenizer()}:${this.bpeVocab()}` : '', // Stage 29
       ],
@@ -2374,7 +2415,8 @@ export class EditorPage {
   }
 
   runLabel(r: TriedRun): string {
-    const acc = r.acc == null ? '' : r.metric === 'r2' ? `R² ${r.acc.toFixed(3)}` : `${(r.acc * 100).toFixed(1)} %`;
+    const acc = r.acc == null ? ''
+      : r.metric === 'r2' ? `R² ${formatNumber(r.acc, this.loc(), '1.3-3')}` : `${formatNumber(r.acc * 100, this.loc(), '1.1-1')} %`;
     return this.T().tryit.runLabel(r.n, acc);
   }
 
@@ -2566,6 +2608,90 @@ export class EditorPage {
     }
   }
 
+  // ------------------------------------------------------------------ Stage 31 (addition): optimizers, hint cards
+  /** the optimizers and their texts; an older server without them leaves the choice to the project's file */
+  private loadOptimizers(): void {
+    this.api.optimizers().subscribe({ next: (os) => this.optimizers.set(os), error: () => undefined });
+  }
+
+  setOptimizer(o: OptimizerInfo): void {
+    this.trainExtra.update((t) => withOptimizer(t, o));
+    this.optOpen.set(false);
+    this.hideHint();
+  }
+
+  setWeightDecay(v: number): void {
+    this.trainExtra.update((t) => withDecay(t, this.optimizerInfo(), v));
+  }
+
+  /** a number as the page writes it (a learning rate, a weight decay) */
+  numText(v: number): string {
+    return formatNumber(v, this.loc(), '1.0-4');
+  }
+
+  /** the card for a layer of the palette: what it does, its strengths, when to take it */
+  hintLayer(l: LayerInfo, ev: Event, now = false): void {
+    const h = this.T().hint;
+    const fam = this.famName(familyOf(l.category).key);
+    this.showHint({
+      title: l.label,
+      sub: l.label === l.type ? fam : `${l.type} · ${fam}`,
+      lines: [{ label: '', text: plainDoc(l.doc) }, { label: h.pros, text: l.pros ?? '' }, { label: h.use, text: l.use ?? '' }],
+      foot: h.addTip,
+    }, ev, now);
+  }
+
+  /** the card for one of My layers: its formula and description */
+  hintMine(l: CustomLayer, ev: Event, now = false): void {
+    const h = this.T().hint;
+    this.showHint({
+      title: l.name,
+      sub: h.mine,
+      lines: [{ label: '', text: `f(x) = ${l.formula}` }, { label: '', text: l.description }],
+      foot: h.addTip,
+    }, ev, now);
+  }
+
+  /** the card for an optimizer: what it does, its strengths, the tasks it suits, what to watch, its usual rate */
+  hintOptimizer(o: OptimizerInfo, ev: Event, now = false): void {
+    const h = this.T().hint;
+    this.showHint({
+      title: o.name,
+      sub: `torch.optim.${o.torch}`,
+      lines: [
+        { label: '', text: o.summary },
+        { label: h.pros, text: o.pros },
+        { label: h.use, text: o.best_for },
+        { label: h.watch, text: o.watch },
+        { label: h.lr, text: this.numText(o.lr) },
+      ],
+      foot: h.pickTip,
+    }, ev, now);
+  }
+
+  hideHint(): void {
+    this.clearHintTimer();
+    this.hint.set(null);
+  }
+
+  private showHint(card: Omit<HintCard, 'place'>, ev: Event, now: boolean): void {
+    const el = ev.currentTarget as HTMLElement | null;
+    this.clearHintTimer();
+    if (!el) return;
+    const open = () => {
+      this.hintTimer = null;
+      const place = hintPlace(el.getBoundingClientRect(), window.innerWidth, window.innerHeight);
+      this.hint.set({ ...card, lines: hintLines(card.lines), place });
+    };
+    if (now || this.hintDelay <= 0) open();
+    else this.hintTimer = setTimeout(open, this.hintDelay);
+  }
+
+  private clearHintTimer(): void {
+    if (this.hintTimer) clearTimeout(this.hintTimer);
+    this.hintTimer = null;
+  }
+
   // ------------------------------------------------------------------ Stage 26: inside the model
   setEarlyStop(n: number): void {
     this.trainExtra.update((t) => {
@@ -2727,6 +2853,7 @@ export class EditorPage {
     this.lang.set(lang);
     document.documentElement.lang = lang;
     this.api.layers().subscribe({ next: (ls) => this.layers.set(ls), error: () => undefined });
+    this.loadOptimizers(); // their texts in the new language
     this.api.architectures().subscribe({ next: (a) => this.architectures.set(a), error: () => undefined });
     this.api.datasets().subscribe({ next: (ds) => this.datasets.set(ds), error: () => undefined });
     this.scheduleAnalysis(); // the problems, the shapes' notes and the fixes come back in the new language
@@ -2862,6 +2989,12 @@ export class EditorPage {
       case 'device':
         this.device.set(v as 'cpu' | 'cuda' | 'auto');
         break;
+      case 'optimizer': {
+        // Stage 31 (addition): as choosing it does — its weight decay back to its own
+        const o = this.optimizers().find((x) => x.id === String(v));
+        this.trainExtra.update((t) => (o ? withOptimizer(t, o) : { ...t, optimizer: String(v) }));
+        break;
+      }
       default:
         this.trainExtra.update((t) => ({ ...t, [name]: v }));
     }

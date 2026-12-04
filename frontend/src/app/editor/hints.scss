@@ -1,0 +1,193 @@
+// ------------------------------------------------------------------ Stage 31 (addition) — the hint card beside a
+// layer or an optimizer, the optimizer picker and the weight decay in the training settings. Tokens only.
+
+.hint-card {
+  position: fixed;
+  z-index: 900; // above the panels, below the sheets
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(320px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: hidden;
+  padding: var(--sp-3);
+  border: 1px solid var(--border-2);
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-3);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  pointer-events: none;
+  animation: mlc-fade-in var(--dur-1) var(--ease);
+
+  .hc-title {
+    font-size: var(--fs-md);
+    font-weight: var(--fw-semi);
+  }
+
+  .hc-sub {
+    margin-top: -4px;
+    color: var(--text-3);
+    font-family: var(--font-mono);
+    font-size: var(--fs-xs);
+  }
+
+  .hc-line {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .hc-line.plain {
+    color: var(--text-2);
+  }
+
+  .hc-label {
+    color: var(--accent);
+    font-size: var(--fs-xs);
+    font-weight: var(--fw-semi);
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+
+  .hc-foot {
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
+    color: var(--text-3);
+    font-size: var(--fs-xs);
+  }
+}
+
+// ---- the optimizer: a button that opens the list, by family
+
+.opt-pick {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  height: 32px;
+  padding: 0 var(--sp-2) 0 var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color var(--dur-1) var(--ease);
+
+  &:hover,
+  &.on {
+    border-color: var(--accent-line);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--ring);
+  }
+
+  .op-name {
+    font-weight: var(--fw-semi);
+  }
+
+  .op-chev {
+    margin-left: auto;
+    transform: rotate(90deg); // down while the list is shut, up while it is open
+    transition: transform var(--dur-1) var(--ease);
+  }
+
+  &.on .op-chev {
+    transform: rotate(-90deg);
+  }
+}
+
+.opt-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 280px;
+  margin-top: 4px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.opt-fam {
+  padding: 6px 6px 2px;
+  color: var(--text-3);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semi);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.opt-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-height: 28px;
+  padding: 0 var(--sp-2);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    outline: none;
+    background: var(--surface-3);
+  }
+
+  &.on {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: var(--fw-semi);
+  }
+
+  .oi-lr {
+    color: var(--text-3);
+    font-family: var(--font-mono);
+    font-size: var(--fs-xs);
+  }
+}
+
+.opt-more,
+.doc .doc-line,
+.opt-more .doc-line {
+  margin-top: 4px;
+}
+
+.opt-more {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.opt-more-btn,
+.opt-set-lr {
+  margin-left: 4px;
+}
+
+// ---- a training setting the network refuses (L-BFGS and a generative network), told before training
+
+.train-issue {
+  margin-bottom: 6px;
+}
+
+// ---- the weight decay: six values, wrapping on a narrow panel
+
+.decay-seg {
+  flex-wrap: wrap;
+
+  button {
+    flex: 1 0 auto;
+  }
+}

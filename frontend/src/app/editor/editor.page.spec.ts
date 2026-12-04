@@ -13,7 +13,7 @@ import { ApiService } from '../core/api.service';
 import { currentLang } from '../core/i18n';
 import { langInterceptor } from '../core/lang.interceptor';
 import { copyFragment, snap } from '../core/graph-edit';
-import { GraphSpec, LayerInfo, ParamDef } from '../core/graph.models';
+import { GraphSpec, LayerInfo, OptimizerInfo, ParamDef } from '../core/graph.models';
 import { fromProjectFile, toProjectFile, type EditorSnapshot } from '../core/project';
 import { EditorPage } from './editor.page';
 
@@ -35,7 +35,7 @@ const LAYERS: LayerInfo[] = [
   L('Input', 'io', [P('shape', 'intlist', [8]), P('name', 'str', '')]),
   L('Output', 'io'),
   L('Flatten', 'shape'),
-  L('Linear', 'dense', [P('out_features', 'int', 16, { min: 1 }), P('bias', 'bool', true)]),
+  { ...L('Linear', 'dense', [P('out_features', 'int', 16, { min: 1 }), P('bias', 'bool', true)]), pros: 'Linear pros', use: 'Linear use' },
   { ...L('ReLU', 'activation'), formula: { formula: 'max(x, 0)', coeffs: [] } }, // Stage 31: an activation as a formula
   L('Dropout', 'reg', [P('p', 'float', 0.1, { min: 0, max: 1 })]),
   L('Add', 'merge'),
@@ -49,6 +49,19 @@ const LAYERS: LayerInfo[] = [
     P('formula', 'formula', 'x * sigmoid(b * x)'),
     P('coeffs', 'coeffs', [{ name: 'b', value: 1, trainable: true, min: 0.1, max: 5 }]),
   ]),
+];
+
+/** Stage 31 (addition) — the optimizers, as GET /optimizers gives them (a few of the 16). */
+const O = (id: string, name: string, family: OptimizerInfo['family'], lr: number, decay = 0, takes = true): OptimizerInfo => ({
+  id, name, torch: name.replace('-', ''), family, lr, decay, takes_decay: takes,
+  summary: `${id} summary`, pros: `${id} pros`, best_for: `${id} best`, watch: `${id} watch`,
+});
+const OPTS: OptimizerInfo[] = [
+  O('sgd', 'SGD', 'sgd', 0.05),
+  O('adam', 'Adam', 'adam', 0.001),
+  O('adamw', 'AdamW', 'adam', 0.001, 0.01),
+  O('adadelta', 'Adadelta', 'adaptive', 1),
+  O('lbfgs', 'L-BFGS', 'full', 1, 0, false),
 ];
 
 /** Stage 26 — a tiny picture, as the backend sends them (2 × 2, grey). */
@@ -247,6 +260,13 @@ class FakeApi {
     this.layerCalls++;
     return of(LAYERS);
   }
+  optimizerCalls = 0;
+  /** Stage 31 (addition) — what /diagnose says of the training settings (null: nothing) */
+  trainIssue: ((spec: GraphSpec) => unknown) | null = null;
+  optimizers() {
+    this.optimizerCalls++;
+    return of(OPTS);
+  }
   architectures() {
     return of([]);
   }
@@ -272,7 +292,7 @@ class FakeApi {
         if (lin) shapes[out.id] = [Number(lin.params['out_features'])];
       }
     }
-    return of({ ok: !noRows, problems, warnings: [], build: null, train_issue: null, shapes });
+    return of({ ok: !noRows, problems, warnings: [], build: null, train_issue: this.trainIssue ? this.trainIssue(spec) : null, shapes });
   }
   connectionOptions(_spec: GraphSpec, source: string, target: string) {
     return of({
@@ -2172,6 +2192,208 @@ describe('your table wired to the network (Stage 28)', () => {
     expect(issues()[0]).toBe('ошибка: Входы дают 3 признака, а Input принимает 784.');
     expect(fixButtons()[0]).toBe('Задать Input 3');
     expect(text('.ds-train-text')).toBe('1 проблему нужно исправить до обучения: Входы дают 3 признака, а Input принимает 784.');
+    (host.querySelector('.lang-seg button[lang="en"]') as HTMLButtonElement).click();
+    await settle();
+  });
+});
+
+
+describe('optimizers and hint cards (Stage 31 addition)', () => {
+  type Snap = { snapshot(): EditorSnapshot; applySnapshot(s: EditorSnapshot): void; toSpec(): GraphSpec };
+  const page = () => ed as unknown as Snap;
+  const text = (sel: string, scope: ParentNode = host) => (scope.querySelector(sel)?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const texts = (sel: string, scope: ParentNode = host) =>
+    [...scope.querySelectorAll(sel)].map((e) => (e.textContent ?? '').replace(/\s+/g, ' ').trim());
+  const field = (label: string) =>
+    [...host.querySelectorAll('.field')].find((f) => f.querySelector('.f-label')?.textContent?.trim() === label) as HTMLElement | undefined;
+  const optItem = (name: string) =>
+    [...host.querySelectorAll<HTMLButtonElement>('.opt-item')].find((b) => b.querySelector('.oi-name')!.textContent!.trim() === name)!;
+  async function pick(name: string): Promise<void> {
+    if (!host.querySelector('.opt-list')) {
+      (host.querySelector('.opt-pick') as HTMLButtonElement).click();
+      await settle();
+    }
+    optItem(name).click();
+    await settle();
+  }
+
+  it('picks the optimizer from every one by family, shows its card on hover, sends it and keeps it with the project', async () => {
+    ed.hintDelay = 0;
+    const opt = field('Optimizer')!;
+    expect(text('.op-name', opt)).toBe('Adam'); // the backend's default, before anything is chosen
+    expect(text('.f-help', opt)).toBe('adam summary More about it');
+    expect(host.querySelector('.opt-lr')).toBeNull(); // the default 0.01 is ten times Adam's 0.001: no advice
+    (opt.querySelector('.opt-pick') as HTMLButtonElement).click();
+    await settle();
+    expect(texts('.opt-fam')).toEqual(['The Adam family', 'SGD and momentum', 'Adaptive steps', 'All the rows at once']);
+    expect(texts('.opt-item .oi-name')).toEqual(['Adam', 'AdamW', 'SGD', 'Adadelta', 'L-BFGS']);
+    expect(texts('.opt-item .oi-lr')).toEqual(['0.001', '0.001', '0.05', '1', '1']);
+    expect(optItem('Adam').getAttribute('aria-selected')).toBe('true');
+    optItem('AdamW').dispatchEvent(new MouseEvent('mouseenter'));
+    await settle();
+    expect(text('.hint-card .hc-title')).toBe('AdamW');
+    expect(text('.hint-card .hc-sub')).toBe('torch.optim.AdamW');
+    expect(texts('.hint-card .hc-label')).toEqual(['Strengths', 'When to take it', 'Watch out', 'Usual learning rate']);
+    expect(texts('.hint-card .hc-text')).toEqual(['adamw summary', 'adamw pros', 'adamw best', 'adamw watch', '0.001']);
+    expect(text('.hint-card .hc-foot')).toBe('Click to train with it');
+    optItem('AdamW').dispatchEvent(new MouseEvent('mouseleave'));
+    await settle();
+    expect(host.querySelector('.hint-card')).toBeNull();
+    optItem('AdamW').click();
+    await settle();
+    expect(host.querySelector('.opt-list')).toBeNull();
+    expect(text('.op-name')).toBe('AdamW');
+    expect(page().toSpec().train.optimizer).toBe('adamw');
+    expect('weight_decay' in page().toSpec().train).toBe(false); // AdamW's own 0.01
+    const decay = () => field('Weight decay')!;
+    expect(text('.seg button.on', decay())).toBe('0.01');
+    expect(button('0.01', decay()).title).toBe("0.01 — this optimizer's own");
+    button('0.1', decay()).click();
+    await settle();
+    expect(page().toSpec().train.weight_decay).toBe(0.1);
+    button('0', decay()).click();
+    await settle();
+    expect(page().toSpec().train.weight_decay).toBe(0); // a 0 is said, AdamW would take 0.01 otherwise
+    const file = toProjectFile(page().snapshot());
+    expect([file.train.optimizer, file.train.weight_decay]).toEqual(['adamw', 0]);
+    // the chosen one's full card in the panel, without hovering (a touch screen)
+    button('More about it', field('Optimizer')!).click();
+    await settle();
+    expect(texts('.opt-more .doc-line')).toEqual(['Strengths. adamw pros', 'When to take it. adamw best', 'Watch out. adamw watch']);
+    // L-BFGS: no weight decay; its usual rate is 1, far from 0.01 — one click sets it
+    await pick('L-BFGS');
+    expect(field('Weight decay')).toBeUndefined();
+    expect('weight_decay' in page().toSpec().train).toBe(false); // the decay goes back to the new one's own
+    expect(text('.opt-lr')).toBe('It usually starts well at a learning rate of 1. Set 1');
+    (host.querySelector('.opt-set-lr') as HTMLButtonElement).click();
+    await settle();
+    expect(ed.lr()).toBe(1);
+    expect(host.querySelector('.opt-lr')).toBeNull();
+    // a project names its optimizer: it opens with it
+    page().applySnapshot(fromProjectFile(JSON.parse(JSON.stringify({ ...file, train: { ...file.train, optimizer: 'sgd', weight_decay: 0.05 } }))));
+    await settle();
+    expect(text('.op-name')).toBe('SGD');
+    expect(text('.seg button.on', decay())).toBe('0.05');
+    expect(page().toSpec().train.weight_decay).toBe(0.05);
+  });
+
+  it('checks the graph again when the optimizer changes, and tells a refusal before training with its fix', async () => {
+    const ISSUE = {
+      code: 'optimizer_full_loss', severity: 'error', category: 'training', title: 'L-BFGS cannot train a generative network',
+      message: 'it needs the same loss at every evaluation', why: '', todo: '', terms: {}, node_id: null, edge: null, inner: null,
+      param: null, fixes: [{ label: 'Train with AdamW', ops: [{ op: 'set_train', name: 'optimizer', value: 'adamw' }] }],
+    };
+    api.trainIssue = (spec) => (spec.train?.optimizer === 'lbfgs' ? ISSUE : null);
+    await new Promise((r) => setTimeout(r, 520));
+    await pick('L-BFGS');
+    await new Promise((r) => setTimeout(r, 520)); // the live check runs after a pause
+    await settle();
+    expect(api.diagnosed.at(-1)!.train.optimizer).toBe('lbfgs'); // asked again with the new optimizer
+    expect(text('.train-issue')).toBe('L-BFGS cannot train a generative network. it needs the same loss at every evaluation');
+    button('Train with AdamW').click();
+    await settle();
+    expect(text('.op-name')).toBe('AdamW');
+    await new Promise((r) => setTimeout(r, 520));
+    await settle();
+    expect(host.querySelector('.train-issue')).toBeNull();
+    // a project with L-BFGS and a weight decay: the fix chooses AdamW as a click does — its own decay
+    const file = toProjectFile(page().snapshot());
+    page().applySnapshot(fromProjectFile(JSON.parse(JSON.stringify({ ...file, train: { ...file.train, optimizer: 'lbfgs', weight_decay: 0.05 } }))));
+    await new Promise((r) => setTimeout(r, 520));
+    await settle();
+    button('Train with AdamW').click();
+    await settle();
+    expect(page().toSpec().train.optimizer).toBe('adamw');
+    expect('weight_decay' in page().toSpec().train).toBe(false);
+  });
+
+  it('shows a layer\'s card on hover in the palette, after a rest, at once for the keyboard, and in the inspector', async () => {
+    ed.hintDelay = 0;
+    const item = paletteItem('Linear');
+    expect(item.getAttribute('title')).toBeNull(); // the card instead of the browser's title
+    item.dispatchEvent(new MouseEvent('mouseenter'));
+    await settle();
+    expect(text('.hint-card .hc-title')).toBe('Linear');
+    expect(text('.hint-card .hc-sub')).toBe('Dense');
+    expect(texts('.hint-card .hc-label')).toEqual(['Strengths', 'When to take it']);
+    expect(texts('.hint-card .hc-text')).toEqual(['Linear — a test layer', 'Linear pros', 'Linear use']);
+    expect(text('.hint-card .hc-foot')).toBe('Click to add it, or drag it onto the canvas');
+    const card = host.querySelector('.hint-card') as HTMLElement;
+    expect(card.getAttribute('role')).toBe('tooltip');
+    expect(card.style.left).toMatch(/px$/);
+    item.dispatchEvent(new MouseEvent('mouseleave'));
+    await settle();
+    expect(host.querySelector('.hint-card')).toBeNull();
+    // a layer without hints shows what it has
+    paletteItem('Dropout').dispatchEvent(new MouseEvent('mouseenter'));
+    await settle();
+    expect(texts('.hint-card .hc-text')).toEqual(['Dropout — a test layer']);
+    paletteItem('Dropout').dispatchEvent(new MouseEvent('mouseleave'));
+    // with a delay the card waits for the pointer to rest, and a quick pass shows none
+    ed.hintDelay = 40;
+    item.dispatchEvent(new MouseEvent('mouseenter'));
+    await settle();
+    expect(host.querySelector('.hint-card')).toBeNull();
+    item.dispatchEvent(new MouseEvent('mouseleave'));
+    await new Promise((r) => setTimeout(r, 60));
+    await settle();
+    expect(host.querySelector('.hint-card')).toBeNull();
+    item.dispatchEvent(new MouseEvent('mouseenter'));
+    await new Promise((r) => setTimeout(r, 60));
+    await settle();
+    expect(text('.hint-card .hc-title')).toBe('Linear');
+    const before = ed.nodes().length;
+    item.click(); // adding it puts the card away
+    await settle();
+    expect(ed.nodes().length).toBe(before + 1);
+    expect(host.querySelector('.hint-card')).toBeNull();
+    item.dispatchEvent(new FocusEvent('focus')); // the keyboard: at once
+    await settle();
+    expect(text('.hint-card .hc-title')).toBe('Linear');
+    item.dispatchEvent(new FocusEvent('blur'));
+    await settle();
+    expect(host.querySelector('.hint-card')).toBeNull();
+    // one of My layers: its formula and description
+    ed.hintDelay = 0;
+    ed.myLibrary.set([{ key: 'swish', name: 'Swish-β', description: 'a smooth ReLU', family: 'activation', parent: 'SiLU',
+      formula: 'x * sigmoid(b * x)', coeffs: [{ name: 'b', value: 1, trainable: true, min: 0.1, max: 5 }] }]);
+    await settle();
+    const mine = host.querySelector('.mine-item') as HTMLButtonElement;
+    expect(mine.getAttribute('title')).toBeNull();
+    mine.dispatchEvent(new MouseEvent('mouseenter'));
+    await settle();
+    expect([text('.hint-card .hc-title'), text('.hint-card .hc-sub')]).toEqual(['Swish-β', 'One of My layers']);
+    expect(texts('.hint-card .hc-text')).toEqual(['f(x) = x * sigmoid(b * x)', 'a smooth ReLU']);
+    mine.dispatchEvent(new MouseEvent('mouseleave'));
+    await settle();
+    // the inspector: the strengths and when to take it, under what the layer does
+    (host.querySelector('.insp-head button[title="What does this layer do?"]') as HTMLButtonElement).click();
+    await settle();
+    expect(texts('.doc .doc-line')).toEqual(['Strengths. Linear pros', 'When to take it. Linear use']);
+  });
+
+  it('says it in Russian: the families, the card, the decay — and asks the backend for the optimizers again', async () => {
+    ed.hintDelay = 0;
+    const calls = api.optimizerCalls;
+    (host.querySelector('.lang-seg button[lang="ru"]') as HTMLButtonElement).click();
+    await settle();
+    expect(api.optimizerCalls).toBe(calls + 1); // their texts in the new language
+    expect(field('Оптимизатор')).toBeTruthy();
+    (host.querySelector('.opt-pick') as HTMLButtonElement).click();
+    await settle();
+    expect(texts('.opt-fam')).toEqual(['Семейство Adam', 'SGD и импульс', 'Адаптивный шаг', 'Все строки сразу']);
+    expect(texts('.opt-item .oi-lr')).toEqual(['0,001', '0,001', '0,05', '1', '1']);
+    optItem('AdamW').dispatchEvent(new MouseEvent('mouseenter'));
+    await settle();
+    expect(texts('.hint-card .hc-label')).toEqual(['Плюсы', 'Когда брать', 'На что смотреть', 'Обычная скорость обучения']);
+    expect(text('.hint-card .hc-foot')).toBe('Щелчок — учить с ним');
+    optItem('AdamW').click();
+    await settle();
+    expect(text('.seg button.on', field('Затухание весов')!)).toBe('0,01');
+    paletteItem('Linear').dispatchEvent(new MouseEvent('mouseenter'));
+    await settle();
+    expect(text('.hint-card .hc-foot')).toBe('Щелчок — добавить, или перетащите на холст');
+    paletteItem('Linear').dispatchEvent(new MouseEvent('mouseleave'));
     (host.querySelector('.lang-seg button[lang="en"]') as HTMLButtonElement).click();
     await settle();
   });

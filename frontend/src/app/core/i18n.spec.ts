@@ -122,9 +122,9 @@ describe('the language', () => {
 });
 
 describe("the page's template", () => {
-  // the page and, since Stage 27, the data table it opens (Stage 30: and the candles' panel)
+  // the page and, since Stage 27, the data table it opens (Stage 30: and the candles' panel; Stage 33: the growing network)
   const html = (read('app/editor/editor.page.html') + read('app/editor/data-sheet.html') + read('app/editor/candle-panel.html') +
-    read('app/editor/formula-editor.html'))
+    read('app/editor/formula-editor.html') + read('app/editor/growing-panel.html'))
     .replace(/<symbol[\s\S]*?<\/symbol>/g, '')
     .replace(/<!--[\s\S]*?-->/g, '');
 

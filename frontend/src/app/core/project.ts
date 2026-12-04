@@ -12,6 +12,7 @@
 import { tr } from './i18n';
 import { CustomLayer, DataTable, EdgeSetting, EditorEdge, EditorNode, ProjectFile, ProjectNode, TrainCfg } from './graph.models';
 import { isLayer } from './formula';
+import { readSaved, type GrowSaved } from './growing';
 import { tableFromRows } from './table';
 
 export const PROJECT_FORMAT = 'mlconstructor.project';
@@ -73,6 +74,8 @@ export interface EditorSnapshot {
   view: EditorView;
   /** Stage 31 — your own layers kept with the project (none: left out) */
   layers?: CustomLayer[];
+  /** Stage 33 — the growing network kept with the project (none: left out) */
+  growing?: GrowSaved | null;
 }
 
 /** Where the open project lives — decides what "Save" does. */
@@ -108,6 +111,7 @@ export function toProjectFile(s: EditorSnapshot): ProjectFile {
     editor: { view: { ...s.view } },
     data: s.table && s.table.columns.length ? s.table : null,
     ...(s.layers?.length ? { layers: s.layers.map((l) => structuredClone(l)) } : {}), // Stage 31: My layers
+    ...(s.growing ? { growing: structuredClone(s.growing) } : {}), // Stage 33: the growing network
   };
 }
 
@@ -162,6 +166,7 @@ export function fromProjectFile(p: ProjectFile): EditorSnapshot {
     table,
     view,
     ...(Array.isArray(p.layers) && p.layers.some(isLayer) ? { layers: p.layers.filter(isLayer).map((l) => structuredClone(l)) } : {}),
+    ...(readSaved(p.growing) ? { growing: structuredClone(readSaved(p.growing)) } : {}), // Stage 33
   };
 }
 

@@ -998,6 +998,8 @@ export interface ProjectFile {
   data?: DataTable | null;
   /** Stage 31 — your own layers ("My layers") kept with the project. */
   layers?: CustomLayer[];
+  /** Stage 33 — the growing network kept with the project (read through growing.readSaved) */
+  growing?: unknown;
 }
 
 /** Something worth telling the user when a project opens (it still opens). */

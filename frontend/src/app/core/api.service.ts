@@ -3,6 +3,8 @@ import { currentLang } from './i18n/lang';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
+import type { GrowCatalog, GrowEvent, GrowRequestBody } from './growing';
+
 import {
   ArchitectureInfo,
   BuildResult,
@@ -61,6 +63,54 @@ export class ApiService {
   }
 
   /** Stage 31 (addition) — every optimizer the training can use, with what each is good at. */
+  /** Stage 33 — the growing networks: every growth rule and limit with what it does, the shapes, the presets. */
+  growingCatalog(): Observable<GrowCatalog> {
+    return this.http.get<GrowCatalog>(`${API_BASE}/growing`);
+  }
+
+  /** Stage 33 — a grown network as standalone Python (NumPy only). */
+  growExport(req: GrowRequestBody): Observable<ExportResult> {
+    return this.http.post<ExportResult>(`${API_BASE}/grow/export`, req);
+  }
+
+  /** Stage 33 — grow a network live: POST the settings and stream NDJSON events (`start`, a `snap` per snapshot,
+   * `done`), invoking `onEvent` for each. Aborting `signal` stops the growth (the backend stops at its next snapshot).
+   * Rejects with `{status, detail, error}` when the settings or the data are refused. */
+  async growStream(req: GrowRequestBody, onEvent: (e: GrowEvent) => void, signal?: AbortSignal): Promise<void> {
+    const resp = await fetch(`${API_BASE}/grow/stream`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept-Language': currentLang() },
+      body: JSON.stringify(req),
+      signal,
+    });
+    if (!resp.ok || !resp.body) {
+      let detail = '';
+      let error: GraphErrorInfo | undefined;
+      try {
+        const body = await resp.json();
+        detail = typeof body?.detail === 'string' ? body.detail : JSON.stringify(body?.detail ?? '');
+        error = body?.error ?? undefined;
+      } catch {
+        /* no JSON body */
+      }
+      throw { status: resp.status, detail, error };
+    }
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let nl: number;
+      while ((nl = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (line) onEvent(JSON.parse(line) as GrowEvent);
+      }
+    }
+  }
+
   optimizers(): Observable<OptimizerInfo[]> {
     return this.http.get<OptimizerInfo[]>(`${API_BASE}/optimizers`);
   }

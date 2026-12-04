@@ -1,0 +1,430 @@
+// Stage 33 — the growing network's window: the settings on the left (every growth rule and limit with what it does and
+// what it did), the network over the data, the replay, the numbers per step and what the rules did. Tokens only.
+
+// the clusters' (and the labels') colours: the layer families' palette, both themes
+$cluster-colours: (
+  0: --fam-dense,
+  1: --fam-activation,
+  2: --fam-io,
+  3: --fam-sequence,
+  4: --fam-conv,
+  5: --fam-merge,
+  6: --fam-attention,
+  7: --fam-norm,
+);
+
+@each $i, $token in $cluster-colours {
+  .gc#{$i} {
+    --c: var(#{$token});
+  }
+}
+
+.gp {
+  display: grid;
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  gap: var(--sp-4);
+  min-height: 0;
+}
+
+.gp-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  max-height: calc(94vh - 90px);
+  overflow-y: auto;
+  padding-right: var(--sp-2);
+}
+
+.gp-sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--border);
+
+  &:last-child {
+    border-bottom: 0;
+  }
+}
+
+.gp-h {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semi);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+// the four algorithms two by two, a long name on two lines
+.gp-algos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+
+  button {
+    height: auto;
+    min-height: 28px;
+    padding: var(--sp-1) var(--sp-2);
+    line-height: 1.25;
+    white-space: normal;
+    text-align: center;
+  }
+}
+
+.gp-src,
+.gp-colour {
+  align-self: flex-start;
+}
+
+.gp-sum {
+  margin: 0;
+}
+
+.gp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+
+.gp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+
+  .input,
+  .select {
+    width: 100%;
+  }
+}
+
+.gp-wide {
+  grid-column: 1 / -1;
+}
+
+.gp-labels.off {
+  opacity: 0.55;
+}
+
+.gp-std-note {
+  margin: 0;
+}
+
+.gp-set {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-sm);
+
+  &.hit {
+    background: var(--warning-soft);
+  }
+}
+
+.gp-set-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 96px;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.gp-sym {
+  font-size: var(--fs-sm);
+  color: var(--accent);
+}
+
+.gp-lab {
+  font-size: var(--fs-md);
+  color: var(--text);
+}
+
+.gp-num {
+  height: 28px;
+  font-size: var(--fs-sm);
+  text-align: right;
+}
+
+.gp-help {
+  font-size: var(--fs-xs);
+  line-height: var(--lh);
+  color: var(--text-3);
+}
+
+.gp-eff {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+  color: var(--accent);
+}
+
+.gp-hit {
+  color: var(--warning);
+}
+
+.gp-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+  max-height: calc(94vh - 90px);
+  overflow-y: auto;
+}
+
+.gp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.gp-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.gp-live {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: gp-pulse 1s var(--ease) infinite;
+}
+
+@keyframes gp-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+.gp-error,
+.gp-saved-note,
+.gp-too-big {
+  margin: 0;
+}
+
+.gp-view {
+  display: grid;
+  grid-template-columns: minmax(0, 520px) minmax(240px, 1fr);
+  gap: var(--sp-4);
+  align-items: start;
+}
+
+.gp-stage {
+  position: relative;
+}
+
+.gp-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+
+.gp-bg {
+  fill: var(--surface-3);
+}
+
+.gp-pts {
+  fill: var(--c, var(--text-3));
+  opacity: 0.32;
+}
+
+.gp-pt-plain {
+  fill: var(--text-3);
+}
+
+.gp-pt-noise {
+  fill: var(--text-3);
+  opacity: 0.22;
+}
+
+.gp-edges {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1;
+  opacity: 0.75;
+}
+
+.gp-nodes {
+  fill: var(--c, var(--accent));
+  stroke: var(--surface-1);
+  stroke-width: 1;
+}
+
+.gp-unl {
+  fill: var(--text-3);
+}
+
+.gp-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-6);
+  font-size: var(--fs-md);
+  text-align: center;
+  color: var(--text-3);
+}
+
+.gp-info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.gp-replay {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.gp-slider {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.gp-step {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  color: var(--text);
+}
+
+.gp-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+
+  b {
+    font-family: var(--font-mono);
+    color: var(--text);
+  }
+}
+
+.gp-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.gp-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+
+.gp-key {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+
+  i {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--c, var(--text-3));
+  }
+}
+
+.gp-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gp-charts {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--sp-2);
+}
+
+.gp-chart {
+  margin: 0;
+
+  figcaption {
+    font-size: var(--fs-xs);
+    color: var(--text-3);
+  }
+
+  svg {
+    display: block;
+    width: 100%;
+    height: 56px;
+    border-radius: var(--r-sm);
+    background: var(--surface-3);
+  }
+
+  polyline {
+    fill: none;
+    stroke-width: 1.6;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .l-a {
+    stroke: var(--accent);
+  }
+
+  .l-b {
+    stroke: var(--text-3);
+    stroke-dasharray: 3 3;
+  }
+}
+
+.gp-mark {
+  stroke: var(--warning);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.gp-log {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--border);
+}
+
+.gp-log-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.gp-rules,
+.gp-limits {
+  margin: 0;
+  padding-left: var(--sp-4);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+  color: var(--text);
+}
+
+.gp-limits li {
+  color: var(--warning);
+}
+
+.gp-no-limits {
+  margin: 0;
+}
+
+@media (max-width: 1100px) {
+  .gp,
+  .gp-view,
+  .gp-log {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gp-side,
+  .gp-main {
+    max-height: none;
+  }
+}

@@ -192,6 +192,8 @@ import {
 } from '../core/mapping';
 import { CandlePanel } from './candle-panel';
 import { FormulaEditor, issueWords, type FormulaDraft } from './formula-editor';
+import { GrowingPanel } from './growing-panel';
+import type { GrowCatalog, GrowSaved } from '../core/growing';
 import {
   addLayers,
   blockParams,
@@ -386,7 +388,7 @@ export function fitNote(o: ConnectionOptions): { text: string; kind: 'ok' | 'ada
   standalone: true,
   // Stage 22: the design system replaces Ionic's widgets (tokens: src/theme/tokens.css,
   // shared components: src/styles.scss) — the page is plain, themable HTML.
-  imports: [CommonModule, DataSheet, CandlePanel, FormulaEditor],
+  imports: [CommonModule, DataSheet, CandlePanel, FormulaEditor, GrowingPanel],
   templateUrl: './editor.page.html',
   styleUrls: [
     './editor.page.scss',
@@ -655,6 +657,19 @@ export class EditorPage {
   });
   /** the formula editor, while it is open */
   formulaDraft = signal<FormulaDraft | null>(null);
+  /** Stage 33 — the growing network's window, its catalogue (the backend's texts, in the page's language) and the
+   * grown network the project keeps */
+  growOpen = signal(false);
+  growCatalog = signal<GrowCatalog | null>(null);
+  growError = signal<string | null>(null);
+  projectGrowing = signal<GrowSaved | null>(null);
+  /** the graph as training sees it, for growing on the project's rows (null: no Input yet) */
+  growSpec = computed<GraphSpec | null>(() =>
+    this.growOpen() && this.nodes().some((n) => n.type === 'Input' && !n.disabled) ? this.toSpec() : null,
+  );
+  growDataset = computed(() => this.datasets().find((d) => d.id === this.dataset())?.name ?? this.dataset());
+  /** the project's rows are pictures (MNIST, CIFAR-10): a growing network leaves them as they are by default */
+  growImages = computed(() => this.datasets().find((d) => d.id === this.dataset())?.kind === 'real');
   /** the activations that are formulas: what a layer of yours can start from */
   formulaParents = computed(() => this.layers().filter((l) => !!l.formula));
   formulaFamilies = computed(() => FAMILIES.map((f) => ({ key: f.key, name: this.famName(f.key) })));
@@ -1538,6 +1553,7 @@ export class EditorPage {
       table: this.customTable(),
       view: { pan_x: p.x, pan_y: p.y, zoom: this.zoom() },
       ...(this.projectLayers().length ? { layers: this.projectLayers() } : {}), // Stage 31: My layers
+      ...(this.projectGrowing() ? { growing: this.projectGrowing() } : {}), // Stage 33: the growing network
     };
   });
 
@@ -2879,6 +2895,7 @@ export class EditorPage {
     document.documentElement.lang = lang;
     this.api.layers().subscribe({ next: (ls) => this.layers.set(ls), error: () => undefined });
     this.loadOptimizers(); // their texts in the new language
+    if (this.growCatalog()) this.loadGrowCatalog(); // Stage 33: the growth rules' texts too
     this.api.architectures().subscribe({ next: (a) => this.architectures.set(a), error: () => undefined });
     this.api.datasets().subscribe({ next: (ds) => this.datasets.set(ds), error: () => undefined });
     this.scheduleAnalysis(); // the problems, the shapes' notes and the fixes come back in the new language
@@ -3955,6 +3972,29 @@ export class EditorPage {
     this.openFormula({ ...c, mode: 'layer', key: l.key, grad: c.grad ?? '', weights: c.weights ?? [], out: c.out ?? 0 });
   }
 
+  /** Stage 33 — open the growing network's window (its catalogue fetched the first time). */
+  openGrowing(): void {
+    this.growOpen.set(true);
+    if (!this.growCatalog()) this.loadGrowCatalog();
+  }
+
+  closeGrowing(): void {
+    this.growOpen.set(false);
+  }
+
+  private loadGrowCatalog(): void {
+    this.growError.set(null);
+    this.api.growingCatalog().subscribe({
+      next: (c) => this.growCatalog.set(c),
+      error: (e) => this.growError.set(this.errMsg(e)),
+    });
+  }
+
+  /** Stage 33 — the grown network kept with the project (saved with it, like My layers). */
+  keepGrowing(g: GrowSaved): void {
+    this.projectGrowing.set(structuredClone(g));
+  }
+
   closeFormula(): void {
     this.formulaDraft.set(null);
   }
@@ -4835,6 +4875,8 @@ export class EditorPage {
     this.candleSettings.set(readCandleSettings(t.candles)); // Stage 30
     this.projectLayers.set(s.layers ? s.layers.map((l) => structuredClone(l)) : []); // Stage 31: and into this browser's
     if (s.layers?.length) this.keepLibrary(mergeLayers(this.myLibrary(), s.layers));
+    this.projectGrowing.set(s.growing ? structuredClone(s.growing) : null); // Stage 33
+    this.growOpen.set(false);
     this.formulaDraft.set(null);
     this.candlePred.set(null);
     this.candlePredError.set(null);

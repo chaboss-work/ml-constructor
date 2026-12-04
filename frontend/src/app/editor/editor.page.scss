@@ -137,7 +137,8 @@
 }
 
 @media (max-width: 1360px) {
-  .tb-file .lbl {
+  .tb-file .lbl,
+  .grow-btn .lbl {
     display: none;
   }
   .tb-file .btn {

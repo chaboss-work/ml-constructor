@@ -15,6 +15,7 @@ import { langInterceptor } from '../core/lang.interceptor';
 import { copyFragment, snap } from '../core/graph-edit';
 import { GraphSpec, LayerInfo, OptimizerInfo, ParamDef } from '../core/graph.models';
 import { fromProjectFile, toProjectFile, type EditorSnapshot } from '../core/project';
+import type { GrowCatalog, GrowEvent, GrowMeta, GrowRequestBody, GrowResult, GrowSaved, GrowSetting, GrowSnap } from '../core/growing';
 import { EditorPage } from './editor.page';
 
 const P = (name: string, type: ParamDef['type'], dflt: unknown, extra: Partial<ParamDef> = {}): ParamDef => ({
@@ -72,7 +73,76 @@ const OPTS: OptimizerInfo[] = [
 const PIC = { label: '', w: 2, h: 2, c: 1, data: 'AP+AQA==' };
 
 /** The backend, as far as the editor asks it things during these tests. */
+/** Stage 33 — the growing networks' catalogue, as GET /growing gives it (a shortened one). */
+const GS = (key: string, label: string, value: number, lo: number, hi: number, integer = false, rule: string | null = null): GrowSetting => ({
+  key, symbol: key, label, help: `${label}: what it does`, lo, hi, integer, rule, value,
+});
+const GROW_CAT: GrowCatalog = {
+  algorithms: [
+    { id: 'gng', name: 'Growing neural gas (GNG)', summary: 'Starts from two nodes', rules: ['insert', 'edge_died'], limits: { steps: 20000, max_nodes: 100 },
+      params: [GS('lam', 'Insert every', 100, 1, 100000, true, 'insert'), GS('eps_b', "Winner's step", 0.2, 0, 1), GS('max_age', 'Edge lifetime', 50, 1, 100000, true, 'edge_died')] },
+    { id: 'soinn', name: 'SOINN', summary: 'Learns online', rules: ['insert_new'], limits: { steps: 10000, max_nodes: 300 },
+      params: [GS('lam', 'Clean-up every', 100, 1, 100000, true), GS('c', 'Noise bar', 1, 0, 100)] },
+    { id: 'esoinn', name: 'ESOINN', summary: 'SOINN with density', rules: ['insert_new'], limits: { steps: 10000, max_nodes: 300 },
+      params: [GS('k', 'Density contrast', 1, 0, 100)] },
+    { id: 'ga', name: 'Genetic algorithm', summary: 'A population of genomes', rules: ['elite'], limits: { steps: 60, max_nodes: 40 },
+      params: [GS('population', 'Population', 30, 2, 200, true), GS('elite', 'Elite', 2, 0, 50, true, 'elite')] },
+  ],
+  limits: [GS('steps', 'Steps', 20000, 1, 500000, true), GS('max_nodes', 'At most nodes', 100, 2, 2000, true), GS('min_dist', 'Minimum distance', 0, 0, 1e6)],
+  shapes: [{ id: 'ring', name: 'Ring', labelled: false }, { id: 'blobs', name: 'Clusters', labelled: true }],
+  presets: [
+    { id: 'gng-ring', name: 'GNG covers a ring', algorithm: 'gng', shape: { kind: 'ring', points: 1500, noise: 0 }, params: {}, limits: { steps: 20000, max_nodes: 60 } },
+    { id: 'soinn-noise', name: 'SOINN finds the clusters through noise', algorithm: 'soinn', shape: { kind: 'blobs', points: 1000, noise: 0.1, clusters: 4 }, params: {},
+      limits: { steps: 10000, max_nodes: 300 } },
+  ],
+  max_rows: 10000,
+  max_features: 4096,
+};
+const gsnap = (step: number, n: number): GrowSnap => ({
+  step, n, m: n - 1, clusters: 1, qe: 1 / (1 + step / 1000), acc: null, comp: Array(n).fill(0), size: Array(n).fill(0.5), labels: null,
+  nodes: Array.from({ length: n }, (_, i) => [Math.cos(i), Math.sin(i)]), edges: Array.from({ length: n - 1 }, (_, i) => [i, i + 1]),
+});
+
 class FakeApi {
+  /** Stage 33 — what POST /grow/stream and /grow/export were sent, how often the catalogue was asked, a refusal to give */
+  grown: GrowRequestBody[] = [];
+  growExported: GrowRequestBody[] = [];
+  growCatalogCalls = 0;
+  growRefusal: string | null = null;
+  growingCatalog() {
+    this.growCatalogCalls++;
+    return of(structuredClone(GROW_CAT));
+  }
+  async growStream(req: GrowRequestBody, onEvent: (e: GrowEvent) => void): Promise<void> {
+    this.grown.push(structuredClone(req));
+    if (this.growRefusal) throw { status: 422, detail: this.growRefusal };
+    const project = req.source === 'project';
+    const meta: GrowMeta = {
+      algorithm: req.algorithm, name: 'GNG', rows: 1200, total_rows: 1500, held_out: 300, dim: project ? 8 : 2, projected: project, standardized: project,
+      classes: project ? ['0', '1', '2', '3'] : null, points: [[1, 0], [0, 1], [-1, 0]], point_labels: project ? [0, 1, 2] : null,
+      params: req.params, limits: req.limits, seed: req.seed,
+    };
+    onEvent({ type: 'start', meta });
+    for (const sn of [gsnap(0, 2), gsnap(10000, 4), gsnap(20000, 6), gsnap(20000, 5)]) {
+      onEvent({ type: 'snap', snap: project ? { ...sn, labels: sn.nodes.map((_, i) => i % 4) } : sn }); // the project's rows: nodes labelled
+    }
+    const result: GrowResult = {
+      algorithm: req.algorithm, steps: 20000, seconds: 1.2, stopped: 'steps', stopped_text: 'All 20,000 steps done',
+      rules: [{ code: 'insert', value: 3, text: 'Nodes inserted every λ steps: 3', params: ['lam'] },
+        { code: 'edge_died', value: 2, text: 'Edges that grew too old and died: 2', params: ['max_age'] }],
+      limits: [{ code: 'max_nodes', first: 5900, count: 142, limit: 60, text: 'The node limit (60) was reached at step 5,900; insertions skipped: 142' }],
+      curve: [], generations: [], summary: { nodes: 5, edges: 4, clusters: 1, qe: 0.05, accuracy: null },
+      network: { nodes: [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1]], edges: [[0, 1], [1, 2], [2, 3], [3, 4]], node_labels: null, components: [0, 0, 0, 0, 0],
+        size: [1, 1, 1, 1, 1], dim: 2, classes: null, standardize: null },
+      too_big: false, numbers: 10,
+    };
+    onEvent({ type: 'done', result });
+  }
+  growExport(req: GrowRequestBody) {
+    this.growExported.push(structuredClone(req));
+    return of({ ok: true, language: 'python', filename: 'growing_gng_ring.py', code: 'print("grown")\n' });
+  }
+
   diagnosed: GraphSpec[] = [];
   layerCalls = 0;
   predicted: { spec: GraphSpec; run_id: string; input?: unknown[]; image?: unknown[]; row?: unknown[] }[] = [];
@@ -2654,6 +2724,159 @@ describe('your own gradients, layers with weights, a chain as a layer of yours (
     await settle();
     expect(texts('.mine-tools .btn')).toEqual(['В файл', 'Из файла…']);
     (host.querySelector('.lang-seg button[lang="en"]') as HTMLButtonElement).click();
+    await settle();
+  });
+});
+
+describe('a growing network (Stage 33)', () => {
+  type Snap = { snapshot(): EditorSnapshot; applySnapshot(s: EditorSnapshot): void };
+  const page = () => ed as unknown as Snap;
+  const text = (sel: string, scope: ParentNode = host) => (scope.querySelector(sel)?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const texts = (sel: string, scope: ParentNode = host) =>
+    [...scope.querySelectorAll(sel)].map((e) => (e.textContent ?? '').replace(/\s+/g, ' ').trim());
+  const btn = (sel: string) => host.querySelector(sel) as HTMLButtonElement;
+  function change(sel: string, value: string): HTMLInputElement {
+    const el = host.querySelector(sel) as HTMLInputElement;
+    el.value = value;
+    el.dispatchEvent(new Event('change'));
+    return el;
+  }
+  async function openGrowing(): Promise<void> {
+    btn('.grow-btn').click();
+    await settle();
+  }
+  async function grow(): Promise<void> {
+    btn('.gp-grow').click();
+    await settle();
+    await settle();
+  }
+
+  it('opens from the top bar on the first preset, grows live over the data, replays it, tells what each rule and limit did', async () => {
+    await openGrowing();
+    expect(text('.sheet-grow .sheet-h')).toBe('Growing network');
+    expect(texts('.gp-algos button')).toEqual(['Growing neural gas (GNG)', 'SOINN', 'ESOINN', 'Genetic algorithm']);
+    expect(host.querySelector('.gp-algos button.on')?.getAttribute('data-algo')).toBe('gng');
+    expect(texts('.gp-rules-set .gp-lab')).toEqual(['Insert every', "Winner's step", 'Edge lifetime']);
+    expect(text('.gp-rules-set .gp-set[data-key="lam"] .gp-help')).toBe('Insert every: what it does');
+    expect((host.querySelector('.gp-limits-set .gp-set[data-key="max_nodes"] input') as HTMLInputElement).value).toBe('60'); // the preset's
+    expect(host.querySelector('.gp-empty')).toBeTruthy();
+    await grow();
+    expect(api.grown.length).toBe(1);
+    expect(api.grown[0]).toMatchObject({ algorithm: 'gng', source: 'shape', shape: { kind: 'ring', points: 1500 }, project: null, seed: 0, snapshots: 60 });
+    const slider = host.querySelector('.gp-slider') as HTMLInputElement;
+    expect([slider.max, slider.value]).toEqual(['2', '2']); // three snapshots: the last one replaced by the final clean-up
+    expect(text('.gp-step')).toBe('Step 20,000 of 20,000');
+    expect([text('.gp-n b'), text('.gp-m b'), text('.gp-k b')]).toEqual(['5', '4', '1']);
+    expect(host.querySelectorAll('.gp-canvas .gp-nodes').length).toBe(1); // one cluster, one colour
+    expect(host.querySelector('.gp-canvas .gp-edges')?.getAttribute('d')).toMatch(/^M/);
+    expect(text('.gp-set[data-key="lam"] .gp-eff')).toBe('Nodes inserted every λ steps: 3');
+    expect(text('.gp-set[data-key="max_age"] .gp-eff')).toBe('Edges that grew too old and died: 2');
+    expect(host.querySelector('.gp-limits-set .gp-set[data-key="max_nodes"]')?.classList.contains('hit')).toBe(true);
+    expect(text('.gp-set[data-key="max_nodes"] .gp-hit')).toBe('The node limit (60) was reached at step 5,900; insertions skipped: 142');
+    expect(texts('.gp-rules li')).toEqual(['Nodes inserted every λ steps: 3', 'Edges that grew too old and died: 2']);
+    expect(text('.gp-status')).toBe('All 20,000 steps done · 1.2 s');
+    expect(texts('.gp-chart figcaption')).toEqual(['Nodes and edges', 'Quantization error']);
+    expect(text('.gp-notes')).toBe('Points to grow on: 1,200, held out: 300');
+    slider.value = '0';
+    slider.dispatchEvent(new Event('input'));
+    await settle();
+    expect([text('.gp-step'), text('.gp-n b')]).toEqual(['Step 0 of 20,000', '2']);
+    btn('.gp-play').click();
+    await new Promise((r) => setTimeout(r, 400));
+    await settle();
+    expect([text('.gp-step'), text('.gp-play')]).toEqual(['Step 20,000 of 20,000', 'Play']); // played to the end, and stopped
+  });
+
+  it('keeps rules and limits in their ranges, switches algorithms and presets, grows on the project rows', async () => {
+    await openGrowing();
+    expect(change('.gp-set[data-key="lam"] input', '0').value).toBe('1');
+    expect(change('.gp-set[data-key="max_nodes"] input', '5000').value).toBe('2000');
+    expect(change('.gp-noise', '80').value).toBe('50');
+    await settle(); // the page drawn with the kept values (a field's own value is not the proof)
+    btn('.gp-algos button[data-algo="ga"]').click();
+    await settle();
+    expect(texts('.gp-rules-set .gp-lab')).toEqual(['Population', 'Elite']);
+    expect((host.querySelector('.gp-set[data-key="steps"] input') as HTMLInputElement).value).toBe('60'); // its own limits
+    expect((host.querySelector('.gp-noise') as HTMLInputElement).value).toBe('50'); // the data stays as it was
+    await grow();
+    expect([api.grown[api.grown.length - 1].algorithm, api.grown[api.grown.length - 1].shape.noise]).toEqual(['ga', 0.5]);
+    const preset = host.querySelector('.gp-preset') as HTMLSelectElement;
+    preset.value = 'soinn-noise';
+    preset.dispatchEvent(new Event('change'));
+    await settle();
+    expect(host.querySelector('.gp-algos button.on')?.getAttribute('data-algo')).toBe('soinn');
+    expect([(host.querySelector('.gp-noise') as HTMLInputElement).value, (host.querySelector('.gp-clusters') as HTMLInputElement).value]).toEqual(['10', '4']);
+    expect((host.querySelector('.gp-labels input') as HTMLInputElement).disabled).toBe(false); // clusters can label nodes
+    btn('.gp-src-project').click();
+    await settle();
+    expect(text('.gp-project-note')).toContain('The rows training sees');
+    await grow();
+    const sent = api.grown[api.grown.length - 1];
+    expect([sent.source, sent.algorithm, sent.project?.nodes.length, sent.params['c']]).toEqual(['project', 'soinn', 6, 1]);
+    expect(text('.gp-dim')).toBe('Numbers per row: 8 — drawn in the plane they spread most in');
+    expect(texts('.gp-colour button')).toEqual(['Cluster', 'Label']);
+    expect([host.querySelector('.gp-legend'), host.querySelectorAll('.gp-canvas .gp-pts').length]).toEqual([null, 1]); // by cluster: plain points
+    btn('.gp-by-label').click();
+    await settle();
+    expect(texts('.gp-legend .gp-key')).toEqual(['0', '1', '2', '3']);
+    expect(host.querySelectorAll('.gp-canvas .gp-pts').length).toBe(3); // by label: the points by their class too
+  });
+
+  it('keeps the grown network with the project, shows it when the project opens again, and exports Python', async () => {
+    await openGrowing();
+    expect(btn('.gp-keep').disabled).toBe(true); // nothing grown yet
+    await grow();
+    btn('.gp-keep').click();
+    await settle();
+    expect([text('.gp-keep'), btn('.gp-keep').disabled]).toEqual(['Kept in the project', true]);
+    const file = toProjectFile(page().snapshot());
+    const kept = file.growing as GrowSaved;
+    expect([kept.version, kept.settings.algorithm, kept.summary.nodes, kept.snap.n, kept.rules.length]).toEqual([1, 'gng', 5, 5, 2]);
+    ed.closeGrowing();
+    await settle();
+    page().applySnapshot(fromProjectFile(JSON.parse(JSON.stringify(file))));
+    await settle();
+    await openGrowing();
+    expect(host.querySelector('.gp-saved-note')).toBeTruthy();
+    expect([text('.gp-n b'), btn('.gp-keep').disabled, text('.gp-set[data-key="lam"] .gp-eff')]).toEqual(['5', true, 'Nodes inserted every λ steps: 3']);
+    expect([host.querySelector('.gp-slider'), text('.gp-step'), text('.gp-status')]).toEqual([null, 'Step 20,000 of 20,000', 'All 20,000 steps done']);
+    const url = URL as unknown as { createObjectURL?: (b: Blob) => string; revokeObjectURL?: (u: string) => void };
+    const keep = { create: url.createObjectURL, revoke: url.revokeObjectURL, click: HTMLAnchorElement.prototype.click };
+    let name = '';
+    url.createObjectURL = () => 'blob:test';
+    url.revokeObjectURL = () => undefined;
+    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+      name = this.download;
+    };
+    try {
+      btn('.gp-export').click();
+      await settle();
+    } finally {
+      url.createObjectURL = keep.create;
+      url.revokeObjectURL = keep.revoke;
+      HTMLAnchorElement.prototype.click = keep.click;
+    }
+    expect([api.growExported.length, api.growExported[0].algorithm, name]).toEqual([1, 'gng', 'growing_gng_ring.py']);
+  });
+
+  it('tells a refused growth in words, and speaks Russian', async () => {
+    api.growRefusal = "Winner's step must be from 0 to 1, not 2";
+    await openGrowing();
+    await grow();
+    expect(text('.gp-error')).toBe("Did not grow: Winner's step must be from 0 to 1, not 2");
+    api.growRefusal = null;
+    btn('.lang-seg button[lang="ru"]').click();
+    await settle();
+    expect(api.growCatalogCalls).toBe(2); // the growth rules' texts asked again in the new language
+    expect([text('.sheet-grow .sheet-h'), text('.gp-grow'), texts('.gp-h')[0]]).toEqual(['Растущая сеть', 'Растить', 'Алгоритм']);
+    await grow();
+    expect([text('.gp-step'), text('.gp-keep'), text('.gp-export')]).toEqual(['Шаг 20 000 из 20 000', 'Сохранить в проект', 'В Python']);
+    // what the rules and limits did comes from the page's words (the backend's texts were in English here)
+    expect(text('.gp-set[data-key="lam"] .gp-eff')).toBe('Узлов вставлено по правилу «каждые λ шагов»: 3');
+    expect(texts('.gp-limits li')).toEqual(['Лимит узлов (60) достигнут на шаге 5 900; пропущено вставок: 142']);
+    expect(text('.gp-status')).toBe('Пройдены все шаги: 20 000 · 1,2 с');
+    expect(text('.gp-notes')).toBe('Точек для роста: 1 200, отложено: 300');
+    btn('.lang-seg button[lang="en"]').click();
     await settle();
   });
 });

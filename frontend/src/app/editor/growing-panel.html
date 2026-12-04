@@ -1,0 +1,305 @@
+<!-- Stage 33 — the growing network: the algorithm, the data, every growth rule and limit with what it did; the network
+     grown live over the data, replayed with a slider, its numbers per step -->
+@if (settings(); as s) {
+  <div class="gp">
+    <aside class="gp-side">
+      <section class="gp-sec">
+        <div class="gp-h">{{ T().grow.algorithm }}</div>
+        <div class="seg gp-algos" role="radiogroup" [attr.aria-label]="T().grow.algorithm">
+          @for (a of catalog()?.algorithms ?? []; track a.id) {
+            <button type="button" role="radio" [attr.data-algo]="a.id" [attr.aria-checked]="a.id === s.algorithm" [class.on]="a.id === s.algorithm"
+              [disabled]="running()" (click)="chooseAlgorithm(a.id)">{{ a.name }}</button>
+          }
+        </div>
+        @if (algo(); as a) {
+          <p class="f-help gp-sum">{{ a.summary }}</p>
+        }
+        <label class="gp-field">
+          <span class="f-label">{{ T().grow.preset }}</span>
+          <select class="select gp-preset" [disabled]="running()" (change)="usePreset($any($event).target.value); $any($event).target.value = ''">
+            <option value="">{{ T().grow.presetPick }}</option>
+            @for (p of catalog()?.presets ?? []; track p.id) {
+              <option [value]="p.id">{{ p.name }}</option>
+            }
+          </select>
+        </label>
+      </section>
+
+      <section class="gp-sec">
+        <div class="gp-h">{{ T().grow.data }}</div>
+        <div class="seg gp-src" role="radiogroup" [attr.aria-label]="T().grow.data">
+          <button type="button" role="radio" class="gp-src-shape" [class.on]="s.source === 'shape'" [attr.aria-checked]="s.source === 'shape'"
+            [disabled]="running()" (click)="setSource('shape')">{{ T().grow.srcShape }}</button>
+          <button type="button" role="radio" class="gp-src-project" [class.on]="s.source === 'project'" [attr.aria-checked]="s.source === 'project'"
+            [disabled]="running()" (click)="setSource('project')">{{ T().grow.srcProject }}</button>
+        </div>
+        @if (s.source === 'shape') {
+          <div class="gp-grid">
+            <label class="gp-field gp-wide">
+              <span class="f-label">{{ T().grow.shape }}</span>
+              <select class="select gp-shape" [disabled]="running()" (change)="setShape({ kind: $any($event).target.value })">
+                @for (sh of catalog()?.shapes ?? []; track sh.id) {
+                  <option [value]="sh.id" [selected]="sh.id === s.shape.kind">{{ sh.name }}</option>
+                }
+              </select>
+            </label>
+            <label class="gp-field">
+              <span class="f-label">{{ T().grow.points }}</span>
+              <input class="input mono gp-points" type="number" min="50" max="10000" step="50" [value]="s.shape.points" [disabled]="running()"
+                (change)="shapeNumber('points', $event, 50, 10000)" />
+            </label>
+            <label class="gp-field">
+              <span class="f-label">{{ T().grow.noise }}</span>
+              <input class="input mono gp-noise" type="number" min="0" max="50" step="1" [value]="pct(s.shape.noise)" [disabled]="running()"
+                (change)="noisePct($event)" />
+            </label>
+            @if (s.shape.kind === 'blobs') {
+              <label class="gp-field">
+                <span class="f-label">{{ T().grow.clusters }}</span>
+                <input class="input mono gp-clusters" type="number" min="1" max="12" step="1" [value]="s.shape.clusters" [disabled]="running()"
+                  (change)="shapeNumber('clusters', $event, 1, 12)" />
+              </label>
+            }
+            <label class="gp-field">
+              <span class="f-label">{{ T().grow.shapeSeed }}</span>
+              <input class="input mono gp-shape-seed" type="number" min="0" step="1" [value]="s.shape.seed" [disabled]="running()"
+                (change)="shapeNumber('seed', $event, 0, 2147483647)" />
+            </label>
+          </div>
+        } @else {
+          <p class="f-help gp-project-note">{{ project() ? T().grow.srcProjectNote(datasetName()) : T().grow.srcProjectNone }}</p>
+          <label class="switch gp-std" [title]="T().grow.standardizeTitle">
+            <input type="checkbox" [checked]="stdOn()" [disabled]="running()" (change)="setFlag('standardize', $event)" />
+            <span class="track"></span>{{ T().grow.standardize }}
+          </label>
+          @if (imageData()) {
+            <p class="f-help gp-std-note">{{ T().grow.standardizeImages }}</p>
+          }
+        }
+        <label class="switch gp-labels" [class.off]="!canLabel()" [title]="T().grow.labelsTitle">
+          <input type="checkbox" [checked]="s.labels" [disabled]="running() || !canLabel()" (change)="setFlag('labels', $event)" />
+          <span class="track"></span>{{ T().grow.labels }}
+        </label>
+      </section>
+
+      @if (algo(); as a) {
+        <section class="gp-sec gp-rules-set">
+          <div class="gp-h">{{ T().grow.rules }}</div>
+          @for (p of a.params; track p.key) {
+            <div class="gp-set" [attr.data-key]="p.key">
+              <label class="gp-set-row">
+                <span class="gp-sym mono">{{ p.symbol }}</span>
+                <span class="gp-lab">{{ p.label }}</span>
+                <input class="input mono gp-num" type="number" [min]="p.lo" [max]="p.hi" [step]="p.integer ? 1 : 'any'" [value]="s.params[p.key]"
+                  [title]="T().grow.range((p.lo | number : '1.0-6' : loc()) ?? '', (p.hi | number : '1.0-6' : loc()) ?? '')" [disabled]="running()"
+                  (change)="setParam(p, $event)" />
+              </label>
+              <div class="gp-help">{{ p.help }}</div>
+              @if (effectOf(p.key); as e) {
+                <div class="gp-eff">{{ e }}</div>
+              }
+            </div>
+          }
+        </section>
+      }
+
+      <section class="gp-sec gp-limits-set">
+        <div class="gp-h">{{ T().grow.limits }}</div>
+        @for (d of catalog()?.limits ?? []; track d.key) {
+          <div class="gp-set" [attr.data-key]="d.key" [class.hit]="!!hitOf(d.key)">
+            <label class="gp-set-row">
+              <span class="gp-sym mono">{{ d.symbol }}</span>
+              <span class="gp-lab">{{ d.label }}</span>
+              <input class="input mono gp-num" type="number" [min]="d.lo" [max]="d.hi" [step]="d.integer ? 1 : 'any'" [value]="s.limits[d.key]"
+                [title]="T().grow.range((d.lo | number : '1.0-6' : loc()) ?? '', (d.hi | number : '1.0-6' : loc()) ?? '')" [disabled]="running()"
+                (change)="setLimit(d, $event)" />
+            </label>
+            <div class="gp-help">{{ d.help }}</div>
+            @if (hitOf(d.key); as h) {
+              <div class="gp-eff gp-hit">{{ h }}</div>
+            }
+          </div>
+        }
+      </section>
+
+      <section class="gp-sec">
+        <div class="gp-h">{{ T().grow.run }}</div>
+        <div class="gp-grid">
+          <label class="gp-field" [title]="T().grow.seedTitle">
+            <span class="f-label">{{ T().grow.seed }}</span>
+            <input class="input mono gp-seed" type="number" min="0" step="1" [value]="s.seed" [disabled]="running()" (change)="setRun('seed', $event)" />
+          </label>
+          <label class="gp-field" [title]="T().grow.snapshotsTitle">
+            <span class="f-label">{{ T().grow.snapshots }}</span>
+            <input class="input mono gp-snaps" type="number" min="2" max="200" step="1" [value]="s.snapshots" [disabled]="running()"
+              (change)="setRun('snapshots', $event)" />
+          </label>
+        </div>
+      </section>
+    </aside>
+
+    <div class="gp-main">
+      <div class="gp-bar">
+        @if (running()) {
+          <button type="button" class="btn danger gp-stop" [title]="T().grow.stopTitle" (click)="stop()">
+            <svg class="ico"><use href="#i-x"></use></svg>{{ T().grow.stop }}
+          </button>
+        } @else {
+          <button type="button" class="btn primary gp-grow" [disabled]="!growable()" [title]="T().grow.growTitle" (click)="grow()">
+            <svg class="ico"><use href="#i-play"></use></svg>{{ T().grow.grow }}
+          </button>
+        }
+        <button type="button" class="btn sm gp-export" [disabled]="running() || exporting()" [title]="T().grow.exportTitle" (click)="exportPy()">
+          <svg class="ico"><use href="#i-code"></use></svg>{{ T().grow.export }}
+        </button>
+        <button type="button" class="btn sm gp-keep" [disabled]="running() || !result() || keptNow()" [title]="T().grow.keepTitle" (click)="keep()">
+          <svg class="ico"><use href="#i-save"></use></svg>{{ keptNow() ? T().grow.kept : T().grow.keep }}
+        </button>
+        <span class="gp-status">
+          @if (running()) {
+            <span class="gp-live"></span>{{ T().grow.growing }}
+          } @else if (result(); as r) {
+            {{ stoppedText() }}
+            @if (r.seconds) {
+              · {{ T().grow.took((r.seconds | number : '1.0-1' : loc()) ?? '') }}
+            }
+          }
+        </span>
+      </div>
+      @if (error(); as e) {
+        <div class="callout err gp-error">{{ e }}</div>
+      }
+      @if (fromProject()) {
+        <div class="callout info gp-saved-note">{{ T().grow.savedNote }}</div>
+      }
+      @if (result()?.too_big) {
+        <div class="callout warn gp-too-big">{{ T().grow.tooBig((result()?.numbers | number : undefined : loc()) ?? '') }}</div>
+      }
+
+      <div class="gp-view">
+        <div class="gp-stage">
+          <svg class="gp-canvas" [attr.viewBox]="'0 0 ' + SIZE + ' ' + SIZE" role="img" [attr.aria-label]="T().grow.title">
+            <rect class="gp-bg" x="0" y="0" [attr.width]="SIZE" [attr.height]="SIZE" />
+            @for (g of pointPaths(); track g.c) {
+              <path [attr.class]="'gp-pts ' + (g.c === -2 ? 'gp-pt-plain' : g.c === -1 ? 'gp-pt-noise' : 'gc' + g.c)" [attr.d]="g.d" />
+            }
+            <path class="gp-edges" [attr.d]="edgesD()" />
+            @for (g of nodePaths(); track g.c) {
+              <path [attr.class]="'gp-nodes ' + (g.c < 0 ? 'gp-unl' : 'gc' + g.c)" [attr.d]="g.d" />
+            }
+          </svg>
+          @if (!history().length && !running()) {
+            <div class="gp-empty">{{ T().grow.empty }}</div>
+          }
+        </div>
+
+        <div class="gp-info">
+          @if (history().length) {
+            @if (history().length > 1) {
+              <div class="gp-replay">
+                <button type="button" class="btn sm gp-play" [disabled]="running()" [title]="T().grow.replayTitle"
+                  (click)="playing() ? pause() : play()">{{ playing() ? T().grow.pause : T().grow.play }}</button>
+                <input class="range gp-slider" type="range" min="0" [max]="history().length - 1" [value]="index()" [style.--pct]="sliderPct()"
+                  [title]="T().grow.replayTitle" (input)="seek($event)" />
+              </div>
+            }
+            <div class="gp-step">{{ stepText() }}</div>
+            @if (snap(); as sn) {
+              <div class="gp-stats">
+                <span class="gp-stat gp-n">{{ T().grow.nodes }} <b>{{ sn.n | number : undefined : loc() }}</b></span>
+                <span class="gp-stat gp-m">{{ T().grow.edges }} <b>{{ sn.m | number : undefined : loc() }}</b></span>
+                <span class="gp-stat gp-k">{{ T().grow.clustersN }} <b>{{ sn.clusters | number : undefined : loc() }}</b></span>
+                <span class="gp-stat gp-qe" [title]="T().grow.errorTitle">{{ T().grow.error }} <b>{{ sn.qe | number : '1.0-4' : loc() }}</b></span>
+                @if (sn.acc != null) {
+                  <span class="gp-stat gp-acc" [title]="T().grow.accuracyTitle">{{ T().grow.accuracy }} <b>{{ sn.acc * 100 | number : '1.0-1' : loc() }} %</b></span>
+                }
+                @if (sn.best != null) {
+                  <span class="gp-stat gp-best">{{ T().grow.best }} <b>{{ sn.best | number : '1.0-4' : loc() }}</b></span>
+                  <span class="gp-stat gp-div">{{ T().grow.diversity }} <b>{{ sn.diversity | number : '1.0-3' : loc() }}</b></span>
+                }
+              </div>
+            }
+            @if (hasLabels()) {
+              <div class="gp-row">
+                <span class="f-label">{{ T().grow.colourBy }}</span>
+                <div class="seg gp-colour" role="radiogroup" [attr.aria-label]="T().grow.colourBy">
+                  <button type="button" role="radio" class="gp-by-cluster" [class.on]="colourBy() === 'cluster'" [attr.aria-checked]="colourBy() === 'cluster'"
+                    (click)="colourBy.set('cluster')">{{ T().grow.byCluster }}</button>
+                  <button type="button" role="radio" class="gp-by-label" [class.on]="colourBy() === 'label'" [attr.aria-checked]="colourBy() === 'label'"
+                    (click)="colourBy.set('label')">{{ T().grow.byLabel }}</button>
+                </div>
+              </div>
+            }
+            @if (legend().length) {
+              <div class="gp-legend">
+                @for (l of legend(); track $index) {
+                  <span class="gp-key"><i [attr.class]="'gc' + l.c"></i>{{ l.name }}</span>
+                }
+              </div>
+            }
+            @if (meta(); as m) {
+              <div class="f-help gp-notes">
+                @if (s.source === 'shape' && !m.projected) {
+                  @if (m.held_out) {
+                    {{ T().grow.rowsShape((m.rows | number : undefined : loc()) ?? '', (m.held_out | number : undefined : loc()) ?? '') }}
+                  } @else {
+                    {{ T().grow.rowsOnly((m.rows | number : undefined : loc()) ?? '', (m.total_rows | number : undefined : loc()) ?? '') }}
+                  }
+                } @else {
+                  {{ T().grow.rowsNote((m.rows | number : undefined : loc()) ?? '', (m.total_rows | number : undefined : loc()) ?? '',
+                    (m.held_out | number : undefined : loc()) ?? '') }}
+                }
+                @if (m.projected) {
+                  <span class="gp-dim">{{ T().grow.dimNote((m.dim | number : undefined : loc()) ?? '') }}</span>
+                }
+                @if (m.standardized) {
+                  <span>{{ T().grow.standardized }}</span>
+                }
+              </div>
+            }
+            @if (charts().length) {
+              <div class="gp-charts">
+                @for (c of charts(); track c.key) {
+                  <figure class="gp-chart" [attr.data-chart]="c.key">
+                    <figcaption>{{ c.title }}</figcaption>
+                    <svg [attr.viewBox]="'0 0 ' + CHART_W + ' ' + CHART_H" preserveAspectRatio="none">
+                      @for (l of c.lines; track $index) {
+                        <polyline [attr.class]="l.cls" [attr.points]="l.points" />
+                      }
+                      <line class="gp-mark" [attr.x1]="markerX()" [attr.x2]="markerX()" y1="0" [attr.y2]="CHART_H" />
+                    </svg>
+                  </figure>
+                }
+              </div>
+            }
+          }
+        </div>
+      </div>
+
+      @if (result(); as r) {
+        <div class="gp-log">
+          <div class="gp-log-col">
+            <div class="gp-h">{{ T().grow.effects }}</div>
+            <ul class="gp-rules">
+              @for (x of ruleList(); track x.code) {
+                <li [attr.data-code]="x.code">{{ x.text }}</li>
+              }
+            </ul>
+          </div>
+          <div class="gp-log-col">
+            <div class="gp-h">{{ T().grow.reached }}</div>
+            @if (limitList().length) {
+              <ul class="gp-limits">
+                @for (x of limitList(); track x.code) {
+                  <li [attr.data-code]="x.code">{{ x.text }}</li>
+                }
+              </ul>
+            } @else {
+              <p class="f-help gp-no-limits">{{ T().grow.noneReached }}</p>
+            }
+          </div>
+        </div>
+      }
+    </div>
+  </div>
+}

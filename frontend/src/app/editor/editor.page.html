@@ -70,6 +70,7 @@
   <symbol id="i-space-h" viewBox="0 0 24 24"><path d="M3 4v16M21 4v16" /><rect x="9" y="7" width="6" height="10" rx="1" /></symbol>
   <!-- Stage 25: Try it -->
   <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="4" /><circle cx="12" cy="12" r="0.8" /></symbol>
+  <symbol id="i-grow" viewBox="0 0 24 24"><path d="M12 14l-6-5M12 14l6-4M12 14l-1 6M6 9l-2-4M18 10l3-3" /><circle cx="12" cy="14" r="2.2" /><circle cx="6" cy="9" r="1.7" /><circle cx="18" cy="10" r="1.7" /><circle cx="11" cy="20.5" r="1.5" /><circle cx="4" cy="4.6" r="1.1" /><circle cx="21" cy="6.6" r="1.1" /></symbol>
 </svg>
 
 <!-- ====================================================== the top bar -->
@@ -138,6 +139,11 @@
         <svg class="ico"><use [attr.href]="'#i-' + themeIcon(m)"></use></svg>
       </button>
     }
+  </div>
+  <div class="tb-grow">
+    <button type="button" class="btn grow-btn" [class.on]="growOpen()" (click)="openGrowing()" [title]="T().grow.openTitle">
+      <svg class="ico"><use href="#i-grow"></use></svg><span class="lbl">{{ T().grow.open }}</span>
+    </button>
   </div>
   <div class="tb-run">
     <button type="button" class="btn" [disabled]="busy() || !nodes().length" (click)="onBuild()"
@@ -2041,6 +2047,25 @@
       <div class="sheet-body">
         <mlc-formula-editor [T]="T()" [lang]="lang()" [draft]="fd" [parents]="formulaParents()" [families]="formulaFamilies()"
           (saved)="saveFormulaLayer($event)" (applied)="applyFormula($event)" (closed)="closeFormula()" />
+      </div>
+    </div>
+  </div>
+}
+
+<!-- ============ Stage 33: the growing network ============ -->
+@if (growOpen()) {
+  <div class="overlay" (click)="closeGrowing()">
+    <div class="sheet sheet-grow" (click)="$event.stopPropagation()">
+      <div class="sheet-h">
+        <span><svg class="ico"><use href="#i-grow"></use></svg>{{ T().grow.title }}</span>
+        <button type="button" class="btn ghost sm icon" [title]="T().grow.close" (click)="closeGrowing()"><svg class="ico"><use href="#i-x"></use></svg></button>
+      </div>
+      <div class="sheet-body">
+        @if (growError(); as e) {
+          <div class="callout err grow-error">{{ e }}</div>
+        }
+        <mlc-growing-panel [T]="T()" [lang]="lang()" [catalog]="growCatalog()" [saved]="projectGrowing()" [project]="growSpec()"
+          [datasetName]="growDataset()" [imageData]="growImages()" (kept)="keepGrowing($event)" (closed)="closeGrowing()" />
       </div>
     </div>
   </div>

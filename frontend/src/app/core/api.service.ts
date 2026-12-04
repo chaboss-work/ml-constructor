@@ -20,6 +20,7 @@ import {
   HealthInfo,
   RunResult,
   LayerInfo,
+  OptimizerInfo,
   ProjectFile,
   ProjectLoadResult,
   ProjectSaveResult,
@@ -57,6 +58,11 @@ export class ApiService {
 
   layers(): Observable<LayerInfo[]> {
     return this.http.get<LayerInfo[]>(`${API_BASE}/layers`);
+  }
+
+  /** Stage 31 (addition) — every optimizer the training can use, with what each is good at. */
+  optimizers(): Observable<OptimizerInfo[]> {
+    return this.http.get<OptimizerInfo[]>(`${API_BASE}/optimizers`);
   }
 
   build(spec: GraphSpec): Observable<BuildResult> {

@@ -28,6 +28,30 @@ export interface LayerInfo {
   inputs?: string[];
   /** Stage 31 — an activation as a formula: what "create a layer from…" starts with */
   formula?: FormulaSpec | null;
+  /** Stage 31 (addition) — the hint on hover: what the layer is good at, and when to take it */
+  pros?: string;
+  use?: string;
+}
+
+/** Stage 31 (addition) — the optimizers' families: SGD and momentum, the Adam family, adaptive steps, and the
+ * methods that learn from all the rows at once (Rprop, L-BFGS). */
+export type OptimizerFamily = 'sgd' | 'adam' | 'adaptive' | 'full';
+
+/** Stage 31 (addition) — an optimizer for the training settings (mirrors schema.OptimizerInfo): the torch class, a
+ * learning rate it usually starts well with, its default weight decay, and what it does, its strengths, the tasks
+ * it suits and what to watch out for, in the page's language. */
+export interface OptimizerInfo {
+  id: string;
+  name: string;
+  torch: string;
+  family: OptimizerFamily;
+  lr: number;
+  decay: number;
+  takes_decay: boolean;
+  summary: string;
+  pros: string;
+  best_for: string;
+  watch: string;
 }
 
 /** Stage 31 — a coefficient of your formula: its value (a learned one starts there), learned with the network or
@@ -250,6 +274,10 @@ export interface TrainCfg {
   bpe_vocab?: number;
   /** Stage 26 — early stopping: stop when the held-out loss has not improved for this many epochs (0 = off). */
   early_stop?: number;
+  /** Stage 31 (addition) — the optimizer (see GET /optimizers; the backend's default is "adam") and its weight
+   * decay (null: the optimizer's own — 0.01 for AdamW, else 0). */
+  optimizer?: string;
+  weight_decay?: number | null;
   /** Stage 28 — your data as a table, and which of its columns feed the Input and which is the target. */
   table?: DataTable | null;
   mapping?: ColumnMapping | null;

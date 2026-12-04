@@ -223,7 +223,7 @@
           <button type="button" class="layer-item mine-item" (click)="hideHint(); addMyLayer(l)" (mouseenter)="hintMine(l, $event)"
             (mouseleave)="hideHint()" (focus)="hintMine(l, $event, true)" (blur)="hideHint()"
             [attr.aria-description]="T().formula.mineTitle(l.formula, l.description)">
-            <span class="li-ico"><svg class="ico"><use href="#i-act"></use></svg></span>
+            <span class="li-ico"><svg class="ico"><use [attr.href]="l.kind === 'block' ? '#i-block' : '#i-act'"></use></svg></span>
             <span class="li-name">{{ l.name }}</span>
             <svg class="ico li-add"><use href="#i-plus"></use></svg>
           </button>
@@ -238,6 +238,14 @@
       @if (mineNotice()) {
         <div class="f-help mine-notice">{{ mineNotice() }}</div>
       }
+      <!-- Stage 32: My layers as a file, to keep or to share -->
+      <div class="mine-tools">
+        <button type="button" class="btn ghost sm mine-export" [title]="T().library.exportTitle" (click)="exportLibrary()">{{ T().library.export }}</button>
+        <label class="btn ghost sm mine-import" [title]="T().library.importTitle">
+          {{ T().library.import }}
+          <input type="file" accept=".json,application/json" (change)="onLibraryFile($event)" hidden />
+        </label>
+      </div>
     </div>
     @for (g of paletteGroups(); track g.family.key) {
       <div class="pg" [style.--fam]="famVar(g.family.key)">
@@ -489,6 +497,10 @@
           <button type="button" class="ctx-item" role="menuitem" [disabled]="!!wrapReasonText()"
             [title]="wrapReasonText() || T().menu.wrapTitle" (click)="closeMenu(); wrapSelection()">
             <span class="ctx-ico"><svg class="ico"><use href="#i-block"></use></svg></span>{{ T().menu.wrap }}<kbd>Ctrl+G</kbd>
+          </button>
+          <button type="button" class="ctx-item ctx-save-layer" role="menuitem" [disabled]="!!wrapReasonText()"
+            [title]="wrapReasonText() || T().block.saveTitle" (click)="closeMenu(); saveAsLayer()">
+            <span class="ctx-ico"><svg class="ico"><use href="#i-save"></use></svg></span>{{ T().block.save }}
           </button>
           <button type="button" class="ctx-item" role="menuitem" [disabled]="!!disableReason()" [title]="disableReason() || ''"
             (click)="closeMenu(); toggleDisable()">
@@ -1892,11 +1904,22 @@
         <div class="f-label">{{ p.label || p.name }}</div>
         <input class="input mono insp-formula" spellcheck="false" [attr.aria-label]="p.label || p.name" [value]="paramValue(params, p)"
           (input)="setP(node, inner, p, $any($event).target.value)" />
-        @if (formulaIssueOf(params); as msg) {
+        @if (formulaIssueOf(params, p.name); as msg) {
           <span class="f-help t-err insp-formula-issue">{{ msg }}</span>
         }
-        @if (inner == null) {
+        @if (inner == null && p.name === 'formula') {
           <button type="button" class="btn sm insp-formula-edit" (click)="editNodeFormulaById(node)">{{ T().formula.openEditor }}</button>
+        }
+      </div>
+    }
+    @case ('weights') {
+      <div class="field">
+        <div class="f-label">{{ p.label || p.name }}</div>
+        @if (weightsLine(params); as line) {
+          <div class="f-help mono insp-weights">{{ line }}</div>
+        }
+        @if (inner == null) {
+          <button type="button" class="btn sm insp-weights-edit" (click)="editNodeFormulaById(node)">{{ T().formula.openEditor }}</button>
         }
       </div>
     }
@@ -1974,6 +1997,40 @@
 </ng-template>
 
 <!-- ============ a layer of your own: the formula editor (Stage 31) ============ -->
+@if (blockDraft(); as bd) {
+  <!-- Stage 32 — a chain saved as a layer of yours -->
+  <div class="overlay" (click)="closeBlock()">
+    <div class="sheet sheet-block" (click)="$event.stopPropagation()">
+      <div class="sheet-h">
+        <span><svg class="ico"><use href="#i-block"></use></svg>{{ bd.mode === 'edit' ? T().block.edit : T().block.title }}</span>
+        <button type="button" class="btn ghost sm icon" [title]="T().block.cancel" (click)="closeBlock()"><svg class="ico"><use href="#i-x"></use></svg></button>
+      </div>
+      <div class="sheet-body block-body">
+        <label class="field">
+          <span class="f-label">{{ T().block.name }}</span>
+          <input class="input block-name" [value]="bd.name" [placeholder]="T().block.namePh" (input)="setBlockDraft({ name: $any($event).target.value })" />
+        </label>
+        <label class="field">
+          <span class="f-label">{{ T().block.description }}</span>
+          <input class="input block-desc" [value]="bd.description" [placeholder]="T().block.descriptionPh"
+            (input)="setBlockDraft({ description: $any($event).target.value })" />
+        </label>
+        <div class="f-help mono block-chain">{{ T().block.chain(chainText(bd.layers)) }}</div>
+        @if (bd.mode === 'new') {
+          <label class="switch block-replace">
+            <input type="checkbox" [checked]="bd.replace" (change)="setBlockDraft({ replace: $any($event).target.checked })" />
+            <span class="track"></span><span>{{ T().block.replace }}</span>
+          </label>
+        }
+        <div class="block-actions">
+          <button type="button" class="btn primary sm block-keep" [disabled]="!bd.name.trim()" (click)="keepBlock()">{{ T().block.keep }}</button>
+          <button type="button" class="btn ghost sm block-cancel" (click)="closeBlock()">{{ T().block.cancel }}</button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
 @if (formulaDraft(); as fd) {
   <div class="overlay" (click)="closeFormula()">
     <div class="sheet sheet-formula" (click)="$event.stopPropagation()">

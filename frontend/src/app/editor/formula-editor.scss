@@ -1,4 +1,5 @@
-// Stage 31 — the formula editor: the fields, the coefficients, f and f' drawn, the checks. Tokens only.
+// Stage 31 — the formula editor: the fields, the coefficients, f and f' drawn, the checks; Stage 32 — weights, a slope
+// of its own, the sizes. Tokens only.
 
 .fe {
   display: flex;
@@ -8,7 +9,7 @@
 
 .fe-top {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -24,7 +25,8 @@
   }
 }
 
-.fe-formula {
+.fe-formula,
+.fe-grad {
   font-size: var(--fs-md);
 
   &.bad {
@@ -65,7 +67,7 @@
 .fe-ch,
 .fe-c {
   display: grid;
-  grid-template-columns: 70px 90px minmax(80px, 1fr) 64px 72px 72px;
+  grid-template-columns: 70px 90px minmax(80px, 1fr) 64px 72px 72px auto;
   gap: 6px;
   align-items: center;
 }
@@ -114,6 +116,10 @@
 
   &.df::before {
     border-top: 2px dashed var(--warning);
+  }
+
+  &.s::before {
+    border-top: 2px solid var(--success);
   }
 }
 
@@ -178,6 +184,13 @@
   stroke-dasharray: 5 4;
 }
 
+.fe-s {
+  fill: none;
+  stroke: var(--success);
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+}
+
 .fe-check {
   margin: 0;
 }
@@ -188,4 +201,124 @@
   gap: 8px;
   align-items: center;
   margin-top: 6px;
+}
+
+// ------------------------------------------------------------------ Stage 32: weights, a slope of its own, the sizes
+.fe-weights {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fe-wh,
+.fe-w {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr) 96px 64px auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.fe-wh {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+.fe-wname {
+  color: var(--accent);
+  font-weight: var(--fw-semi);
+}
+
+.fe-wshape {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.fe-wnum {
+  width: 64px;
+}
+
+.fe-times {
+  color: var(--text-3);
+}
+
+.fe-wmat {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+}
+
+.fe-wtrain,
+.fe-wmat input {
+  justify-self: center;
+  accent-color: var(--accent);
+}
+
+.fe-wfoot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+}
+
+.fe-out {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+
+  .input {
+    width: 72px;
+  }
+}
+
+.fe-addw {
+  align-self: flex-start;
+}
+
+.fe-toweight {
+  justify-self: start;
+}
+
+.fe-wshape .select {
+  width: 112px;
+}
+
+.fe-gradrow {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.fe-gradhelp,
+.fe-compare {
+  margin: 0;
+}
+
+.fe-compare {
+  color: var(--success);
+}
+
+.fe-sizes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface-1);
+}
+
+.fe-size {
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.fe-outis {
+  color: var(--accent);
+  font-weight: var(--fw-semi);
 }

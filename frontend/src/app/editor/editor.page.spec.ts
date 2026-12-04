@@ -48,6 +48,10 @@ const LAYERS: LayerInfo[] = [
     P('name', 'str', ''),
     P('formula', 'formula', 'x * sigmoid(b * x)'),
     P('coeffs', 'coeffs', [{ name: 'b', value: 1, trainable: true, min: 0.1, max: 5 }]),
+    // Stage 32: a slope of its own, the weights, the output size
+    P('grad', 'formula', '', { label: 'Slope of its own' }),
+    P('weights', 'weights', [], { label: 'Weights' }),
+    P('out', 'int', 0, { min: 0, max: 4096, label: 'Output size' }),
   ]),
 ];
 
@@ -2394,6 +2398,261 @@ describe('optimizers and hint cards (Stage 31 addition)', () => {
     await settle();
     expect(text('.hint-card .hc-foot')).toBe('Щелчок — добавить, или перетащите на холст');
     paletteItem('Linear').dispatchEvent(new MouseEvent('mouseleave'));
+    (host.querySelector('.lang-seg button[lang="en"]') as HTMLButtonElement).click();
+    await settle();
+  });
+});
+
+
+describe('your own gradients, layers with weights, a chain as a layer of yours (Stage 32)', () => {
+  type Snap = { snapshot(): EditorSnapshot; applySnapshot(s: EditorSnapshot): void; toSpec(): GraphSpec };
+  const page = () => ed as unknown as Snap;
+  const text = (sel: string, scope: ParentNode = host) => (scope.querySelector(sel)?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const texts = (sel: string, scope: ParentNode = host) =>
+    [...scope.querySelectorAll(sel)].map((e) => (e.textContent ?? '').replace(/\s+/g, ' ').trim());
+  function type(sel: string, value: string, ev = 'input'): void {
+    const el = host.querySelector(sel) as HTMLInputElement;
+    el.value = value;
+    el.dispatchEvent(new Event(ev));
+  }
+  function choose(sel: string, value: string, scope: ParentNode = host): void {
+    const el = scope.querySelector(sel) as HTMLSelectElement;
+    el.value = value;
+    el.dispatchEvent(new Event('change'));
+  }
+  const kept = () => JSON.parse(localStorage.getItem('mlc.myLayers') ?? '[]') as Record<string, unknown>[];
+  async function newLayer(): Promise<void> {
+    (host.querySelector('.mine-new') as HTMLButtonElement).click();
+    await settle();
+  }
+
+  it('a slope of its own: ready-made or written, drawn beside the true one, compared, kept and given to the node', async () => {
+    await newLayer();
+    type('.fe-formula', 'step(x)');
+    await settle();
+    expect(host.querySelectorAll('.fe-s').length).toBe(0);
+    expect(text('.fe-check')).toContain('slope is zero on 100%'); // the step alone is dead
+    choose('.fe-gpreset', 'fast');
+    await settle();
+    expect((host.querySelector('.fe-grad') as HTMLInputElement).value).toBe('1 / (1 + abs(k * x))^2');
+    expect((host.querySelector('.fe-c[data-coeff="k"] .fe-cval') as HTMLInputElement).value).toBe('4');
+    expect(host.querySelectorAll('.fe-s').length).toBe(1); // its own slope, drawn
+    expect(texts('.fe-key')).toEqual(['f(x)', "slope f'(x)", 's(x): its own slope']);
+    expect(text('.fe-compare')).toBe('Between x = -10 and 10 the true slope is zero on 100% of x, your own on 0%.');
+    expect(host.querySelector('.fe-check')).toBeNull(); // not dead with its own slope
+    type('.fe-grad', '2x');
+    await settle();
+    expect(host.querySelector('.fe-grad')!.classList.contains('bad')).toBe(true);
+    expect(host.querySelector('.fe-formula')!.classList.contains('bad')).toBe(false);
+    expect(text('.fe-where')).toBe('2x');
+    expect(text('.fe-where mark')).toBe('x');
+    expect((host.querySelector('.fe-apply') as HTMLButtonElement).disabled).toBe(true);
+    type('.fe-grad', '1 / (1 + abs(k * x))^2');
+    type('.fe-name input', 'Spike');
+    await settle();
+    (host.querySelector('.fe-save') as HTMLButtonElement).click();
+    await settle();
+    expect(kept()[0]).toMatchObject({ name: 'Spike', formula: 'step(x)', grad: '1 / (1 + abs(k * x))^2' });
+    ed.hintDelay = 0;
+    const mine = host.querySelector('.mine-item') as HTMLButtonElement;
+    mine.dispatchEvent(new MouseEvent('mouseenter'));
+    await settle();
+    expect(texts('.hint-card .hc-text')).toEqual(['f(x) = step(x)', "f'(x) := 1 / (1 + abs(k * x))^2"]);
+    mine.dispatchEvent(new MouseEvent('mouseleave'));
+    mine.click();
+    await settle();
+    const node = ed.nodes().find((n) => n.type === 'Formula')!;
+    expect(node.params['grad']).toBe('1 / (1 + abs(k * x))^2');
+    expect(page().toSpec().nodes.find((n) => n.type === 'Formula')!.params['grad']).toBe('1 / (1 + abs(k * x))^2');
+    // the inspector: the slope's mistake under the slope's field, not under the formula's
+    const field = (label: string) =>
+      [...host.querySelectorAll('.field')].find((f) => f.querySelector('.f-label')?.textContent?.trim() === label) as HTMLElement;
+    const gradInput = field('Slope of its own').querySelector('input') as HTMLInputElement;
+    gradInput.value = 'k *';
+    gradInput.dispatchEvent(new Event('input'));
+    await settle();
+    expect(field('Slope of its own').querySelector('.insp-formula-issue')).not.toBeNull();
+    expect(field('formula').querySelector('.insp-formula-issue')).toBeNull(); // (the test catalogue labels it by name)
+    expect(field('Slope of its own').querySelector('.insp-formula-edit')).toBeNull(); // the editor's button sits under f(x)
+  });
+
+  it('a layer with weights: ready-made, its sizes instead of a plot, sizes that do not fit, a coefficient made a weight', async () => {
+    await newLayer();
+    choose('.fe-wpreset', 'linear');
+    await settle();
+    expect((host.querySelector('.fe-formula') as HTMLInputElement).value).toBe('relu(W @ x + b)');
+    expect([...host.querySelectorAll('.fe-w')].map((w) => w.getAttribute('data-weight'))).toEqual(['W', 'b']);
+    expect((host.querySelector('.fe-outnum') as HTMLInputElement).value).toBe('16');
+    expect(host.querySelector('.fe-plot')).toBeNull(); // no f(x) to draw
+    expect(host.querySelector('.fe-grad')).toBeNull(); // nor a slope of its own
+    expect(texts('.fe-size')).toEqual(['W: 16 × 8', 'b: 16']);
+    expect(text('.fe-outis')).toBe('Output: 16 features (from 8 at the input)');
+    expect(text('.fe-numbers')).toBe('144 numbers in the weights');
+    // the first size of W: a number, 9 — W @ x gives 9 features, b has 16
+    const w = host.querySelector('.fe-w[data-weight="W"]')!;
+    choose('.fe-wdim', 'n', w);
+    await settle();
+    const num = host.querySelector('.fe-w[data-weight="W"] .fe-wnum') as HTMLInputElement;
+    num.value = '9';
+    num.dispatchEvent(new Event('change'));
+    await settle();
+    expect(text('.fe-issue')).toBe('The sizes do not fit: 9 features and 16 features combine number by number only when they agree');
+    expect((host.querySelector('.fe-apply') as HTMLButtonElement).disabled).toBe(true);
+    choose('.fe-wdim', 'out', host.querySelector('.fe-w[data-weight="W"]')!);
+    await settle();
+    expect(host.querySelector('.fe-issue')).toBeNull();
+    // a coefficient made a weight (a matrix out × in): a matrix times a vector, number by number, does not fit
+    type('.fe-formula', 'relu(W @ x + b) * c');
+    await settle();
+    expect([...host.querySelectorAll('.fe-c')].map((r) => r.getAttribute('data-coeff'))).toEqual(['c']);
+    (host.querySelector('.fe-c[data-coeff="c"] .fe-toweight') as HTMLButtonElement).click();
+    await settle();
+    expect(host.querySelectorAll('.fe-c').length).toBe(0);
+    expect(text('.fe-issue')).toContain('A matrix only multiplies a vector, with @');
+    (host.querySelectorAll('.fe-wdel')[2] as HTMLButtonElement).click(); // c back as a coefficient
+    await settle();
+    expect([...host.querySelectorAll('.fe-c')].map((r) => r.getAttribute('data-coeff'))).toEqual(['c']);
+    type('.fe-name input', 'My linear');
+    await settle();
+    (host.querySelector('.fe-save') as HTMLButtonElement).click();
+    await settle();
+    expect(kept()[0]).toMatchObject({ name: 'My linear', out: 16, weights: [{ name: 'W', shape: ['out', 'in'] }, { name: 'b', shape: ['out'] }] });
+    (host.querySelector('.mine-item') as HTMLButtonElement).click();
+    await settle();
+    const node = ed.nodes().find((n) => n.type === 'Formula')!;
+    expect([node.params['out'], (node.params['weights'] as unknown[]).length]).toEqual([16, 2]);
+    expect(text('.insp-weights')).toBe('W: out × in · b: out');
+  });
+
+  it('a chain saved as a layer: named, in the graph as one block (one undo step), from My layers again, renamed', async () => {
+    clickNode('linear_3');
+    clickNode('relu_4', true);
+    await settle();
+    nodeEl('relu_4')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    await settle();
+    const item = host.querySelector('.ctx-save-layer') as HTMLButtonElement;
+    expect(item.disabled).toBe(false);
+    item.click();
+    await settle();
+    expect(text('.block-chain')).toBe('The chain: Linear → ReLU');
+    expect(ed.chainText([{ type: 'Formula', params: { name: 'MyNorm' } }, { type: 'ReLU', params: {} }])).toBe('MyNorm → ReLU');
+    expect((host.querySelector('.block-keep') as HTMLButtonElement).disabled).toBe(true); // a name first
+    type('.block-name', 'My pair');
+    type('.block-desc', 'a layer and its activation');
+    await settle();
+    (host.querySelector('.block-keep') as HTMLButtonElement).click();
+    await settle();
+    expect(host.querySelector('.sheet-block')).toBeNull();
+    const ids = ed.nodes().map((n) => n.id);
+    expect(ids).not.toContain('linear_3');
+    expect(ids).not.toContain('relu_4');
+    const block = ed.nodes().find((n) => n.type === 'Repeat')!;
+    expect(block.params).toEqual({ repeat: 1, name: 'My pair', layers: [{ type: 'Linear', params: { out_features: 64, bias: true } }, { type: 'ReLU', params: {} }] });
+    expect(text('.node.sel .n-title')).toBe('My pair');
+    expect(ed.edges()).toContainEqual({ source: 'flatten_2', target: block.id });
+    expect(kept()[0]).toMatchObject({ name: 'My pair', kind: 'block', description: 'a layer and its activation' });
+    expect(text('.mine-notice')).toContain('«My pair» is among My layers');
+    ed.undo();
+    await settle();
+    expect(ed.nodes().map((n) => n.id)).toContain('linear_3'); // one undo step brings the chain back
+    expect(ed.nodes().some((n) => n.type === 'Repeat')).toBe(false);
+    // from My layers: one block; its card names the chain
+    ed.hintDelay = 0;
+    const mine = host.querySelector('.mine-item') as HTMLButtonElement;
+    expect(mine.querySelector('use')!.getAttribute('href')).toBe('#i-block');
+    mine.dispatchEvent(new MouseEvent('mouseenter'));
+    await settle();
+    expect([text('.hint-card .hc-sub'), ...texts('.hint-card .hc-label'), ...texts('.hint-card .hc-text')]).toEqual([
+      'One of My layers · a block', 'A block of 2 layers', 'Linear → ReLU', 'a layer and its activation',
+    ]);
+    mine.dispatchEvent(new MouseEvent('mouseleave'));
+    mine.click();
+    await settle();
+    const again = ed.nodes().find((n) => n.type === 'Repeat')!;
+    expect([again.params['name'], (again.params['layers'] as unknown[]).length]).toEqual(['My pair', 2]);
+    // renamed in its sheet: My layers change, the graph does not
+    (host.querySelector('.mine-edit') as HTMLButtonElement).click();
+    await settle();
+    expect(host.querySelector('.block-replace')).toBeNull();
+    type('.block-name', 'Pair');
+    await settle();
+    (host.querySelector('.block-keep') as HTMLButtonElement).click();
+    await settle();
+    expect(kept().map((l) => l['name'])).toEqual(['Pair']);
+    expect(again.params['name']).toBe('My pair');
+    // a choice that is not a chain cannot be saved
+    clickNode('input_1');
+    clickNode('linear_5', true);
+    await settle();
+    expect(ed.wrapReasonText()).toBeTruthy();
+  });
+
+  it('My layers go to a file and come back: its version checked, what cannot be used told and left out', async () => {
+    ed.exportLibrary(); // nothing to save yet
+    await settle();
+    expect(text('.mine-notice')).toBe('No layers of yours to save yet.');
+    await newLayer();
+    type('.fe-name input', 'Swish-β');
+    await settle();
+    (host.querySelector('.fe-save') as HTMLButtonElement).click();
+    await settle();
+    const made: Blob[] = [];
+    const urls = URL as unknown as { createObjectURL: (b: Blob) => string; revokeObjectURL: (u: string) => void };
+    const [create, revoke, click] = [urls.createObjectURL, urls.revokeObjectURL, HTMLAnchorElement.prototype.click];
+    urls.createObjectURL = (b: Blob) => {
+      made.push(b);
+      return 'blob:my-layers';
+    };
+    urls.revokeObjectURL = () => undefined;
+    HTMLAnchorElement.prototype.click = () => undefined;
+    try {
+      ed.exportLibrary();
+    } finally {
+      urls.createObjectURL = create;
+      urls.revokeObjectURL = revoke;
+      HTMLAnchorElement.prototype.click = click;
+    }
+    const file = JSON.parse(await made[0].text());
+    expect([file.format, file.version, file.layers.map((l: { name: string }) => l.name)]).toEqual(['mlc-my-layers', 1, ['Swish-β']]);
+    // back in: the same layer is not doubled; a new one comes in; one that cannot be used is left out, saying why
+    const incoming = { ...file, layers: [
+      ...file.layers,
+      { key: 'spike', name: 'Spike', description: '', family: 'activation', parent: null, formula: 'step(x)', coeffs: [], grad: '1' },
+      { key: 'bad', name: 'Broken', description: '', family: 'activation', parent: null, formula: 'x.__class__', coeffs: [] },
+      { key: 'alien', name: 'Alien', description: '', family: 'block', parent: null, formula: '', coeffs: [], kind: 'block', layers: [{ type: 'Teleport', params: {} }] },
+    ] };
+    ed.importLibrary(JSON.stringify(incoming));
+    await settle();
+    expect(text('.mine-notice')).toBe('Added 1 layer; 1 was already there. Left out: Broken (its formula cannot be read), Alien (a layer this app does not have)');
+    expect(texts('.mine-item .li-name')).toEqual(['Swish-β', 'Spike']);
+    ed.importLibrary(JSON.stringify({ ...file, version: 7 }));
+    await settle();
+    expect(text('.mine-notice')).toBe('This file comes from a newer version (format 7): update the app to read it.');
+    ed.importLibrary('{oops');
+    await settle();
+    expect(text('.mine-notice')).toBe('This file is not a file of layers (not JSON).');
+    expect(texts('.mine-tools .btn')).toEqual(['To a file', 'From a file…']);
+  });
+
+  it('says it in Russian: the sizes, the block, the file', async () => {
+    (host.querySelector('.lang-seg button[lang="ru"]') as HTMLButtonElement).click();
+    await settle();
+    await newLayer();
+    choose('.fe-wpreset', 'linear');
+    await settle();
+    expect(text('.fe-outis')).toBe('На выходе: 16 признаков (на входе 8)');
+    expect(texts('.fe-wh span')[0]).toBe('Вес');
+    (host.querySelector('.fe-cancel') as HTMLButtonElement).click();
+    await settle();
+    clickNode('linear_3');
+    clickNode('relu_4', true);
+    ed.saveAsLayer();
+    await settle();
+    expect(text('.sheet-block .sheet-h')).toBe('Сохранить как слой');
+    expect(text('.block-chain')).toBe('Цепочка: Linear → ReLU');
+    (host.querySelector('.block-cancel') as HTMLButtonElement).click();
+    await settle();
+    expect(texts('.mine-tools .btn')).toEqual(['В файл', 'Из файла…']);
     (host.querySelector('.lang-seg button[lang="en"]') as HTMLButtonElement).click();
     await settle();
   });

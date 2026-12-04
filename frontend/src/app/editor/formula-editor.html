@@ -1,4 +1,5 @@
-<!-- Stage 31 — the formula editor: f(x; a, b, …), its coefficients, f and f' as you type, what is worth knowing -->
+<!-- Stage 31 — the formula editor: f(x; a, b, …), its coefficients, f and f' as you type, what is worth knowing;
+     Stage 32 — a slope of its own beside the true one, weights and the sizes they give -->
 <div class="fe">
   <div class="fe-top">
     <label class="fe-field fe-name">
@@ -22,6 +23,15 @@
         }
       </select>
     </label>
+    <label class="fe-field">
+      <span class="f-label">{{ T().formula.layerPreset }}</span>
+      <select class="select fe-wpreset" [title]="T().formula.layerPresetTitle" (change)="useWeightPreset($any($event).target.value); $any($event).target.value = ''">
+        <option value="">{{ T().formula.presetPick }}</option>
+        @for (p of WEIGHT_PRESETS; track p.key) {
+          <option [value]="p.key">{{ T().formula.weightPreset(p.key) }}</option>
+        }
+      </select>
+    </label>
   </div>
   <label class="fe-field">
     <span class="f-label">{{ T().formula.description }}</span>
@@ -30,8 +40,8 @@
 
   <label class="fe-field">
     <span class="f-label">{{ T().formula.fx }}</span>
-    <input class="input mono fe-formula" [class.bad]="!!issue()" spellcheck="false" autocomplete="off" [value]="formula()"
-      [placeholder]="T().formula.formulaPh" (input)="setFormula($any($event).target.value)" />
+    <input class="input mono fe-formula" [class.bad]="!!issue() && issue()?.field === 'formula'" spellcheck="false" autocomplete="off"
+      [value]="formula()" [placeholder]="T().formula.formulaPh" (input)="setFormula($any($event).target.value)" />
   </label>
   @if (issue()) {
     <div class="callout err fe-issue">
@@ -44,11 +54,67 @@
     <div class="f-help fe-allowed">{{ T().formula.allowed }}</div>
   }
 
+  <!-- Stage 32: weights — vectors and matrices whose sizes are numbers, in or out -->
+  @if (weights().length) {
+    <div class="fe-weights">
+      <div class="fe-wh">
+        <span>{{ T().formula.weight }}</span><span>{{ T().formula.shape }}</span><span>{{ T().formula.start }}</span>
+        <span>{{ T().formula.learned }}</span><span></span>
+      </div>
+      @for (w of weights(); track $index; let i = $index) {
+        <div class="fe-w" [attr.data-weight]="w.name">
+          <input class="input mono fe-wname" [value]="w.name" [attr.aria-label]="T().formula.weight" (change)="setWeight(i, { name: $any($event).target.value.trim() })" />
+          <span class="fe-wshape">
+            @for (d of w.shape; track $index; let j = $index) {
+              @if (j) {
+                <span class="fe-times">×</span>
+              }
+              <select class="select sm fe-wdim" [attr.aria-label]="T().formula.shape" (change)="setDim(i, j, $any($event).target.value === 'n' ? '16' : $any($event).target.value)">
+                <option value="in" [selected]="dimKind(d) === 'in'">{{ T().formula.dimIn }}</option>
+                <option value="out" [selected]="dimKind(d) === 'out'">{{ T().formula.dimOut }}</option>
+                <option value="n" [selected]="dimKind(d) === 'n'">{{ T().formula.dimNum }}</option>
+              </select>
+              @if (dimKind(d) === 'n') {
+                <input class="input sm fe-wnum" type="number" min="1" [value]="d" [attr.aria-label]="T().formula.dimNum" (change)="setDim(i, j, $any($event).target.value)" />
+              }
+            }
+            <label class="fe-wmat" [title]="T().formula.matrixTitle">
+              <input type="checkbox" [checked]="w.shape.length === 2" (change)="setMatrix(i, $any($event).target.checked)" />{{ T().formula.matrix }}
+            </label>
+          </span>
+          <select class="select sm fe-winit" [attr.aria-label]="T().formula.start" (change)="setWeight(i, { init: $any($event).target.value })">
+            <option value="normal" [selected]="w.init === 'normal'">{{ T().formula.initNormal }}</option>
+            <option value="zeros" [selected]="w.init === 'zeros'">{{ T().formula.initZeros }}</option>
+            <option value="ones" [selected]="w.init === 'ones'">{{ T().formula.initOnes }}</option>
+          </select>
+          <input type="checkbox" class="fe-wtrain" [checked]="w.trainable" [title]="T().formula.learnedTitle" (change)="setWeight(i, { trainable: $any($event).target.checked })" />
+          <button type="button" class="btn ghost sm icon fe-wdel" [title]="T().formula.removeWeight" (click)="removeWeight(i)"><svg class="ico"><use href="#i-x"></use></svg></button>
+        </div>
+      }
+      <div class="fe-wfoot">
+        <label class="fe-out">
+          {{ T().formula.outSize }}
+          <input class="input sm fe-outnum" type="number" min="0" [value]="out()" (change)="setOut($any($event).target.value)" />
+        </label>
+        <span class="f-help">{{ T().formula.outHelp }}</span>
+        @if (!fromNode()) {
+          <label class="fe-out">
+            {{ T().formula.checkIn }}
+            <input class="input sm fe-innum" type="number" min="1" [value]="inDim()" (change)="setInDim($any($event).target.value)" />
+          </label>
+        }
+      </div>
+    </div>
+  }
+  @if (weights().length < MAX_WEIGHTS) {
+    <button type="button" class="btn ghost sm fe-addw" [title]="T().formula.addWeightTitle" (click)="addWeight()">{{ T().formula.addWeight }}</button>
+  }
+
   @if (coeffs().length) {
     <div class="fe-coeffs">
       <div class="fe-ch">
         <span>{{ T().formula.coeff }}</span><span>{{ T().formula.value }}</span><span></span>
-        <span>{{ T().formula.learned }}</span><span>{{ T().formula.min }}</span><span>{{ T().formula.max }}</span>
+        <span>{{ T().formula.learned }}</span><span>{{ T().formula.min }}</span><span>{{ T().formula.max }}</span><span></span>
       </div>
       @for (c of coeffs(); track c.name) {
         <div class="fe-c" [attr.data-coeff]="c.name">
@@ -60,6 +126,7 @@
             (change)="setCoeff(c.name, { trainable: $any($event).target.checked })" />
           <input class="input fe-cmin" [value]="c.min ?? ''" [placeholder]="T().formula.noBound" (change)="bound(c.name, 'min', $any($event).target.value)" />
           <input class="input fe-cmax" [value]="c.max ?? ''" [placeholder]="T().formula.noBound" (change)="bound(c.name, 'max', $any($event).target.value)" />
+          <button type="button" class="btn ghost sm fe-toweight" [disabled]="weights().length >= MAX_WEIGHTS" [title]="T().formula.toWeightTitle" (click)="toWeight(c.name)">{{ T().formula.toWeight }}</button>
         </div>
       }
     </div>
@@ -68,10 +135,37 @@
     <div class="f-help fe-unused">{{ T().formula.unused(unused().join(', ')) }}</div>
   }
 
+  <!-- Stage 32: a slope of its own (a surrogate gradient), for a formula number by number -->
+  @if (elementwise()) {
+    <div class="fe-gradrow">
+      <label class="fe-field fe-gradfield">
+        <span class="f-label">{{ T().formula.grad }}</span>
+        <input class="input mono fe-grad" [class.bad]="issue()?.field === 'grad'" spellcheck="false" autocomplete="off" [value]="grad()"
+          [placeholder]="T().formula.gradPh" (input)="setGrad($any($event).target.value)" />
+      </label>
+      <label class="fe-field">
+        <span class="f-label">{{ T().formula.gradPreset }}</span>
+        <select class="select fe-gpreset" (change)="useGradPreset($any($event).target.value); $any($event).target.value = ''">
+          <option value="">{{ T().formula.presetPick }}</option>
+          @for (g of GRAD_PRESETS; track g.key) {
+            <option [value]="g.key">{{ T().formula.gradPresetName(g.key) }}</option>
+          }
+        </select>
+      </label>
+    </div>
+    <div class="f-help fe-gradhelp">{{ T().formula.gradHelp }}</div>
+    @if (compare(); as cmp) {
+      <div class="f-help fe-compare">{{ T().formula.compareGrad(cmp.auto, cmp.own) }}</div>
+    }
+  }
+
   @if (plot(); as p) {
     <div class="fe-plot-h">
       <span class="fe-key f">{{ T().formula.legendF }}</span>
       <span class="fe-key df">{{ T().formula.legendDf }}</span>
+      @if (p.s.length) {
+        <span class="fe-key s">{{ T().formula.legendOwn }}</span>
+      }
       <label class="fe-span">
         {{ T().formula.span }}
         <select class="select sm" (change)="span.set(+$any($event).target.value)">
@@ -92,6 +186,9 @@
         @for (d of p.df; track $index) {
           <polyline class="fe-df" [attr.points]="d" vector-effect="non-scaling-stroke" />
         }
+        @for (d of p.s; track $index) {
+          <polyline class="fe-s" [attr.points]="d" vector-effect="non-scaling-stroke" />
+        }
         @for (d of p.f; track $index) {
           <polyline class="fe-f" [attr.points]="d" vector-effect="non-scaling-stroke" />
         }
@@ -102,11 +199,25 @@
         <span>{{ p.span }}</span>
       </div>
     </div>
+  } @else if (!elementwise() && tree()) {
+    <!-- Stage 32: no f(x) to draw — the sizes instead -->
+    <div class="fe-sizes">
+      <div class="f-help">{{ T().formula.noPlot }}</div>
+      @for (r of weightSizes().rows; track r.name) {
+        <div class="mono fe-size">{{ r.name }}: {{ r.dims.join(' × ') }}</div>
+      }
+      @if (shape(); as s) {
+        @if ('kind' in s) {
+          <div class="fe-outis">{{ T().formula.outIs(s.kind.k === 'v' ? s.kind.n : 1, inDim()) }}</div>
+        }
+      }
+      <div class="f-help fe-numbers">{{ T().formula.numbers((weightSizes().numbers | number : undefined : loc()) ?? '') }}</div>
+    </div>
   }
   @for (t of checkTexts(); track t) {
     <div class="callout warn fe-check">{{ t }}</div>
   }
-  @if (tree() && !checkTexts().length) {
+  @if (tree() && !issue() && !checkTexts().length) {
     <div class="f-help fe-ok">{{ T().formula.allGood }}</div>
   }
 

@@ -156,7 +156,16 @@ import {
   wrapInRepeat,
 } from '../core/graph-edit';
 import { History } from '../core/history';
-import type { CandlePredictions, CandleSettings, ColumnMapping, CustomLayer, DataTable, FormulaCoeff, OptimizerInfo } from '../core/graph.models';
+import type {
+  CandlePredictions,
+  CandleSettings,
+  ColumnMapping,
+  CustomLayer,
+  DataTable,
+  FormulaCoeff,
+  FormulaWeight,
+  OptimizerInfo,
+} from '../core/graph.models';
 import {
   DECAY_CHOICES,
   type HintCard,
@@ -184,11 +193,15 @@ import {
 import { CandlePanel } from './candle-panel';
 import { FormulaEditor, issueWords, type FormulaDraft } from './formula-editor';
 import {
+  addLayers,
+  blockParams,
   formulaParams,
+  libraryFile,
   loadLibrary,
   mergeLayers,
   newLayerKey,
   readFormula,
+  readLibraryFile,
   saveLibrary,
 } from '../core/formula';
 import { DataSheet, type GraphFix } from './data-sheet';
@@ -647,6 +660,15 @@ export class EditorPage {
   formulaFamilies = computed(() => FAMILIES.map((f) => ({ key: f.key, name: this.famName(f.key) })));
   /** a word after My layers changed (saved, removed) */
   mineNotice = signal<string | null>(null);
+  /** Stage 32 — a chain saved as a layer of yours (or a block of yours, renamed): while its sheet is open */
+  blockDraft = signal<{
+    mode: 'new' | 'edit';
+    key?: string;
+    name: string;
+    description: string;
+    layers: { type: string; params: Record<string, unknown> }[];
+    replace: boolean;
+  } | null>(null);
 
   // ---- Stage 31 (addition): every optimizer, and the hint card on hover ----
   readonly DECAY_CHOICES = DECAY_CHOICES;
@@ -1192,8 +1214,8 @@ export class EditorPage {
   }
 
   /** How a parameter is edited: a switch, segments, a list, a slider or a plain field. */
-  paramKind(p: ParamDef): 'switch' | 'seg' | 'select' | 'range' | 'number' | 'list' | 'text' | 'formula' | 'coeffs' {
-    if (p.type === 'formula' || p.type === 'coeffs') return p.type; // Stage 31
+  paramKind(p: ParamDef): 'switch' | 'seg' | 'select' | 'range' | 'number' | 'list' | 'text' | 'formula' | 'coeffs' | 'weights' {
+    if (p.type === 'formula' || p.type === 'coeffs' || p.type === 'weights') return p.type; // Stage 31; Stage 32: weights
     if (p.type === 'bool') return 'switch';
     if (p.choices?.length) return p.choices.length <= 4 && p.choices.every((c) => c.length <= 12) ? 'seg' : 'select';
     if ((p.type === 'int' || p.type === 'float') && p.min != null && p.max != null && p.max > p.min) return 'range';
@@ -2641,13 +2663,16 @@ export class EditorPage {
     }, ev, now);
   }
 
-  /** the card for one of My layers: its formula and description */
+  /** the card for one of My layers: its formula and description (Stage 32: a block — its chain) */
   hintMine(l: CustomLayer, ev: Event, now = false): void {
     const h = this.T().hint;
+    const block = l.kind === 'block';
     this.showHint({
       title: l.name,
-      sub: h.mine,
-      lines: [{ label: '', text: `f(x) = ${l.formula}` }, { label: '', text: l.description }],
+      sub: block ? h.block : h.mine,
+      lines: block
+        ? [{ label: this.T().block.card(l.layers?.length ?? 0), text: this.chainText(l.layers) }, { label: '', text: l.description }]
+        : [{ label: '', text: `f(x) = ${l.formula}` }, { label: '', text: l.grad ? `f'(x) := ${l.grad}` : '' }, { label: '', text: l.description }],
       foot: h.addTip,
     }, ev, now);
   }
@@ -3326,6 +3351,10 @@ export class EditorPage {
     if (n.type === 'Input' && typeof n.params['name'] === 'string' && n.params['name'].trim()) {
       return `Input · ${n.params['name'].trim()}`; // Stage 19: a model can take several inputs
     }
+    if (n.type === 'Repeat' && typeof n.params['name'] === 'string' && n.params['name'].trim()) {
+      const reps = Number(n.params['repeat'] ?? 1);
+      return reps > 1 ? `${n.params['name'].trim()} ×${reps}` : n.params['name'].trim(); // Stage 32: a block of yours
+    }
     return n.type === 'Repeat' ? `Block ×${n.params['repeat'] ?? 1}` : n.type;
   }
 
@@ -3878,7 +3907,7 @@ export class EditorPage {
     this.mineNotice.set(null);
     this.formulaDraft.set({
       name: '', description: '', family: 'activation', parent: null, formula: 'x * sigmoid(b * x)',
-      coeffs: [{ name: 'b', value: 1, trainable: true, min: 0.1, max: 5 }], ...d,
+      coeffs: [{ name: 'b', value: 1, trainable: true, min: 0.1, max: 5 }], grad: '', weights: [], out: 0, inDim: null, ...d,
     });
   }
 
@@ -3897,9 +3926,19 @@ export class EditorPage {
   }
 
   editNodeFormula(n: EditorNode): void {
-    const r = readFormula(String(n.params['formula'] ?? ''), n.params['coeffs']);
+    const grad = String(n.params['grad'] ?? '');
+    const r = readFormula(String(n.params['formula'] ?? ''), n.params['coeffs'], n.params['weights'] ?? [], grad);
     const coeffs = 'issue' in r ? ((Array.isArray(n.params['coeffs']) ? n.params['coeffs'] : []) as FormulaCoeff[]) : r.coeffs;
-    this.openFormula({ mode: 'node', nodeId: n.id, name: String(n.params['name'] ?? ''), formula: String(n.params['formula'] ?? ''), coeffs });
+    const weights = 'issue' in r ? ((Array.isArray(n.params['weights']) ? n.params['weights'] : []) as FormulaWeight[]) : r.weights;
+    const out = Number(n.params['out'] ?? 0);
+    // Stage 32: the input's features where the node stands — what its weights' "in" is
+    const pred = this.edges().find((e) => e.target === n.id)?.source;
+    const shape = pred ? this.shapeById().get(pred) : null;
+    const inDim = shape?.length ? shape[shape.length - 1] : null;
+    this.openFormula({
+      mode: 'node', nodeId: n.id, name: String(n.params['name'] ?? ''), formula: String(n.params['formula'] ?? ''), coeffs, grad,
+      weights, out: Number.isFinite(out) && out > 0 ? out : 0, inDim,
+    });
   }
 
   editNodeFormulaById(id: string): void {
@@ -3908,7 +3947,12 @@ export class EditorPage {
   }
 
   editMyLayer(l: CustomLayer): void {
-    this.openFormula({ ...structuredClone(l), mode: 'layer', key: l.key });
+    if (l.kind === 'block') {
+      this.blockDraft.set({ mode: 'edit', key: l.key, name: l.name, description: l.description, layers: structuredClone(l.layers ?? []), replace: false });
+      return;
+    }
+    const c = structuredClone(l);
+    this.openFormula({ ...c, mode: 'layer', key: l.key, grad: c.grad ?? '', weights: c.weights ?? [], out: c.out ?? 0 });
   }
 
   closeFormula(): void {
@@ -3927,6 +3971,9 @@ export class EditorPage {
     const layer: CustomLayer = {
       key, name: d.name, description: d.description, family: d.family, parent: d.parent, formula: d.formula,
       coeffs: d.coeffs.map((c) => ({ ...c })),
+      ...(d.grad.trim() ? { grad: d.grad.trim() } : {}), // Stage 32: its slope, weights and output size
+      ...(d.weights.length ? { weights: d.weights.map((w) => ({ ...w, shape: [...w.shape] })) } : {}),
+      ...(d.out ? { out: d.out } : {}),
     };
     this.projectLayers.update((ls) => mergeLayers(ls, [layer]));
     this.keepLibrary(mergeLayers(this.myLibrary(), [layer]));
@@ -3940,7 +3987,12 @@ export class EditorPage {
     if (d.mode === 'node' && d.nodeId) {
       const id = d.nodeId;
       this.recordNow();
-      this.nodes.update((ns) => ns.map((n) => (n.id === id ? { ...n, params: { ...n.params, ...params } } : n)));
+      const next = (old: Record<string, unknown>) => {
+        const p = { ...old, ...params };
+        for (const k of ['grad', 'weights', 'out']) if (!(k in params)) delete p[k]; // Stage 32: taken out in the editor
+        return p;
+      };
+      this.nodes.update((ns) => ns.map((n) => (n.id === id ? { ...n, params: next(n.params) } : n)));
       this.invalidateBuild();
       this.trainResult.set(null);
       this.scheduleAnalysis();
@@ -3951,24 +4003,123 @@ export class EditorPage {
     this.formulaDraft.set(null);
   }
 
-  /** One of My layers into the graph, as a Formula node with its formula and coefficients. */
+  /** One of My layers into the graph: a formula as a Formula node, a block (Stage 32) as one Repeat node. */
   addMyLayer(l: CustomLayer): void {
-    this.addFormulaNode(formulaParams(l));
+    if (l.kind === 'block') this.addFormulaNode(blockParams(l), 'Repeat');
+    else this.addFormulaNode(formulaParams(l));
   }
 
-  private addFormulaNode(params: Record<string, unknown>): void {
+  private addFormulaNode(params: Record<string, unknown>, type = 'Formula'): void {
     const v = this.visibleRect();
     const k = this.nodes().length % 4;
     this.step(() => {
-      const id = this.freshId('Formula');
+      const id = this.freshId(type);
       const x = v.x + v.w / 2 - NODE_W / 2 + k * GRID;
       const y = v.y + v.h / 3 + k * GRID;
       const at = this.snapOn() ? { x: snap(x), y: snap(y) } : { x: Math.round(x), y: Math.round(y) };
-      this.nodes.update((ns) => [...ns, { id, type: 'Formula', ...at, params: structuredClone(params) }]);
+      this.nodes.update((ns) => [...ns, { id, type, ...at, params: structuredClone(params) }]);
       this.selectOnly([id]);
       this.invalidateBuild();
       return id;
     });
+  }
+
+  // ------------------------------------------------ Stage 32: a chain saved as a layer of yours; My layers as a file
+  /** "Save as a layer…": the chosen chain (as Wrap would make it) into the sheet that names it. */
+  saveAsLayer(): void {
+    const r = this.wrapCheck();
+    if ('reason' in r) {
+      this.showNotice('warn', r.reason);
+      return;
+    }
+    const block = r.nodes.find((n) => n.id === r.block)!;
+    const layers = structuredClone(block.params['layers'] as { type: string; params: Record<string, unknown> }[]);
+    this.blockDraft.set({ mode: 'new', name: '', description: '', layers, replace: true });
+  }
+
+  setBlockDraft(change: Partial<{ name: string; description: string; replace: boolean }>): void {
+    this.blockDraft.update((d) => (d ? { ...d, ...change } : d));
+  }
+
+  closeBlock(): void {
+    this.blockDraft.set(null);
+  }
+
+  /** the chain of a block, in words: Linear → ReLU → Linear */
+  chainText(layers: readonly { type: string; params?: Record<string, unknown> }[] | undefined): string {
+    const named = (l: { type: string; params?: Record<string, unknown> }) => {
+      const n = l.params?.['name'];
+      return (l.type === 'Formula' || l.type === 'Repeat') && typeof n === 'string' && n.trim() ? n.trim() : l.type;
+    };
+    return (layers ?? []).map(named).join(' → ');
+  }
+
+  /** Keep the block among My layers (with the project and in this browser); a new one may take the chain's place in the
+   * graph as one block — one undo step. */
+  keepBlock(): void {
+    const d = this.blockDraft();
+    const name = d?.name.trim() ?? '';
+    if (!d || !name) return;
+    const all = mergeLayers(this.myLibrary(), this.projectLayers());
+    const key = d.mode === 'edit' && d.key ? d.key : newLayerKey(name, new Set(all.map((l) => l.key)));
+    const layer: CustomLayer = {
+      key, name, description: d.description.trim(), family: 'block', parent: null, formula: '', coeffs: [], kind: 'block',
+      layers: structuredClone(d.layers),
+    };
+    this.projectLayers.update((ls) => mergeLayers(ls, [layer]));
+    this.keepLibrary(mergeLayers(this.myLibrary(), [layer]));
+    if (d.mode === 'new' && d.replace) {
+      const r = this.wrapCheck();
+      if (!('reason' in r)) {
+        this.step(() => {
+          this.nodes.set(r.nodes.map((n) => (n.id === r.block ? { ...n, params: { ...n.params, name } } : n)));
+          this.edges.set(r.edges);
+          this.selectOnly([r.block]);
+        });
+        this.innerSel.set(null);
+        this.invalidateBuild();
+      }
+    }
+    this.blockDraft.set(null);
+    this.mineNotice.set(this.T().block.saved(name));
+  }
+
+  /** My layers as a file to keep or share (with their version, so a later app can read them). */
+  exportLibrary(): void {
+    const layers = mergeLayers(this.myLibrary(), this.projectLayers());
+    if (!layers.length) {
+      this.mineNotice.set(this.T().library.empty);
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([libraryFile(layers)], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'my-layers.mlc-layers.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  onLibraryFile(ev: Event): void {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) void file.text().then((text) => this.importLibrary(text));
+  }
+
+  /** Layers from a file added to yours: its version checked, a layer that cannot be used left out — saying why. */
+  importLibrary(text: string): void {
+    const L = this.T().library;
+    const r = readLibraryFile(text, new Set(this.layers().map((l) => l.type)));
+    if ('error' in r) {
+      this.mineNotice.set(r.error === 'newer' ? L.newer(r.version ?? 0) : r.error === 'notJson' ? L.notJson : L.notLibrary);
+      return;
+    }
+    const merged = addLayers(this.myLibrary(), r.layers);
+    this.keepLibrary(merged.layers);
+    const skipped = r.skipped.map((s) => `${s.name} (${L.skipWhy(s.why)})`).join(', ');
+    this.mineNotice.set(L.added(merged.added, merged.same) + (skipped ? ' ' + L.skipped(skipped) : ''));
   }
 
   removeMyLayer(l: CustomLayer): void {
@@ -3990,10 +4141,18 @@ export class EditorPage {
     return cs.map((c) => `${c.name} = ${typeof c.value === 'number' ? fmtNum(c.value) : '?'} (${c.trainable ? F.learnedMark : F.fixedMark})`).join(' · ');
   }
 
-  /** What is wrong with a formula node's formula, in words (empty: nothing). */
-  formulaIssueOf(params: Record<string, unknown>): string {
-    const r = readFormula(String(params['formula'] ?? ''), params['coeffs']);
-    return 'issue' in r ? issueWords(this.T(), r.issue) : '';
+  /** What is wrong with a formula node, in words, under the field it is about: the formula (with its coefficients and
+   * weights) or, Stage 32, its slope of its own (empty: nothing). */
+  formulaIssueOf(params: Record<string, unknown>, field = 'formula'): string {
+    const r = readFormula(String(params['formula'] ?? ''), params['coeffs'], params['weights'] ?? [], String(params['grad'] ?? ''));
+    if (!('issue' in r)) return '';
+    return (r.issue.field === 'grad') === (field === 'grad') ? issueWords(this.T(), r.issue) : '';
+  }
+
+  /** Stage 32 — the weights as the inspector lists them: W: out × in · b: out */
+  weightsLine(params: Record<string, unknown>): string {
+    const ws = Array.isArray(params['weights']) ? (params['weights'] as FormulaWeight[]) : [];
+    return ws.map((w) => `${w.name}: ${(Array.isArray(w.shape) ? w.shape : []).join(' × ')}`).join(' · ');
   }
 
   /** Stage 30 — from the training results: the Data window with its candle chart, and the period's predictions. */

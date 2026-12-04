@@ -191,3 +191,37 @@
     flex: 1 0 auto;
   }
 }
+
+// ------------------------------------------------------------------ Stage 32 — My layers as a file; a chain saved as a layer
+
+.mine-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 2px 6px 4px;
+
+  .btn {
+    cursor: pointer;
+  }
+}
+
+.sheet-block {
+  max-width: 520px;
+}
+
+.block-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.block-chain {
+  color: var(--text-2);
+  word-break: break-word;
+}
+
+.block-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}

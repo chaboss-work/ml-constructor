@@ -227,7 +227,7 @@ user's request):
 | 29 | E | Bigger texts: a BPE vocabulary, pdf / docx, tokens in colour — **done** | Feed it a book |
 | 30 | E | Time series from exported candles (e.g. SOLUSDT) — **done** | A network on SOLUSDT candles |
 | 31 | F | Your own activations: a formula editor — **done** | Invent an activation function |
-| 32 | F | Your own gradients and weighted layers | A layer from scratch |
+| 32 | F | Your own gradients and weighted layers — **done** | A layer from scratch |
 | 33 | G | Growing networks: GNG, SOINN, ESOINN, evolution — growth rules and limits exposed | Networks that grow themselves |
 | 34 | G | Growing networks in the graph: inputs and outputs, wired to layers | An encoder, a growing network, a classifier |
 | 35 | G | Hybrids: one kind of network tunes the other (research) | Evolution designs a neural network |
@@ -1074,17 +1074,68 @@ Layers with your own math, kept under your own names.
   x)), AdamW and Adafactor — left of the panel where the right has no room, growing upwards near the
   screen's foot; with Adam at the default 0.01 no advice shows; in Russian and in English.
 
-### Stage 32 — Your own gradients & weighted layers · *planned*
-- A **custom backward**: write your own derivative (a surrogate gradient) for step,
-  threshold, quantization or spiking functions, and compare it with the automatic one.
-- **Layers with weights**: a formula over the input and trainable tensors (W, b, …)
-  with inferred shapes — e.g. a polynomial layer, a gate, your own normalization.
-- **Save a sub-graph as a layer** — a composite custom layer built on the Repeat / Block
-  machinery.
-- Sharing: export / import a layer library as a file, with version checks.
-- *Done when:* a surrogate-gradient layer and a weighted custom layer train end to end
-  and export to PyTorch, and a saved sub-graph reloads as a single layer.
-- *Video:* a layer from scratch — formula, weights and gradient.
+### Stage 32 — Your own gradients & weighted layers · **DONE (2026-12-04)**
+A layer from scratch: its formula, its weights, its gradient.
+- **A slope of its own** (a surrogate gradient): a second formula s(x) of x and the coefficients —
+  written, or ready-made (a fast sigmoid's, a sigmoid's slope, a box, straight through) — that
+  training uses in place of f'(x): for a step, a threshold, a quantizer or a spike, whose true slope
+  is zero almost everywhere. The forward pass still gives f(x); the gradient that flows back is s(x)
+  (not a number there counts as none), and the coefficients keep learning by the true slope of f. The
+  editor draws s(x) beside the true f'(x) and says how much of x each leaves without a gradient; the
+  checks look at the slope training uses (a step with a slope of its own is not dead).
+- **Layers with weights**: a formula over the features and tensors of its own — a vector [n] or a
+  matrix [n, m], each size a number, `in` (the input's features) or `out` (the layer's output size),
+  starting random, at zeros or at ones, learned or fixed — with `@` (a weight matrix times a vector
+  of features: `W @ x`) and `mean sum var norm` over the features: your Linear (`relu(W @ x + b)`),
+  a gate (`x * sigmoid(W @ x + b)`), a polynomial layer (`W1 @ x + W2 @ x^2 + b`), your own
+  normalization (`(x - mean(x)) / sqrt(var(x) + 1e-5) * g + b` — the very LayerNorm). Its sizes are
+  inferred and checked — numbers combine number by number when their sizes agree, a matrix
+  multiplies a vector of its width — and told where they do not fit ("9 features and 16 features");
+  instead of a plot the editor shows each weight's size, the output's and the numbers in them. A
+  coefficient becomes a weight in one click.
+- **Save a chain as a layer**: the chosen layers, one after another, into My layers as one block —
+  under a name, with a description — and, if you like, in the graph as one block in their place
+  (one undo step); from My layers it goes in as one Repeat node with its name and the chain inside.
+- **My layers as a file**: to a file with its format and version, and back — a file from a newer
+  version is refused with what to do, a layer whose formula cannot be read or whose layers this app
+  does not have is left out saying why, one already there is not doubled, another with a taken key
+  gets a key of its own.
+- *Video:* a chapter of compilation 2 (stages 28–32).
+- **Shipped:** a slope of its own and weights in `formula.py` (the grammar's `@` and reductions,
+  `read_weights`, `shape_of`, `parse_grad`, the forward pass with s(x) as the gradient, the torch code
+  for the export, the checks on random inputs for a layer with weights), the Formula layer's `grad`,
+  `weights` and `out` (its output size inferred, a class per formula with its weights and its slope in
+  the export), a block's `name`, `/formula/check` with a slope of its own and weights, layers of yours
+  with a slope, weights or a chain in projects, 3 new error codes (105 in all); the editor's reader
+  with the same grammar and shapes (the backend's cases: 61 mistakes, 21 sizes, 7 slopes of their own,
+  7 slope mistakes), the formula editor's slope of its own and weights, "Save as a layer…", My layers
+  to and from a file. Tested: a step that barely learns learning with a slope of its own (40 % → 94 %
+  on new data), the export's backward giving the same slope; a linear layer, a gate, a polynomial
+  layer and a normalization of your own training and exporting to the very same outputs, the
+  normalization being LayerNorm's; weights, sizes and slopes of their own told at their node with
+  their part and a fix; HTTP; a saved chain building with the chain's parameters, training and
+  exporting as one block, a reset keeping a block's name; the editor's reader against the backend's
+  cases; the editor end to end — a slope ready-made and written, drawn and compared, kept and given to
+  the node; a layer with weights from a ready-made one, its sizes, sizes that do not fit, a coefficient
+  made a weight; a chain saved as a layer in place of the chain (one undo step), from My layers again,
+  renamed; My layers to a file and back with a newer version refused — in Russian too — 279 unit and
+  88 end-to-end tests, 190 backend tests; the tests caught all 41 bugs planted on purpose in the
+  code. **Done when**, checked live in the browser: a project Input → Linear 2 → «Spike» (step(x) with its own slope, the fast sigmoid's,
+  k = 4) → Linear 4 → Output trained to 94.1 % on new data (96.4 % on its own rows, 2.4 s); with
+  the slope of its own wiped in the inspector the very same network got 40.2 % (47.6 %) — «not
+  learned yet» — and the Problems panel told the dead activation, offering a slope of its own;
+  its «Open the formula editor» opened the node's formula: the ready-made fast sigmoid drew a
+  green s(x) beside the true f'(x) along zero, «the true slope is zero on 100 % of x, your own on
+  0 %», nothing left to warn about; a layer with weights from «Your Linear»: W 16 × 8, b 16,
+  «Output: 16 features (from 8)», 144 numbers, no plot; a network Linear 12 → MyNorm (your
+  normalization, 24 parameters) → MyLinear (relu(W @ x + b), out 16, 208 parameters) → Linear 4
+  trained to 98.0 % on new data (99.2 %, 0.29 s), its export writing the classes MyLinear_… and
+  MyNorm_… with their weights; Linear and MyNorm chosen, «Save as a layer…» named «My pair»
+  turned into one block of 132 parameters that trained alike (98 %), one undo step put the chain
+  back, and from My layers the block went in again with its card («a block of 2 layers: Linear →
+  MyNorm»); My layers went to a file (format mlc-my-layers, version 1) and back: «added 1 layer,
+  2 already there, left out: Broken (its formula cannot be read)», a file of format 2 refused; in
+  Russian and in English.
 
 ### Stage 33 — Growing networks: GNG, SOINN, ESOINN, evolution · *planned*
 Networks whose size is not drawn but grows from the data — as a structure of their own
@@ -1289,7 +1340,7 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
 | 29 | E | Большие тексты: словарь BPE, pdf / docx, токены цветом — **готово** | Скормили книгу |
 | 30 | E | Временные ряды из выгруженных свечей (например, SOLUSDT) — **готово** | Нейросеть на свечах SOLUSDT |
 | 31 | F | Свои функции активации: редактор формул — **готово** | Придумали свою активацию |
-| 32 | F | Свои градиенты и слои с весами | Слой с нуля |
+| 32 | F | Свои градиенты и слои с весами — **готово** | Слой с нуля |
 | 33 | G | Растущие сети: GNG, SOINN, ESOINN, эволюция — правила роста и лимиты на виду | Сети, которые растут сами |
 | 34 | G | Растущие сети в графе: входы и выходы, связь со слоями | Энкодер, растущая сеть и классификатор |
 | 35 | G | Гибриды: сеть одного вида настраивает другую (исследование) | Эволюция проектирует нейросеть |
@@ -2135,18 +2186,66 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
   слева от панели, где справа нет места, и вверх у нижнего края экрана; с Adam при стандартных
   0,01 совет не появляется; по-русски и по-английски.
 
-#### Этап 32 — Свои градиенты и слои с весами
-- **Свой backward:** собственная формула производной (surrogate gradient) для
-  ступенчатых, пороговых, квантующих или спайковых функций и сравнение с автоматической
-  производной.
-- **Слои с весами:** формула над входом и обучаемыми тензорами (W, b, …) с выводом форм —
-  например, полиномиальный слой, гейт, своя нормализация.
-- **Сохранить подграф как слой** — составной свой слой на механике Repeat / Block.
-- Обмен: экспорт / импорт библиотеки слоёв файлом с проверкой версий.
-- *Готово, когда:* слой с surrogate-градиентом и свой слой с весами обучаются от начала
-  до конца и экспортируются в PyTorch, а сохранённый подграф загружается обратно одним
-  слоем.
-- *Ролик:* слой с нуля — формула, веса и градиент.
+#### Этап 32 — Свои градиенты и слои с весами · **ГОТОВО (2026-12-04)**
+Слой с нуля: формула, веса и градиент.
+- **Свой наклон** (surrogate-градиент): вторая формула s(x) от x и коэффициентов — своя или
+  готовая (быстрая сигмоида, наклон сигмоиды, прямоугольник, сквозной), — которую обучение берёт
+  вместо f'(x): для ступеньки, порога, квантования или спайка, у которых настоящий наклон почти
+  везде нулевой. Прямой ход по-прежнему даёт f(x), обратно идёт градиент s(x) (не число там —
+  считается нулём), а коэффициенты учатся по настоящему наклону f. Редактор рисует s(x) рядом с
+  настоящей f'(x) и говорит, на какой доле отрезка каждый оставляет сеть без градиента; проверки
+  смотрят на тот наклон, который берёт обучение (ступенька со своим наклоном не «мёртвая»).
+- **Слои с весами:** формула над признаками и собственными тензорами — вектор [n] или матрица
+  [n, m], каждый размер — число, `in` (признаки входа) или `out` (размер выхода слоя), начало —
+  случайное, нули или единицы, учится или постоянный, — с `@` (матрица весов на вектор признаков:
+  `W @ x`) и `mean sum var norm` по признакам: свой Linear (`relu(W @ x + b)`), затвор
+  (`x * sigmoid(W @ x + b)`), полиномиальный слой (`W1 @ x + W2 @ x^2 + b`), своя нормализация
+  (`(x - mean(x)) / sqrt(var(x) + 1e-5) * g + b` — в точности LayerNorm). Размеры выводятся и
+  проверяются — числа соединяются поэлементно, когда размеры совпадают, матрица умножается на
+  вектор своей ширины, — а где не сходятся, это сказано («9 признаков и 16 признаков»); вместо
+  графика редактор показывает размеры каждого веса, выхода и число чисел в весах. Коэффициент
+  становится весом одним щелчком.
+- **Сохранить цепочку как слой:** выбранные слои, идущие один за другим, — в «Мои слои» одним
+  блоком, с названием и описанием, и по желанию в граф одним блоком вместо них (один шаг отмены);
+  из «Моих слоёв» он ставится одним узлом Repeat со своим именем и цепочкой внутри.
+- **«Мои слои» файлом:** в файл с форматом и версией и обратно — файл из более новой версии
+  отклоняется с подсказкой, что делать, слой, чья формула не читается или чьих слоёв в приложении
+  нет, пропускается с причиной, уже имеющийся не удваивается, другой с занятым ключом получает свой.
+- *Ролик:* глава сборника 2 (этапы 28–32).
+- **Сделано:** свой наклон и веса в `formula.py` (`@` и редукции в грамматике, `read_weights`,
+  `shape_of`, `parse_grad`, прямой ход с s(x) в качестве градиента, torch-код для экспорта,
+  проверки слоя с весами на случайных входах), у слоя Formula — `grad`, `weights` и `out` (размер
+  выхода выводится, в экспорте — класс на формулу с весами и своим наклоном), `name` у блока,
+  `/formula/check` со своим наклоном и весами, свои слои со своим наклоном, весами или цепочкой — в
+  проекте, 3 новых кода ошибок (всего 105); разборщик редактора с той же грамматикой и формами
+  (общие случаи бэкенда: 61 ошибка, 21 случай размеров, 7 своих наклонов, 7 ошибок наклона), свой
+  наклон и веса в редакторе формулы, «Сохранить как слой…», «Мои слои» в файл и из файла.
+  Проверено: ступенька, которая почти не учится, учится со своим наклоном (40 % → 94 % на новых
+  данных), обратный ход экспорта даёт тот же наклон; свой Linear, затвор, полиномиальный слой и своя
+  нормализация учатся и экспортируются в тот же выход, нормализация совпадает с LayerNorm; веса,
+  размеры и свои наклоны названы у своего узла с частью и исправлением; HTTP; сохранённая цепочка
+  строится с параметрами цепочки, учится и экспортируется одним блоком, сброс настроек оставляет
+  имя блока; разборщик редактора — против общих случаев бэкенда; редактор целиком — свой наклон
+  готовый и свой, нарисован и сравнён, сохранён и отдан узлу; слой с весами из готового, его
+  размеры, несходящиеся размеры, коэффициент → вес; цепочка сохранена слоем вместо цепочки (один
+  шаг отмены), снова из «Моих слоёв», переименована; «Мои слои» в файл и обратно, более новая
+  версия отклонена — и по-русски — 279 юнит-тестов и 88 сквозных, 190 тестов бэкенда; тесты
+  поймали все 41 ошибок, нарочно внесённых в код. **Готово, когда** — проверено вживую в
+  браузере: проект Input → Linear 2 → «Спайк» (step(x) со своим наклоном — быстрая сигмоида, k = 4) →
+  Linear 4 → Output обучился до 94,1 % на новых данных (96,4 % на своих строках, 2,4 с); со
+  стёртым в инспекторе своим наклоном та же сеть дала 40,2 % (47,6 %) — «Пока не выучила», — а
+  панель проблем назвала мёртвую активацию и предложила свой наклон; её «Открыть редактор
+  формулы» открыл формулу узла: готовая быстрая сигмоида нарисовала зелёную s(x) рядом с
+  настоящей f'(x) по нулю, «настоящий наклон нулевой на 100 %, свой — на 0 %», предупреждать не о
+  чем; слой с весами из «Своего Linear»: W 16 × 8, b 16, «На выходе: 16 признаков (на входе 8)»,
+  144 числа, без графика; сеть Linear 12 → MyNorm (своя нормализация, 24 параметра) → MyLinear
+  (relu(W @ x + b), out 16, 208 параметров) → Linear 4 обучилась до 98,0 % на новых данных
+  (99,2 %, 0,29 с), а экспорт записал классы MyLinear_… и MyNorm_… с их весами; Linear и MyNorm
+  выделены, «Сохранить как слой…» с названием «Моя пара» превратил их в один блок на 132
+  параметра, который учится так же (98 %), один шаг отмены вернул цепочку, а из «Моих слоёв»
+  блок встал снова, с карточкой («Блок из 2 слоёв: Linear → MyNorm»); «Мои слои» ушли в файл
+  (формат mlc-my-layers, версия 1) и вернулись: «Добавлено: 1 слой; уже были: 2. Пропущены:
+  Сломанный (формула не читается)», файл формата 2 отклонён; по-русски и по-английски.
 
 #### Этап 33 — Растущие сети: GNG, SOINN, ESOINN, эволюция
 Сети, размер которых не рисуют, а он вырастает из данных, — сначала как отдельная

@@ -205,7 +205,7 @@ A model is a JSON graph of `nodes` + directed `edges` + a `train` block:
   probably wrong — each with a stable `code`, a title in plain words, why it happens (with
   a small glossary), what to do, where it is (`node_id` / `edge`) and one-click `fixes`:
   short lists of graph edits, each tried on a copy of the graph before it is offered.
-  `GET /errors` lists all 102 codes and the glossary; every 422 (and the 404 of weights
+  `GET /errors` lists all 105 codes and the glossary; every 422 (and the 404 of weights
   that are gone) carries the same explanation in `error`.
 * Live training on the canvas: the stream's first event says how many steps the run takes
   (`total_steps`, `epochs`), and every training result says how long it took on the server
@@ -279,6 +279,15 @@ A model is a JSON graph of `nodes` + directed `edges` + a `train` block:
   starts with. The export writes a class per formula. Your layers ("My layers") are kept with
   the project (`layers`) and in the browser; the editor draws f and f' as you type, from a
   reader of its own that the backend's cases keep in step.
+* Your own gradients and layers with weights: `params.grad` is a slope of its own, s(x) of x and the
+  coefficients, that training uses in place of f'(x) (a surrogate gradient: the forward pass gives
+  f(x), the gradient flowing back is s(x)). `params.weights` (`[{name, shape, init, trainable}]`,
+  each size a number, `"in"` or `"out"`, with `params.out` the output size) are tensors the layer
+  learns, used with `@` (`W @ x`) and `mean sum var norm` over the features; the output's size is
+  inferred and the sizes checked (`formula_shape`). `/formula/check` takes `grad`, `weights`,
+  `in_dim` and `out` (and gives `auto_dy`, `elementwise`, `out_dim`). A chain of layers saved as a
+  layer of yours is a block (`kind: "block"`, `layers`) that goes in as one Repeat node with its
+  `name`; My layers go to a file (`format: "mlc-my-layers"`, `version: 1`) and back.
 * Every answer comes in the language the request asks for: `Accept-Language: ru` gives
   Russian (layer descriptions, errors and fixes, the library, datasets, training notes),
   anything else English; codes (`code`, `type`, `id`) stay the same in both. The Russian

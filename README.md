@@ -227,7 +227,10 @@ A model is a JSON graph of `nodes` + directed `edges` + a `train` block:
   statistics over all the rows, a page of the rows training sees (pictures for MNIST and
   CIFAR-10), the split; `POST /data/preview` gives every row's part of your data. Your data
   is a table saved with the project (`data`, project format 3): the editor reads CSV, TSV
-  and JSON, edits, finds, filters, sorts and describes it.
+  and JSON, edits, finds, filters, sorts and describes it. `POST /data/copy` (`{spec, rows?}`)
+  copies a built-in dataset into a table of your own — the very numbers training sees, wired as
+  the dataset was, so the copy trains exactly as the dataset does (`table`, `mapping`, `copied` of
+  `total`, a `note` when rows were left out); the built-in dataset is never changed.
 * Your table wired to the network: `train.table` with `train.mapping` —
   `{inputs: [{column, scale, encode, fill, log}], target, task, loss}` — says which columns
   feed the Input, in order, how each becomes numbers (min-max / z-score, one-hot / a number
@@ -299,7 +302,18 @@ A model is a JSON graph of `nodes` + directed `edges` + a `train` block:
   stopped and the network itself. `POST /grow/stream` sends the snapshots live; `POST /grow/export`
   gives a standalone script that needs only NumPy: the growing code itself
   (`backend/mlconstructor/growing_core.py`) copied whole, so it grows the same network from the same
-  data and seed. A project keeps its grown network (`growing`).
+  data and seed. A project keeps its grown network (`growing`). On your table `POST /grow` takes the
+  columns to grow on and the one that labels the nodes (`columns: {inputs, target}` — a category labels
+  them by its classes, a number by four ranges at its quartiles, `null` by none); on another dataset,
+  the features to grow on (`features`, numbers from 0).
+* Growing networks in the graph: `GrowingNet` is a layer of its own — its input a vector, its nodes
+  grown during training (GNG, SOINN or ESOINN, `max_nodes`, the growth rules in `rules`) and kept in
+  the model's buffers, so the run's weights and the export carry them. Its output is chosen
+  (`output`: `soft`, `onehot`, `rbf`, `distances` with `k`, `prototype`, `cluster`, `winner` — the
+  first four pass the gradient back, the live check tells when none does), and so is the training
+  order (`schedule`: `joint`, `grow_first` with `grow_epochs`, `alternate`). The run's result tells
+  what grew (`growing`: nodes, edges, clusters, rows, what every rule did, the limits reached); the
+  export writes the growing code into the script. In the library: «Encoder + growing network».
 * Every answer comes in the language the request asks for: `Accept-Language: ru` gives
   Russian (layer descriptions, errors and fixes, the library, datasets, training notes),
   anything else English; codes (`code`, `type`, `id`) stay the same in both. The Russian
@@ -322,6 +336,8 @@ file holds the graph with node positions, the training setup (pasted rows includ
 and a format version — older files, and a bare graph spec like the one above, are
 upgraded when opened. A switched-off layer keeps `"disabled": true` in the file (the
 backend builds the graph without it); a file with every layer on is written as before.
+The editor's windows keep their settings in the project as they change (`editor.settings`:
+the growing network's window, text generation), written only when there are some.
 
 * `POST /projects/normalize` → any supported file version → the current format + warnings.
 * `GET /projects`, `POST /projects`, `GET | PUT | DELETE /projects/{name}` → the optional

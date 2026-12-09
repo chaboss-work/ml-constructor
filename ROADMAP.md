@@ -229,7 +229,7 @@ user's request):
 | 31 | F | Your own activations: a formula editor — **done** | Invent an activation function |
 | 32 | F | Your own gradients and weighted layers — **done** | A layer from scratch |
 | 33 | G | Growing networks: GNG, SOINN, ESOINN, evolution — growth rules and limits exposed — **done** | Networks that grow themselves |
-| 34 | G | Growing networks in the graph: inputs and outputs, wired to layers | An encoder, a growing network, a classifier |
+| 34 | G | Growing networks in the graph: inputs and outputs, wired to layers — **done** | An encoder, a growing network, a classifier |
 | 35 | G | Hybrids: one kind of network tunes the other (research) | Evolution designs a neural network |
 
 Cross-cutting rules for Phase 2: user formulas are read by a **safe math parser** and
@@ -1211,7 +1211,7 @@ first, with every rule of their growth in plain sight.
   shown again when the project opened; the export grew the ring again in a process of its own — «the same network
   as in the app: True»; in Russian and in English.
 
-### Stage 34 — Growing networks in the graph: inputs and outputs · *planned*
+### Stage 34 — Growing networks in the graph: inputs and outputs · **DONE (2026-12-08)**
 - A growing network becomes a **node on the canvas**: its input is a vector — raw features
   or another layer's output (an encoder's embedding); its output is chosen — the winner's
   id, distances to the nearest nodes, a one-hot or soft assignment, the winner's prototype
@@ -1224,6 +1224,60 @@ first, with every rule of their growth in plain sight.
 - *Done when:* an encoder → growing network → classifier graph trains end to end in the
   live app and exports, and every output mode is tested.
 - *Video:* an encoder, a growing network and a classifier in one graph.
+- **Shipped:** a growing network as a node of the graph — `GrowingNet` (`layers/growing.py`, the family «growing
+  networks»): its input a vector (a wider input is flattened), its nodes kept in the model's own buffers — the
+  prototypes, which of them are alive, their clusters and edges, the input's scale — so they are saved with the run's
+  weights and in the export. It grows with Stage 33's code, now streaming batch after batch (`growing_core.Stream`:
+  GNG, SOINN or ESOINN; the first rows become its first nodes; a network loaded from its weights grows on; the
+  genetic algorithm grows only outside the graph). Seven outputs: a soft assignment (a softmax of minus the squared
+  distance, its width counted in mean edge lengths), the one-hot winner, RBF units, the distances to the k nearest
+  nodes, the winner's prototype (the gradient passes straight through to the layers before it), the winner's cluster
+  and its number; the last three give no gradient, and the live check says so (`growing_no_gradient`, its fix an
+  output that does). The training order is a setting: grow and learn together (every batch a growth step and a
+  gradient step), grow first (the first epochs only grow, then the network stays as it is while the head learns),
+  take turns; the trainer runs a growth phase without a gradient step, and an order where growth takes every epoch
+  is told (`growing_order`). The growth rules are Stage 33's, set in the node, each in its range, the choices named
+  in the page's language; after training the inspector tells what grew — nodes, edges, clusters, rows grown on, what
+  every rule did, every limit reached. The export writes the growing code into the script (then it needs torch and
+  NumPy), phases and all. In the library, «Encoder + growing network» (`growing_cnn`): a small CNN turns every digit
+  into 32 numbers, GNG grows up to 64 prototypes among them and puts the nearest one in each vector's place, a Linear
+  reads it — 93.3 % on MNIST in 4 epochs on the CPU; with a soft assignment instead it stays at 23–37 %, told as it
+  is. Tested: every output's shape, numbers and gradient, wrong settings and a picture told; every order grows and
+  learns when it should; encoder → growing network → classifier on clouds trains end to end — 95 % with a soft
+  assignment, 96.9 % with RBF units, 98.1 % with the prototype on the validation rows — and its export trains alike;
+  two new codes (107 in all), every fix checked against the editor (75 cases).
+- **Fix-ups asked on 2026-12-08** (the user's screenshot and words): «Connect a new Input for “condition”» on a FLUX
+  block whose only connection was its condition gave it a second condition, and the error stayed — now the
+  connections a layer of several inputs has keep the inputs their shapes fit (a lone condition stays the condition),
+  a loose Input or a new one takes each free input, the new Input's shape is one the whole layer takes with its
+  settings (528×64 tokens for FLUX), the connections are put in the inputs' order, and a new node never lands on one
+  already there. The growing window grows on the columns of your table you choose — inputs ticked, the target
+  picked: a category labels the nodes by its classes, a number by four ranges cut at its quartiles, or no target —
+  or, on another dataset, on the features listed by number («1-4, 7»). «Edit as my dataset»: a built-in dataset
+  copied into a table of your own — the very numbers training sees, the label a category, wired as the dataset was,
+  as many rows as a table holds (`POST /data/copy`) — while the built-in dataset stays as it is. Settings are saved
+  as they change — the growing window's and text generation's with the project too (`editor.settings`, written only
+  when there are some) — and each part has «Defaults»: the growing window and generation with «Undo the reset»,
+  training (epochs, optimizer, learning rate, batch, samples, checks, early stop, device, checkpoints — the data
+  stays) and a layer (a block keeps its inner layers) as one undo step (Ctrl+Z). Found while checking live, and
+  fixed: a copy of MNIST learnt worse than MNIST itself (47.6 % instead of 63.0 % on its training rows) — its 0…255
+  pixels were scaled column by column, so a border pixel rarely lit was stretched like a central one; now the copy
+  holds the numbers training sees and learns exactly as the dataset does (the same curves to the last digit). Tests:
+  305 unit and 100 end-to-end, 202 backend tests; the tests caught all 38 bugs planted on purpose in the code (37 at first: a connection that fits its input as it is could be moved onto another one through a transform — a test for it is added).
+- **Done when**, checked live in the browser: «Encoder + growing network» trained on MNIST in 6.3 s (176 steps) —
+  93.3 % on the rows it never saw, 93.4 % on its training rows; the inspector told what grew: 64 nodes, 264 edges,
+  one cluster, 11,200 rows grown on, 62 nodes inserted by «every λ steps», «the node limit (64) was reached at step
+  6,300; insertions skipped: 50»; its export (1,567 lines, the growing code inside, torch and NumPy) compiles. The
+  fix-ups: the user's FLUX graph — «Connect a new Input for “tokens” (528×64) (“input_2” stays on “condition”)», then
+  «No problems», the new Input beside the old one; MNIST copied as your own table (512 rows, 784 features →
+  «label») and learnt on exactly as MNIST — 54.9 % on new data and 63.0 % on training rows both times, the same
+  losses 1.4434 / 1.3739 — with a question before your table was replaced; the growing window on a table of your
+  own: x1, x2, x3 without «id», the nodes labelled by «label» — 3 numbers a row, 60 nodes, 84.5 % of the held-out
+  rows right; the number x3 as the target — taken out of the inputs, four ranges, 25 % (x3 cannot be told from x1
+  and x2 in that table, and the window says it as it is); the settings kept when the window closed and in the
+  project on the server (`editor.settings.grow`: the columns, λ = 250), «Defaults» and «Undo the reset»; training's
+  «Defaults» and Ctrl+Z (9 epochs back); a layer's «Defaults» (a Linear 128 → 64, the shapes after it redrawn) and
+  Ctrl+Z; in Russian.
 
 ### Stage 35 — Hybrids: one kind of network tunes the other · *research*
 The "mutants" — ML networks and growing networks crossed. A research stage: it is
@@ -1385,7 +1439,7 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
 | 31 | F | Свои функции активации: редактор формул — **готово** | Придумали свою активацию |
 | 32 | F | Свои градиенты и слои с весами — **готово** | Слой с нуля |
 | 33 | G | Растущие сети: GNG, SOINN, ESOINN, эволюция — правила роста и лимиты на виду — **готово** | Сети, которые растут сами |
-| 34 | G | Растущие сети в графе: входы и выходы, связь со слоями | Энкодер, растущая сеть и классификатор |
+| 34 | G | Растущие сети в графе: входы и выходы, связь со слоями — **готово** | Энкодер, растущая сеть и классификатор |
 | 35 | G | Гибриды: сеть одного вида настраивает другую (исследование) | Эволюция проектирует нейросеть |
 
 Сквозные правила фазы 2: пользовательские формулы разбирает **безопасный математический
@@ -2367,7 +2421,7 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
   экспорт вырастил кольцо заново в отдельном процессе — «the same network as in the app: True»; по-русски и
   по-английски.
 
-#### Этап 34 — Растущие сети в графе: входы и выходы
+#### Этап 34 — Растущие сети в графе: входы и выходы · **ГОТОВО (2026-12-08)**
 - Растущая сеть становится **нодой на холсте**: на входе — вектор (сырые признаки или
   выход другого слоя, например эмбеддинг энкодера), выход выбирается — номер
   победителя, расстояния до ближайших узлов, one-hot или мягкая принадлежность, прототип
@@ -2380,6 +2434,59 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
 - *Готово, когда:* граф «энкодер → растущая сеть → классификатор» обучается от начала до
   конца в живом приложении и экспортируется, а каждый режим выхода покрыт тестами.
 - *Ролик:* энкодер, растущая сеть и классификатор в одном графе.
+- **Сделано:** растущая сеть — нода графа: `GrowingNet` (`layers/growing.py`, семейство «растущие сети»). На входе
+  вектор (более широкий вход вытягивается в строку), узлы хранятся в собственных буферах модели — прототипы, какие
+  из них живы, их кластеры и рёбра, масштаб входа, — поэтому сохраняются вместе с весами прогона и в экспорте.
+  Растёт кодом этапа 33, теперь потоком, батч за батчем (`growing_core.Stream`: GNG, SOINN или ESOINN; первые строки
+  становятся первыми узлами; сеть, загруженная из весов, растёт дальше; генетический алгоритм растит сеть только вне
+  графа). Семь выходов: мягкое назначение (softmax минус квадрата расстояния, ширина — в средних длинах ребра),
+  победитель one-hot, RBF-нейроны, расстояния до k ближайших узлов, прототип победителя (градиент идёт к слоям перед
+  сетью насквозь), кластер победителя и его номер; последние три градиента не дают, и живая проверка об этом говорит
+  (`growing_no_gradient`, исправление — выход, который даёт). Порядок обучения — настройка: расти и учиться вместе
+  (каждый батч — шаг роста и шаг градиента), сначала рост (первые эпохи сеть только растёт, потом остаётся как есть,
+  а голова учится), по очереди; тренер проводит фазу роста без шага градиента, а порядок, при котором рост занимает
+  все эпохи, назван (`growing_order`). Правила роста — из этапа 33, задаются в ноде, каждое в своём диапазоне,
+  варианты названы на языке страницы; после обучения инспектор говорит, что выросло: узлы, рёбра, кластеры, строки
+  роста, что сделало каждое правило, каждый достигнутый лимит. Экспорт записывает код роста в скрипт (тогда ему
+  нужны torch и NumPy) вместе с фазами. В библиотеке — «Энкодер + растущая сеть» (`growing_cnn`): маленькая CNN
+  превращает каждую цифру в 32 числа, GNG выращивает среди них до 64 прототипов и ставит на место каждого вектора
+  ближайший, Linear его читает — 93,3 % на MNIST за 4 эпохи на CPU; с мягким назначением вместо прототипа — 23–37 %,
+  как есть. Проверено: форма, числа и градиент каждого выхода, неверные настройки и картинка на входе названы;
+  каждый порядок растит и учит, когда должен; энкодер → растущая сеть → классификатор на облаках учится от начала до
+  конца — 95 % с мягким назначением, 96,9 % с RBF-нейронами, 98,1 % с прототипом на проверочных строках, — и экспорт
+  учится так же; два новых кода (всего 107), каждое исправление сверено с редактором (75 случаев).
+- **Правки по просьбе 2026-12-08** (скриншот и слова пользователя): «Подключить новый Input для «condition»» у блока
+  FLUX, к которому было подключено только условие, давало ему второе условие, и ошибка оставалась. Теперь
+  подключённые связи слоя с несколькими входами остаются на входах, которым подходят их формы (одинокое условие
+  остаётся условием), свободный вход занимает незанятый Input или новый, форма нового Input такая, какую весь слой
+  принимает со своими настройками (528×64 токенов у FLUX), связи ставятся в порядке входов, а новая нода никогда не
+  ложится поверх старой. Окно растущей сети растит сеть на выбранных колонках своей таблицы — входы отмечаются
+  галочками, цель выбирается: категория подписывает узлы своими классами, число — четырьмя диапазонами по
+  квартилям, можно и без цели, — а на другом датасете — на признаках, перечисленных номерами («1-4, 7»). «Изменить
+  как свой датасет»: встроенный датасет копируется в свою таблицу — ровно те числа, которые видит обучение, метка —
+  категорией, связи как у датасета, строк столько, сколько вмещает таблица (`POST /data/copy`), — а сам встроенный
+  датасет не меняется. Настройки сохраняются при каждом изменении — окна растущей сети и генерации текста теперь и в
+  проекте (`editor.settings`, пишется, только когда есть что писать), — и у каждой части есть «По умолчанию»: у окна
+  роста и генерации — с «Вернуть как было», у обучения (эпохи, оптимизатор, скорость обучения, батч, примеры,
+  проверки, ранняя остановка, устройство, чекпойнты; данные не меняются) и у слоя (блок сохраняет свои внутренние
+  слои) — одним шагом отмены (Ctrl+Z). Найдено при живой проверке и исправлено: копия MNIST училась хуже самого
+  MNIST (47,6 % вместо 63,0 % на строках обучения) — её пиксели 0…255 масштабировались колонка за колонкой, и редко
+  загоравшийся пиксель у края растягивался, как центральный; теперь в копии те самые числа, которые видит обучение,
+  и она учится в точности как датасет (те же кривые до последней цифры). Тесты: 305 юнит-тестов и 100 сквозных,
+  202 теста бэкенда; тесты поймали все 38 ошибок, нарочно внесённых в код (сначала 37: связь, которая подходит к своему входу как есть, могла через преобразование уехать на другой вход, — на это добавлен тест).
+- **Готово, когда** — проверено вживую в браузере: «Энкодер + растущая сеть» обучилась на MNIST за 6,3 с (176
+  шагов) — 93,3 % на строках, которых не видела, 93,4 % на строках обучения; инспектор рассказал, что выросло: 64
+  узла, 264 ребра, один кластер, 11 200 строк роста, 62 узла по правилу «каждые λ шагов», «Лимит узлов (64)
+  достигнут на шаге 6 300; пропущено вставок: 50»; экспорт (1 567 строк, код роста внутри, torch и NumPy)
+  компилируется. Правки: граф пользователя с FLUX — «Подключить новый Input для «tokens» (528×64) (“input_2”
+  остаётся на «condition»)», затем «Проблем нет», новый Input — рядом со старым; MNIST скопирован в свою таблицу
+  (512 строк, 784 признака → «label») и учится в точности как MNIST — 54,9 % на новых данных и 63,0 % на строках
+  обучения оба раза, те же потери 1,4434 / 1,3739, — а перед заменой своей таблицы окно спросило; окно роста на своей
+  таблице: x1, x2, x3 без «id», узлы подписаны «label» — 3 числа в строке, 60 узлов, 84,5 % отложенных строк верно;
+  число x3 как цель — ушло из входов, четыре диапазона, 25 % (x3 по x1 и x2 в этой таблице не угадывается, и окно
+  говорит это как есть); настройки сохранились при закрытии окна и в проекте на сервере (`editor.settings.grow`:
+  колонки, λ = 250), «По умолчанию» и «Вернуть как было»; «По умолчанию» у обучения и Ctrl+Z (вернулись 9 эпох);
+  «По умолчанию» у слоя (Linear 128 → 64, формы ниже перерисованы) и Ctrl+Z; по-русски.
 
 #### Этап 35 — Гибриды: сеть одного вида настраивает другую (исследование)
 «Мутанты» — скрещивание ML-сетей и растущих сетей. Этап-исследование: сначала

@@ -52,6 +52,8 @@ from mlconstructor.schema import (
     CandlePredictRequest,
     ConnectionOptions,
     ConnectionOptionsRequest,
+    DataCopyRequest,
+    DataCopyResult,
     DataPreview,
     DatasetInfo,
     Diagnosis,
@@ -332,6 +334,16 @@ def data_table(req: TableRequest) -> TableView:
     try:
         return mlc.dataset_table(req.spec, offset=req.offset, limit=req.limit, part=req.part, label=req.label,
                                  search=req.search, stats=req.stats)
+    except _USER_ERRORS as exc:
+        return _unprocessable(exc, req.spec)
+
+
+@app.post("/data/copy", response_model=DataCopyResult)
+def data_copy(req: DataCopyRequest) -> DataCopyResult:
+    """08.12 — a built-in dataset copied into a table of your own, to change as you like: the rows training sees,
+    wired as the dataset was. The built-in dataset stays as it is."""
+    try:
+        return DataCopyResult(**mlc.dataset_copy(req.spec, req.rows))
     except _USER_ERRORS as exc:
         return _unprocessable(exc, req.spec)
 

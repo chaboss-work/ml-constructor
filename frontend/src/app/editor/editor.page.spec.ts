@@ -15,7 +15,7 @@ import { langInterceptor } from '../core/lang.interceptor';
 import { copyFragment, snap } from '../core/graph-edit';
 import { GraphSpec, LayerInfo, OptimizerInfo, ParamDef } from '../core/graph.models';
 import { fromProjectFile, toProjectFile, type EditorSnapshot } from '../core/project';
-import type { GrowCatalog, GrowEvent, GrowMeta, GrowRequestBody, GrowResult, GrowSaved, GrowSetting, GrowSnap } from '../core/growing';
+import type { GrowCatalog, GrowEvent, GrowMeta, GrowRequestBody, GrowResult, GrowSaved, GrowSetting, GrowSettings, GrowSnap } from '../core/growing';
 import { EditorPage } from './editor.page';
 
 const P = (name: string, type: ParamDef['type'], dflt: unknown, extra: Partial<ParamDef> = {}): ParamDef => ({
@@ -54,6 +54,17 @@ const LAYERS: LayerInfo[] = [
     P('weights', 'weights', [], { label: 'Weights' }),
     P('out', 'int', 0, { min: 0, max: 4096, label: 'Output size' }),
   ]),
+  // Stage 34: a growing network in the graph
+  L('GrowingNet', 'growing', [
+    P('algorithm', 'str', 'gng', { label: 'Algorithm', choices: ['gng', 'soinn', 'esoinn'], choice_labels: ['Growing neural gas (GNG)', 'SOINN', 'ESOINN'] }),
+    P('max_nodes', 'int', 32, { min: 2, max: 512, label: 'At most nodes' }),
+    P('output', 'str', 'soft', {
+      label: 'Output', choices: ['soft', 'onehot', 'rbf', 'distances', 'prototype', 'cluster', 'winner'],
+      choice_labels: ['Soft assignment', 'One-hot winner', 'RBF units', 'Distances to the nearest', "The winner's prototype", "The winner's cluster", "The winner's number"],
+    }),
+    P('schedule', 'str', 'joint', { label: 'Training order', choices: ['joint', 'grow_first', 'alternate'], choice_labels: ['Grow and learn together', 'Grow first, then learn', 'Take turns'] }),
+    P('rules', 'growrules', {}, { label: 'Growth rules', help: 'The growth rules' }),
+  ]),
 ];
 
 /** Stage 31 (addition) — the optimizers, as GET /optimizers gives them (a few of the 16). */
@@ -81,7 +92,7 @@ const GROW_CAT: GrowCatalog = {
   algorithms: [
     { id: 'gng', name: 'Growing neural gas (GNG)', summary: 'Starts from two nodes', rules: ['insert', 'edge_died'], limits: { steps: 20000, max_nodes: 100 },
       params: [GS('lam', 'Insert every', 100, 1, 100000, true, 'insert'), GS('eps_b', "Winner's step", 0.2, 0, 1), GS('max_age', 'Edge lifetime', 50, 1, 100000, true, 'edge_died')] },
-    { id: 'soinn', name: 'SOINN', summary: 'Learns online', rules: ['insert_new'], limits: { steps: 10000, max_nodes: 300 },
+    { id: 'soinn', name: 'SOINN', summary: 'Learns online', rules: ['insert_new', 'edge_new', 'noise_removed'], limits: { steps: 10000, max_nodes: 300 },
       params: [GS('lam', 'Clean-up every', 100, 1, 100000, true), GS('c', 'Noise bar', 1, 0, 100)] },
     { id: 'esoinn', name: 'ESOINN', summary: 'SOINN with density', rules: ['insert_new'], limits: { steps: 10000, max_nodes: 300 },
       params: [GS('k', 'Density contrast', 1, 0, 100)] },
@@ -271,6 +282,21 @@ class FakeApi {
         t: rows.map((r) => r[0] * 1000), o: rows.map((r) => r[1]), h: rows.map((r) => r[2]), l: rows.map((r) => r[3]), c: rows.map((r) => r[4]),
       },
     };
+  }
+  /** 08.12 — what /data/copy was asked: a built-in dataset copied as your own table */
+  copied: GraphSpec[] = [];
+  dataCopy(spec: GraphSpec, _rows: number | null = null) {
+    this.copied.push(structuredClone(spec));
+    const columns = [
+      { name: 'x1', type: 'number' as const },
+      { name: 'x2', type: 'number' as const },
+      { name: 'label', type: 'category' as const },
+    ];
+    const rows = Array.from({ length: 30 }, (_, i) => [i / 10, -i / 10, String(i % 3)]);
+    return of({
+      ok: true, dataset: 'mnist', name: 'MNIST (digits) — my copy', table: { columns, rows },
+      mapping: { inputs: [{ column: 'x1' }, { column: 'x2' }], target: 'label' }, total: 300, copied: 30, note: '30 of the 300 rows, as asked',
+    });
   }
   /** Stage 27 — what the data preview and /data/table were asked */
   previewed: GraphSpec[] = [];
@@ -2878,5 +2904,272 @@ describe('a growing network (Stage 33)', () => {
     expect(text('.gp-notes')).toBe('Точек для роста: 1 200, отложено: 300');
     btn('.lang-seg button[lang="en"]').click();
     await settle();
+  });
+});
+
+describe('a growing network node in the graph (Stage 34)', () => {
+  const text = (sel: string, scope: ParentNode = host) => (scope.querySelector(sel)?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const texts = (sel: string, scope: ParentNode = host) =>
+    [...scope.querySelectorAll(sel)].map((e) => (e.textContent ?? '').replace(/\s+/g, ' ').trim());
+  const select = (label: string) => host.querySelector(`select[aria-label="${label}"]`) as HTMLSelectElement;
+
+  it('takes its outputs and orders by name, its growth rules from the catalogue (another algorithm, other rules), and tells what it grew', async () => {
+    const id = ed.addNodeAt(LAYERS.find((l) => l.type === 'GrowingNet')!, 600, 100);
+    await settle();
+    clickNode(id);
+    await settle();
+    expect([...select('Output').options].map((o) => o.textContent!.trim())).toEqual([
+      'Soft assignment', 'One-hot winner', 'RBF units', 'Distances to the nearest', "The winner's prototype", "The winner's cluster", "The winner's number",
+    ]);
+    expect([...select('Training order').options].map((o) => o.textContent!.trim())).toEqual(['Grow and learn together', 'Grow first, then learn', 'Take turns']);
+    expect(api.growCatalogCalls).toBe(1); // asked once a growing network is in the graph
+    expect(texts('.insp-growrules .insp-rule-lab')).toEqual(['Insert every', "Winner's step", 'Edge lifetime']);
+    const lam = host.querySelector('.insp-growrules input') as HTMLInputElement;
+    lam.value = '0';
+    lam.dispatchEvent(new Event('change'));
+    await settle();
+    expect([lam.value, ed.nodes().find((n) => n.id === id)!.params['rules']]).toEqual(['1', { lam: 1 }]); // kept in range
+    const algo = select('Algorithm');
+    algo.value = 'soinn';
+    algo.dispatchEvent(new Event('change'));
+    await settle();
+    expect(ed.nodes().find((n) => n.id === id)!.params['rules']).toEqual({}); // another algorithm: the old rules go
+    expect(texts('.insp-growrules .insp-rule-lab')).toEqual(['Clean-up every', 'Noise bar']);
+    expect(text('.insp-grow-hint')).toContain('grows while the graph trains');
+    ed.trainResult.set({
+      ok: true, task: 'classification', final_accuracy: 0.9, final_val_accuracy: 0.9, final_loss: 0.3, steps: 10, loss_curve: [0.5], accuracy_curve: [0.9],
+      growing: [{ id, module: 'x', algorithm: 'soinn', output: 'soft', schedule: 'joint', max_nodes: 32, nodes: 12, edges: 20, clusters: 3,
+        rows: 3360, rules: { insert_new: 40, edge_new: 25, noise_removed: 28 }, limits: { max_nodes: { first: 1200, count: 7 } } }],
+    } as never);
+    await settle();
+    expect(text('.insp-grow-line')).toBe('Nodes: 12, edges: 20, clusters: 3; rows it grew on: 3,360');
+    expect(texts('.insp-grow-effects li')).toEqual([
+      'Inputs beyond the thresholds that became nodes: 40', 'Edges made: 25', 'Nodes removed as noise: 28',
+      'The node limit (32) was reached at step 1,200; insertions skipped: 7',
+    ]);
+    (host.querySelector('.lang-seg button[lang="ru"]') as HTMLButtonElement).click();
+    await settle();
+    expect(text('.insp-grow-line')).toBe('Узлов: 12, рёбер: 20, кластеров: 3; строк роста: 3 360');
+    expect(texts('.insp-grow-effects li')[3]).toBe('Лимит узлов (32) достигнут на шаге 1 200; пропущено вставок: 7');
+    (host.querySelector('.lang-seg button[lang="en"]') as HTMLButtonElement).click();
+    await settle();
+  });
+});
+
+describe('the fix-ups of 08.12: the inputs of a growing network, settings kept and reset, a built-in dataset as yours', () => {
+  type Snap = { snapshot(): EditorSnapshot; applySnapshot(s: EditorSnapshot): void };
+  const page = () => ed as unknown as Snap;
+  const text = (sel: string, scope: ParentNode = host) => (scope.querySelector(sel)?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const texts = (sel: string, scope: ParentNode = host) =>
+    [...scope.querySelectorAll(sel)].map((e) => (e.textContent ?? '').replace(/\s+/g, ' ').trim());
+  const btn = (sel: string) => host.querySelector(sel) as HTMLButtonElement;
+  const value = (sel: string) => (host.querySelector(sel) as HTMLInputElement).value;
+  function change(sel: string, v: string): HTMLInputElement {
+    const el = host.querySelector(sel) as HTMLInputElement;
+    el.value = v;
+    el.dispatchEvent(new Event('change'));
+    return el;
+  }
+  function tick(sel: string, on: boolean): void {
+    const el = host.querySelector(sel) as HTMLInputElement;
+    el.checked = on;
+    el.dispatchEvent(new Event('change'));
+  }
+  async function openGrowing(): Promise<void> {
+    btn('.grow-btn').click();
+    await settle();
+  }
+  async function grow(): Promise<void> {
+    btn('.gp-grow').click();
+    await settle();
+    await settle();
+  }
+
+  it("keeps the growing window's settings with the project as they change; Defaults and its undo", async () => {
+    await openGrowing();
+    change('.gp-set[data-key="lam"] input', '250');
+    await settle();
+    expect(page().snapshot().settings?.grow?.params['lam']).toBe(250);
+    ed.closeGrowing();
+    await settle();
+    await openGrowing();
+    expect(value('.gp-set[data-key="lam"] input')).toBe('250'); // kept while the window was closed
+    const file = toProjectFile(page().snapshot());
+    expect((file.editor?.settings?.['grow'] as GrowSettings).params['lam']).toBe(250);
+    ed.closeGrowing();
+    await settle();
+    page().applySnapshot(fromProjectFile(JSON.parse(JSON.stringify(file))));
+    await settle();
+    await openGrowing();
+    expect(value('.gp-set[data-key="lam"] input')).toBe('250'); // and in the project file
+    btn('.gp-reset').click();
+    await settle();
+    expect([value('.gp-set[data-key="lam"] input'), value('.gp-set[data-key="max_nodes"] input'), btn('.gp-reset').disabled]).toEqual(['100', '60', true]);
+    expect(page().snapshot().settings?.grow?.params['lam']).toBe(100);
+    btn('.gp-undo-reset').click();
+    await settle();
+    expect([value('.gp-set[data-key="lam"] input'), host.querySelector('.gp-undo-reset')]).toEqual(['250', null]);
+  });
+
+  it('grows on the columns of your table chosen in the window, its nodes labelled by the target chosen (or none)', async () => {
+    ed.customTable.set({
+      columns: [
+        { name: 'a', type: 'number' },
+        { name: 'note', type: 'text' },
+        { name: 'b', type: 'number' },
+        { name: 'kind', type: 'category' },
+      ],
+      rows: [
+        [1, 'x', 2, 'p'],
+        [3, 'y', 4, 'q'],
+      ],
+    });
+    ed.setDataset('custom');
+    await settle();
+    await openGrowing();
+    btn('.gp-src-project').click();
+    await settle();
+    expect(text('.gp-cols-note')).toBe('Grows on: a, b. Labels the nodes: kind.');
+    expect(host.querySelector('.gp-features')).toBeNull(); // your table: columns, not feature numbers
+    btn('.gp-cols-choose').click();
+    await settle();
+    expect(texts('.gp-col[data-col] .gp-col-name')).toEqual(['a num', 'note text', 'b num', 'kind cat']);
+    expect((host.querySelector('.gp-col[data-col="note"] .gp-col-in') as HTMLInputElement).disabled).toBe(true); // free text
+    tick('.gp-col[data-col="a"] .gp-col-in', false);
+    await settle();
+    await grow();
+    expect(api.grown[api.grown.length - 1]).toMatchObject({ source: 'project', columns: { inputs: ['b'], target: 'kind' } });
+    tick('.gp-no-target', true);
+    await settle();
+    expect((host.querySelector('.gp-labels input') as HTMLInputElement).disabled).toBe(true); // nothing to label the nodes by
+    btn('.gp-cols-none').click();
+    await settle();
+    expect([text('.gp-cols-empty'), btn('.gp-grow').disabled]).toEqual(['Mark at least one column as an input to grow on.', true]);
+    btn('.gp-cols-all').click();
+    await settle();
+    await grow();
+    expect(api.grown[api.grown.length - 1].columns).toEqual({ inputs: ['a', 'b', 'kind'], target: null });
+    expect(page().snapshot().settings?.grow?.columns).toEqual({ inputs: ['a', 'b', 'kind'], target: null });
+    btn('.gp-cols-project').click();
+    await settle();
+    await grow();
+    expect(api.grown[api.grown.length - 1]).not.toHaveProperty('columns'); // as the project wires it
+  });
+
+  it('grows on the features asked of another dataset, and says when the numbers cannot be read', async () => {
+    ed.setDataset('blobs');
+    await settle();
+    await openGrowing();
+    btn('.gp-src-project').click();
+    await settle();
+    expect(host.querySelector('.gp-cols')).toBeNull();
+    expect(text('.gp-features-note')).toMatch(/^All [\d,]+ features of a row$/);
+    expect(change('.gp-features', '2-3, 1').value).toBe('2, 3, 1');
+    await settle();
+    expect(text('.gp-features-note')).toMatch(/^3 of the [\d,]+ features$/);
+    await grow();
+    expect(api.grown[api.grown.length - 1].features).toEqual([1, 2, 0]);
+    change('.gp-features', 'one');
+    await settle();
+    expect(text('.gp-features-error')).toBe('Not feature numbers: “one”. Write them from 1, like 1-4, 7');
+    change('.gp-features', '');
+    await settle();
+    expect(host.querySelector('.gp-features-error')).toBeNull();
+    await grow();
+    expect(api.grown[api.grown.length - 1]).not.toHaveProperty('features');
+  });
+
+  it("brings the training settings back to a new project's in one click; Ctrl+Z takes it back", async () => {
+    ed.epochs.set(9);
+    ed.lr.set(0.5);
+    ed.setEarlyStop(3);
+    ed.setOptimizer(OPTS[0]); // SGD
+    await settle();
+    expect(btn('.train-reset').disabled).toBe(false);
+    btn('.train-reset').click();
+    await settle();
+    expect([ed.epochs(), ed.lr(), ed.earlyStop(), ed.optimizer(), btn('.train-reset').disabled]).toEqual([3, 0.01, 0, 'adam', true]);
+    expect(text('.notice-text')).toBe('Training settings are back to their defaults. Undo: Ctrl+Z');
+    ed.undo();
+    await settle();
+    expect([ed.epochs(), ed.lr(), ed.earlyStop(), ed.optimizer()]).toEqual([9, 0.5, 3, 'sgd']);
+  });
+
+  it("keeps text generation's settings with the project; Defaults and its undo", async () => {
+    ed.genPrompt.set('Once upon');
+    ed.genTopK.set(40);
+    expect(page().snapshot().settings?.gen).toEqual({ prompt: 'Once upon', length: 200, temperature: 0.8, top_k: 40, top_p: 1 });
+    const file = toProjectFile(page().snapshot());
+    ed.resetGen();
+    expect([ed.genPrompt(), ed.genTopK(), ed.genUndoable(), page().snapshot().settings]).toEqual(['', 0, true, undefined]);
+    ed.undoGenReset();
+    expect([ed.genPrompt(), ed.genTopK(), ed.genUndoable()]).toEqual(['Once upon', 40, false]);
+    ed.resetGen();
+    ed.genLength.set(300); // changed again: the undo is gone
+    expect(ed.genUndoable()).toBe(false);
+    page().applySnapshot(fromProjectFile(JSON.parse(JSON.stringify(file))));
+    expect([ed.genPrompt(), ed.genTopK(), ed.genLength()]).toEqual(['Once upon', 40, 200]);
+  });
+
+  it("puts a layer's settings back at their defaults as one undo step; a block keeps its inner layers", async () => {
+    const lin = LAYERS.find((l) => l.type === 'Linear')!;
+    const id = ed.addNodeAt(lin, 600, 600);
+    await settle();
+    clickNode(id);
+    await settle();
+    expect(btn('.insp-reset').disabled).toBe(true); // at its defaults already
+    ed.setParam(id, lin.params[0], 64);
+    await settle();
+    expect(btn('.insp-reset').disabled).toBe(false);
+    btn('.insp-reset').click();
+    await settle();
+    expect(ed.nodes().find((n) => n.id === id)!.params).toEqual({ out_features: 16, bias: true });
+    ed.undo();
+    await settle();
+    expect(ed.nodes().find((n) => n.id === id)!.params['out_features']).toBe(64);
+    const blk = ed.addNodeAt(LAYERS.find((l) => l.type === 'Repeat')!, 900, 600);
+    ed.nodes.update((ns) => ns.map((n) => (n.id === blk ? { ...n, params: { repeat: 4, layers: [{ type: 'ReLU', params: {} }] } } : n)));
+    await settle();
+    clickNode(blk);
+    await settle();
+    btn('.insp-reset').click();
+    await settle();
+    expect(ed.nodes().find((n) => n.id === blk)!.params).toEqual({ repeat: 2, layers: [{ type: 'ReLU', params: {} }] });
+  });
+
+  it('copies a built-in dataset as your own table: edited freely, the built-in one untouched, asked before your table is replaced', async () => {
+    const before = ed.dataset();
+    ed.openData();
+    await settle();
+    await settle();
+    expect(text('.ds-readonly')).toContain('make them your own table');
+    expect(text('.ds-copy-mine')).toBe('Edit as my dataset');
+    btn('.ds-copy-mine').click();
+    await settle();
+    await settle();
+    expect([api.copied.length, api.copied[0].train?.dataset]).toEqual([1, before]);
+    expect([ed.dataset(), ed.customTable()?.rows.length, ed.customMapping()?.target]).toEqual(['custom', 30, 'label']);
+    expect(host.querySelector('.ds-copy-mine')).toBeNull(); // yours now: edited right here
+    expect(host.querySelector('.ds-add-row')).toBeTruthy();
+    expect(text('.notice-text')).toBe('“MNIST (digits) — my copy” is your table now: edit it in Data. The built-in dataset is unchanged.');
+    expect(texts('.notice-d')).toEqual(['• 30 of the 300 rows, as asked']);
+    ed.undo(); // back to the built-in dataset; the copy stays as your table
+    await settle();
+    expect([ed.dataset(), ed.customTable()?.rows.length]).toEqual([before, 30]);
+    ed.closeData();
+    const keep = window.confirm;
+    let asked = '';
+    window.confirm = (m?: string) => {
+      asked = String(m);
+      return false;
+    };
+    try {
+      ed.copyAsMine();
+      await settle();
+    } finally {
+      window.confirm = keep;
+    }
+    expect(asked).toContain('Replace your table with a copy of');
+    expect(api.copied.length).toBe(1); // not asked again: you said no
   });
 });

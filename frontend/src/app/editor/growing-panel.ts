@@ -12,9 +12,20 @@ import { ApiService } from '../core/api.service';
 import type { GraphSpec } from '../core/graph.models';
 import {
   COLOURS,
+  NOT_GROWABLE,
   boxOf,
   clampTo,
   colourOf,
+  columnsOf,
+  defaultGrowSettings,
+  featuresText,
+  fitSettings,
+  liveColumns,
+  parseFeatures,
+  sameSettings,
+  tableOf,
+  toggleInput,
+  withTarget,
   dotsPath,
   edgesPath,
   limitOf,
@@ -89,6 +100,10 @@ export class GrowingPanel implements OnDestroy {
   readonly datasetName = input<string>('');
   /** the project's rows are pictures (MNIST, CIFAR-10): not standardized unless asked */
   readonly imageData = input<boolean>(false);
+  /** 08.12 — the window's settings the project keeps (saved as they change; null: none yet) */
+  readonly savedSettings = input<GrowSettings | null>(null);
+  /** 08.12 — every change of a setting, for the project to keep */
+  readonly settingsChange = output<GrowSettings>();
   readonly kept = output<GrowSaved>();
   readonly closed = output<void>();
 
@@ -115,6 +130,10 @@ export class GrowingPanel implements OnDestroy {
   private follow = true;
   private timer: ReturnType<typeof setInterval> | null = null;
   private abort: AbortController | null = null;
+  /** 08.12 — the settings before "Defaults" (what "Undo the reset" brings back, until the next change) */
+  readonly beforeReset = signal<GrowSettings | null>(null);
+  /** 08.12 — the feature numbers typed could not be read */
+  readonly featuresError = signal<string | null>(null);
 
   readonly loc = computed(() => (this.lang() === 'ru' ? 'ru' : 'en-US'));
   /** the page's words for what the rules and limits did (a kept network's in the page's language too) */
@@ -141,11 +160,87 @@ export class GrowingPanel implements OnDestroy {
     const s = this.settings();
     return this.catalog()?.shapes.find((x) => x.id === s?.shape.kind) ?? null;
   });
-  /** nodes can be labelled: the project's rows (their classes), or a shape made of parts */
-  readonly canLabel = computed(() => this.settings()?.source === 'project' || !!this.shapeInfo()?.labelled);
+  /** 08.12 — your table, when the project trains on it: its columns can be chosen to grow on and to label the nodes */
+  readonly table = computed(() => tableOf(this.project()));
+  /** the project's own wiring of your table, as columns (what "As the project wires it" grows on) */
+  readonly projectCols = computed(() => {
+    const t = this.table();
+    return t ? columnsOf(t, this.project()?.train?.mapping ?? null) : null;
+  });
+  /** the columns are chosen here (else: as the project wires them) */
+  readonly choosing = computed(() => !!this.settings()?.columns);
+  /** the columns the network grows on and the one labelling its nodes (null: none to grow on) */
+  readonly cols = computed(() => {
+    const s = this.settings();
+    const t = this.table();
+    if (!s || !t) return null;
+    return s.columns ? liveColumns(s.columns, t) : this.projectCols();
+  });
+  /** chosen here, and not one column left to grow on */
+  readonly colsEmpty = computed(() => this.choosing() && !!this.table() && !this.cols());
+  /** every column of your table: an input, the target, or neither (free text and pictures cannot be inputs) */
+  readonly colRows = computed(() => {
+    const t = this.table();
+    const s = this.settings();
+    if (!t || !s) return [];
+    const c = s.columns ?? this.projectCols() ?? { inputs: [], target: null };
+    return t.columns.map((col) => ({
+      name: col.name,
+      type: col.type,
+      growable: !NOT_GROWABLE.includes(col.type),
+      input: c.inputs.includes(col.name) && c.target !== col.name,
+      target: c.target === col.name,
+    }));
+  });
+  readonly noTarget = computed(() => !this.colRows().some((r) => r.target));
+  /** the target is a number: four ranges of it label the nodes */
+  readonly targetNumber = computed(() => {
+    const t = this.table();
+    const target = this.cols()?.target;
+    return !!t && !!target && t.columns.find((x) => x.name === target)?.type === 'number';
+  });
+  /** what "As the project wires it" grows on, in words */
+  readonly projectColsText = computed(() => {
+    const c = this.projectCols();
+    const G = this.T().grow;
+    if (!c) return '';
+    const shown = c.inputs.slice(0, 6).join(', ');
+    const ins = c.inputs.length > 6 ? G.moreCols(shown, formatNumber(c.inputs.length - 6, this.loc(), '1.0-0')) : shown || G.nothing;
+    return G.colsProjectNote(ins, c.target ?? G.nothing);
+  });
+  /** 08.12 — how many numbers a row of another dataset has (the Input's shape; null: not known here) */
+  readonly featureCount = computed(() => {
+    const p = this.project();
+    if (!p || this.table()) return null;
+    const shape = p.nodes.find((n) => n.type === 'Input')?.params['shape'];
+    return Array.isArray(shape) && shape.length && shape.every((v) => Number.isInteger(v) && v > 0)
+      ? (shape as number[]).reduce((a, b) => a * b, 1)
+      : null;
+  });
+  readonly featuresShown = computed(() => featuresText(this.settings()?.features));
+  readonly featuresNote = computed(() => {
+    const G = this.T().grow;
+    const n = this.featureCount();
+    const k = this.settings()?.features?.length ?? 0;
+    const fmt = (v: number) => formatNumber(v, this.loc(), '1.0-0');
+    if (k) return n ? G.featuresSome(fmt(k), fmt(n)) : G.featuresSomeOnly(fmt(k));
+    return n ? G.featuresAll(fmt(n)) : G.featuresAllOnly;
+  });
+  /** 08.12 — every setting is as the window first opens */
+  readonly atDefaults = computed(() => {
+    const c = this.catalog();
+    const s = this.settings();
+    return !c || !s || sameSettings(s, defaultGrowSettings(c));
+  });
+  /** nodes can be labelled: the project's rows (their classes; 08.12: your table, with a target), or a shape made of parts */
+  readonly canLabel = computed(() => {
+    const s = this.settings();
+    if (s?.source !== 'project') return !!this.shapeInfo()?.labelled;
+    return !this.table() || !!this.cols()?.target;
+  });
   readonly growable = computed(() => {
     const s = this.settings();
-    return !!s && !this.running() && (s.source === 'shape' || !!this.project());
+    return !!s && !this.running() && (s.source === 'shape' || (!!this.project() && !this.colsEmpty()));
   });
   readonly snap = computed<GrowSnap | null>(() => {
     const h = this.history();
@@ -253,8 +348,11 @@ export class GrowingPanel implements OnDestroy {
         this.fromProject.set(true);
         this.keptNow.set(true);
       } else {
-        this.settings.set(cat.presets.length ? presetSettings(cat, cat.presets[0]) : settingsFor(cat, 'gng'));
+        this.settings.set(defaultGrowSettings(cat));
       }
+      // 08.12: the settings the project kept as they changed win (the kept network still shows)
+      const own = untracked(this.savedSettings);
+      if (own) this.settings.set(fitSettings(cat, own));
     });
   }
 
@@ -266,19 +364,100 @@ export class GrowingPanel implements OnDestroy {
   // ---------------------------------------------------------------- the settings
   private edit(change: (s: GrowSettings) => GrowSettings): void {
     const s = this.settings();
-    if (s) this.settings.set(change(s));
+    if (s) this.commit(change(s));
+  }
+
+  /** 08.12 — a setting changed: shown, and handed to the project to keep (a reset's undo is gone) */
+  private commit(next: GrowSettings): void {
+    this.settings.set(next);
+    this.beforeReset.set(null);
+    this.settingsChange.emit(structuredClone(next));
+  }
+
+  /** 08.12 — every setting back to how the window first opens; "Undo the reset" brings them back */
+  resetSettings(): void {
+    const c = this.catalog();
+    const s = this.settings();
+    if (!c || !s || this.running() || this.atDefaults()) return;
+    const prev = structuredClone(s);
+    this.commit(defaultGrowSettings(c));
+    this.beforeReset.set(prev);
+    this.featuresError.set(null);
+  }
+
+  undoReset(): void {
+    const prev = this.beforeReset();
+    if (prev && !this.running()) this.commit(prev);
   }
 
   chooseAlgorithm(id: GrowAlgorithm): void {
     const c = this.catalog();
     const s = this.settings();
-    if (c && s && s.algorithm !== id) this.settings.set(settingsFor(c, id, s));
+    if (c && s && s.algorithm !== id) this.commit(settingsFor(c, id, s));
   }
 
   usePreset(id: string): void {
     const c = this.catalog();
     const p = c?.presets.find((x) => x.id === id);
-    if (c && p) this.settings.set(presetSettings(c, p, this.settings()));
+    if (c && p) this.commit(presetSettings(c, p, this.settings()));
+  }
+
+  // ---------------------------------------------------------------- 08.12: inputs and target
+  /** grow on the columns chosen here (true), or as the project wires them (false) */
+  chooseColumns(on: boolean): void {
+    const base = this.projectCols();
+    if (!base || on === this.choosing()) return;
+    this.edit((s) => {
+      const next = { ...s };
+      if (on) next.columns = { inputs: [...base.inputs], target: base.target };
+      else delete next.columns;
+      return next;
+    });
+  }
+
+  setInput(name: string, ev: Event): void {
+    const on = (ev.target as HTMLInputElement).checked;
+    const t = this.table();
+    const base = this.projectCols();
+    if (!t || !base) return;
+    this.edit((s) => ({ ...s, columns: toggleInput(s.columns ?? base, name, on, t.columns.map((c) => c.name)) }));
+  }
+
+  /** every column that can grow a network as an input (the target stays the target), or none */
+  allInputs(on: boolean): void {
+    const t = this.table();
+    const base = this.projectCols();
+    if (!t || !base) return;
+    this.edit((s) => {
+      const c = s.columns ?? base;
+      const inputs = on ? t.columns.filter((x) => !NOT_GROWABLE.includes(x.type) && x.name !== c.target).map((x) => x.name) : [];
+      return { ...s, columns: { inputs, target: c.target } };
+    });
+  }
+
+  /** the column that labels the nodes (null: none) */
+  setTarget(name: string | null): void {
+    const base = this.projectCols();
+    if (!base) return;
+    this.edit((s) => ({ ...s, columns: withTarget(s.columns ?? base, name) }));
+  }
+
+  /** another dataset: the features to grow on, typed from 1 ("1-4, 7"; empty: every one) */
+  setFeatures(ev: Event): void {
+    const el = ev.target as HTMLInputElement;
+    const f = parseFeatures(el.value);
+    if (f === undefined) {
+      this.featuresError.set(this.T().grow.featuresBad(el.value.trim()));
+      return;
+    }
+    this.featuresError.set(null);
+    el.value = featuresText(f);
+    this.edit((s) => {
+      const next = { ...s };
+      if (f) next.features = f;
+      else delete next.features;
+      return next;
+    });
   }
 
   setSource(source: GrowSource): void {

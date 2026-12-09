@@ -219,6 +219,16 @@
 .train-cfg .switch {
   margin-bottom: 6px;
 }
+// 08.12 — Defaults for the training settings, and the word that they are kept on their own
+.train-reset-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
 
 // ----------------------------------------------------------------- result
 .result .kv {
@@ -359,6 +369,41 @@
   margin: 2px 6px 4px;
 }
 
+// Stage 34 — a growing network node: its growth rules and what it grew
+.insp-growrules {
+  gap: var(--sp-1);
+}
+
+.insp-rule {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 84px;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+
+  .input {
+    height: 26px;
+    font-size: var(--fs-sm);
+    text-align: right;
+  }
+}
+
+.insp-rule-sym {
+  color: var(--accent);
+}
+
+.insp-rule-lab {
+  color: var(--text);
+}
+
+.insp-grow-effects {
+  margin: 0;
+  padding-left: var(--sp-4);
+  font-size: var(--fs-xs);
+  line-height: var(--lh);
+  color: var(--text-2);
+}
+
 .sheet-formula {
   max-width: 820px;
 }
@@ -366,6 +411,12 @@
 .from-this,
 .insp-formula-edit {
   margin-top: 6px;
+}
+
+// 08.12 — a layer's settings back to their defaults
+.insp-reset {
+  align-self: flex-start;
+  margin-top: 8px;
 }
 
 .insp-formula-issue {

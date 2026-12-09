@@ -1,7 +1,14 @@
 <!-- Stage 27 — a dataset as a table: your data (edited here) or a built-in dataset (read page by page) -->
 <div class="ds" [class.ds-remote]="remote()">
   @if (remote()) {
-    <div class="f-help ds-readonly">{{ T().table.readOnly }}</div>
+    <div class="ds-ro">
+      <div class="f-help ds-readonly">{{ T().table.readOnly }}</div>
+      @if (copyable()) {
+        <button type="button" class="btn sm ds-copy-mine" [disabled]="copyBusy()" [title]="T().table.copyAsMineTitle" (click)="copyAsMine.emit()">
+          <svg class="ico"><use href="#i-pen"></use></svg>{{ copyBusy() ? T().table.copying : T().table.copyAsMine }}
+        </button>
+      }
+    </div>
     @if (error()) {
       <div class="callout err ds-error">{{ error() }}</div>
     }

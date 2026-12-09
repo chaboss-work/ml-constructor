@@ -113,8 +113,12 @@ import {
 type InsideTab = 'errors' | 'activations' | 'weights';
 import {
   AUTO,
+  DEFAULT_GEN,
+  DEFAULT_TRAIN,
   DEFAULT_VIEW,
   EditorSnapshot,
+  type EditorSettings,
+  type GenSettings,
   LocalProjectMeta,
   MAX_PROJECT_BYTES,
   ProjectOrigin,
@@ -168,6 +172,7 @@ import type {
 } from '../core/graph.models';
 import {
   DECAY_CHOICES,
+  DEFAULT_OPTIMIZER,
   type HintCard,
   decayOf,
   groupOptimizers,
@@ -193,7 +198,19 @@ import {
 import { CandlePanel } from './candle-panel';
 import { FormulaEditor, issueWords, type FormulaDraft } from './formula-editor';
 import { GrowingPanel } from './growing-panel';
-import type { GrowCatalog, GrowSaved } from '../core/growing';
+import {
+  clampTo,
+  effectNumber,
+  hitWords,
+  LIMIT_OF,
+  ruleWords,
+  sameSettings,
+  type EffectWords,
+  type GrowCatalog,
+  type GrowSaved,
+  type GrowSetting,
+  type GrowSettings,
+} from '../core/growing';
 import {
   addLayers,
   blockParams,
@@ -579,6 +596,18 @@ export class EditorPage {
   /** Stage 29 — draw among the k most likely tokens (0 = all), and the most likely that make up p (1 = all) */
   genTopK = signal(0);
   genTopP = signal(1);
+  /** 08.12 — text generation's settings as one value (kept with the project when they differ from the defaults) */
+  genSettings = computed<GenSettings>(() => ({
+    prompt: this.genPrompt(),
+    length: this.genLength(),
+    temperature: this.genTemperature(),
+    top_k: this.genTopK(),
+    top_p: this.genTopP(),
+  }));
+  genIsDefault = computed(() => sameSettings(this.genSettings(), DEFAULT_GEN));
+  /** the settings before "Defaults": "Undo the reset" shows until something changes again */
+  private genBefore = signal<GenSettings | null>(null);
+  genUndoable = computed(() => !!this.genBefore() && this.genIsDefault());
   /** Stage 29 — how Your text becomes tokens, and how many tokens the BPE learns */
   tokenizer = signal<'char' | 'bpe'>('char');
   bpeVocab = signal(512);
@@ -663,11 +692,21 @@ export class EditorPage {
   growCatalog = signal<GrowCatalog | null>(null);
   growError = signal<string | null>(null);
   projectGrowing = signal<GrowSaved | null>(null);
+  /** 08.12 — the growing window's settings, kept with the project as they change (null: its defaults) */
+  projectGrowSettings = signal<GrowSettings | null>(null);
   /** the graph as training sees it, for growing on the project's rows (null: no Input yet) */
   growSpec = computed<GraphSpec | null>(() =>
     this.growOpen() && this.nodes().some((n) => n.type === 'Input' && !n.disabled) ? this.toSpec() : null,
   );
   growDataset = computed(() => this.datasets().find((d) => d.id === this.dataset())?.name ?? this.dataset());
+  /** Stage 34 — a growing network node needs the growth rules' catalogue for its inspector */
+  private growCatalogAsked = false;
+  private readonly growNodeCatalog = effect(() => {
+    if (this.nodes().some((n) => n.type === 'GrowingNet') && !untracked(this.growCatalog) && !this.growCatalogAsked) {
+      this.growCatalogAsked = true;
+      untracked(() => this.loadGrowCatalog());
+    }
+  });
   /** the project's rows are pictures (MNIST, CIFAR-10): a growing network leaves them as they are by default */
   growImages = computed(() => this.datasets().find((d) => d.id === this.dataset())?.kind === 'real');
   /** the activations that are formulas: what a layer of yours can start from */
@@ -1229,10 +1268,13 @@ export class EditorPage {
   }
 
   /** How a parameter is edited: a switch, segments, a list, a slider or a plain field. */
-  paramKind(p: ParamDef): 'switch' | 'seg' | 'select' | 'range' | 'number' | 'list' | 'text' | 'formula' | 'coeffs' | 'weights' {
-    if (p.type === 'formula' || p.type === 'coeffs' || p.type === 'weights') return p.type; // Stage 31; Stage 32: weights
+  paramKind(p: ParamDef): 'switch' | 'seg' | 'select' | 'range' | 'number' | 'list' | 'text' | 'formula' | 'coeffs' | 'weights' | 'growrules' {
+    if (p.type === 'formula' || p.type === 'coeffs' || p.type === 'weights' || p.type === 'growrules') return p.type; // Stage 31; 32; 34
     if (p.type === 'bool') return 'switch';
-    if (p.choices?.length) return p.choices.length <= 4 && p.choices.every((c) => c.length <= 12) ? 'seg' : 'select';
+    if (p.choices?.length) {
+      const words = p.choice_labels?.length === p.choices.length ? p.choice_labels : p.choices; // Stage 34: their names
+      return words.length <= 4 && words.every((c) => c.length <= 12) ? 'seg' : 'select';
+    }
     if ((p.type === 'int' || p.type === 'float') && p.min != null && p.max != null && p.max > p.min) return 'range';
     if (p.type === 'int' || p.type === 'float') return 'number';
     if (p.type === 'intlist') return 'list';
@@ -1554,8 +1596,110 @@ export class EditorPage {
       view: { pan_x: p.x, pan_y: p.y, zoom: this.zoom() },
       ...(this.projectLayers().length ? { layers: this.projectLayers() } : {}), // Stage 31: My layers
       ...(this.projectGrowing() ? { growing: this.projectGrowing() } : {}), // Stage 33: the growing network
+      ...this.settingsPart(), // 08.12: the windows' settings, kept as they change
     };
   });
+
+  /** 08.12 — the windows' settings a project keeps (defaults left out). */
+  private settingsPart(): { settings?: EditorSettings } {
+    const settings: EditorSettings = {};
+    const grow = this.projectGrowSettings();
+    if (grow) settings.grow = grow;
+    if (!this.genIsDefault()) settings.gen = this.genSettings();
+    return Object.keys(settings).length ? { settings } : {};
+  }
+
+  /** 08.12 — text generation set up as given. */
+  private applyGen(g: GenSettings): void {
+    this.genPrompt.set(g.prompt);
+    this.genLength.set(g.length);
+    this.genTemperature.set(g.temperature);
+    this.genTopK.set(g.top_k);
+    this.genTopP.set(g.top_p);
+  }
+
+  /** 08.12 — text generation back to how it starts; "Undo the reset" brings the settings back. */
+  resetGen(): void {
+    if (this.genIsDefault()) return;
+    this.genBefore.set(this.genSettings());
+    this.applyGen(DEFAULT_GEN);
+  }
+
+  undoGenReset(): void {
+    const before = this.genBefore();
+    if (before) this.applyGen(before);
+    this.genBefore.set(null);
+  }
+
+  /** 08.12 — every training setting is as a new project starts (the data aside). */
+  trainIsDefault = computed(() => {
+    const x = this.trainExtra();
+    return (
+      this.epochs() === DEFAULT_TRAIN.epochs &&
+      this.lr() === DEFAULT_TRAIN.lr &&
+      this.batchSize() === DEFAULT_TRAIN.batch_size &&
+      this.samples() === DEFAULT_TRAIN.samples &&
+      this.valFraction() === DEFAULT_VAL_FRACTION &&
+      this.testFraction() === DEFAULT_TEST_FRACTION &&
+      !this.saveCheckpoint() &&
+      !this.resumeCheckpoint() &&
+      this.device() === 'cpu' &&
+      this.optimizer() === DEFAULT_OPTIMIZER &&
+      !('weight_decay' in x) &&
+      !x['early_stop']
+    );
+  });
+
+  /** 08.12 — the training settings back to how a new project starts: epochs, the optimizer and its weight decay, the
+   * learning rate, the batch, the samples, the checks, the early stop, the device, the checkpoints. The data and its
+   * settings stay. One undo step (Ctrl+Z). */
+  resetTrainDefaults(): void {
+    if (this.trainIsDefault()) return;
+    this.step(() => {
+      this.epochs.set(DEFAULT_TRAIN.epochs);
+      this.lr.set(DEFAULT_TRAIN.lr);
+      this.batchSize.set(DEFAULT_TRAIN.batch_size);
+      this.samples.set(DEFAULT_TRAIN.samples);
+      this.valFraction.set(DEFAULT_VAL_FRACTION);
+      this.testFraction.set(DEFAULT_TEST_FRACTION);
+      this.saveCheckpoint.set(false);
+      this.resumeCheckpoint.set(false);
+      this.device.set('cpu');
+      this.trainExtra.update((t) => {
+        const next = { ...t };
+        for (const k of ['optimizer', 'weight_decay', 'early_stop']) delete next[k];
+        return next;
+      });
+    });
+    this.optOpen.set(false);
+    this.hideHint();
+    this.showNotice('info', this.T().train.resetDone);
+  }
+
+  /** 08.12 — a layer's settings that "Defaults" leaves as they are: a block's inner layers. */
+  private static readonly KEEP_ON_RESET: readonly string[] = ['layers'];
+
+  /** 08.12 — every setting of the layer is at its default. */
+  layerAtDefaults(n: EditorNode, info: LayerInfo): boolean {
+    return info.params.every((p) => EditorPage.KEEP_ON_RESET.includes(p.name) || sameSettings(n.params[p.name] ?? p.default, p.default));
+  }
+
+  /** 08.12 — every setting of a layer back to its default (its connections and a block's inner layers stay); one undo step. */
+  resetLayer(id: string, info: LayerInfo): void {
+    const n = this.nodes().find((x) => x.id === id);
+    if (!n || this.layerAtDefaults(n, info)) return;
+    this.step(() => {
+      this.nodes.update((ns) =>
+        ns.map((x) => {
+          if (x.id !== id) return x;
+          const params = this.defaultsOf(info);
+          for (const k of EditorPage.KEEP_ON_RESET) if (k in x.params) params[k] = structuredClone(x.params[k]);
+          return { ...x, params };
+        }),
+      );
+      this.invalidateBuild();
+    });
+  }
 
   // One short word on the toolbar for where the work stands; the tooltip says more.
   saveStatus = computed(() => {
@@ -3329,6 +3473,7 @@ export class EditorPage {
 
   // ---------------------------------------------------------------- params
   private coerceParam(p: ParamDef, raw: unknown): unknown {
+    if (p.type === 'growrules') return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}; // Stage 34
     if (p.type === 'int') return Math.round(Number(raw));
     if (p.type === 'float') return Number(raw);
     if (p.type === 'bool') return !!raw;
@@ -3356,8 +3501,61 @@ export class EditorPage {
 
   setParam(nodeId: string, p: ParamDef, raw: unknown): void {
     const val = this.coerceParam(p, raw);
-    this.nodes.update((ns) => ns.map((n) => (n.id === nodeId ? { ...n, params: { ...n.params, [p.name]: val } } : n)));
+    this.nodes.update((ns) =>
+      ns.map((n) => {
+        if (n.id !== nodeId) return n;
+        const params: Record<string, unknown> = { ...n.params, [p.name]: val };
+        // Stage 34: another algorithm has other growth rules — the old ones go
+        if (n.type === 'GrowingNet' && p.name === 'algorithm' && n.params['algorithm'] !== val) params['rules'] = {};
+        return { ...n, params };
+      }),
+    );
     this.invalidateBuild();
+  }
+
+  /** Stage 34 — a growing network's growth rules as its inspector shows them: its algorithm's, each with its value. */
+  growRulesOf(params: Record<string, unknown>): { def: GrowSetting; value: number }[] {
+    const algo = String(params['algorithm'] ?? 'gng');
+    const defs = this.growCatalog()?.algorithms.find((a) => a.id === algo)?.params ?? [];
+    const raw = params['rules'];
+    const rules = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
+    return defs.map((def) => ({ def, value: typeof rules[def.key] === 'number' ? (rules[def.key] as number) : def.value }));
+  }
+
+  /** Stage 34 — one growth rule changed, kept in its range (the field shows what was kept). */
+  setGrowRule(nodeId: string, inner: number | null, p: ParamDef, params: Record<string, unknown>, def: GrowSetting, ev: Event): void {
+    const el = ev.target as HTMLInputElement;
+    const v = clampTo(def, parseFloat(el.value));
+    el.value = String(v);
+    const raw = params['rules'];
+    const rules = { ...((raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, number>), [def.key]: v };
+    this.setP(nodeId, inner, p, rules);
+  }
+
+  /** Stage 34 — what a growing network of the graph grew in the last training. */
+  growSummaryOf(id: string) {
+    return this.trainResult()?.growing?.find((g) => g.id === id) ?? null;
+  }
+
+  /** Stage 34 — its numbers and what its rules did and the limits it reached, in the page's words. */
+  growSummaryText(id: string): { line: string; effects: string[] } | null {
+    const s = this.growSummaryOf(id);
+    if (!s) return null;
+    const loc = this.loc();
+    const n = (v: number) => effectNumber(v, loc);
+    const words = this.T().grow as unknown as EffectWords;
+    const cat = this.growCatalog();
+    const codes = cat?.algorithms.find((a) => a.id === s.algorithm)?.rules ?? [];
+    const effects = codes.map((code) => {
+      const count = s.rules[code + '_n'];
+      const value = code === 'moved_b' || code === 'moved_n' ? (count ? (s.rules[code] ?? 0) / count : 0) : (s.rules[code] ?? 0);
+      return ruleWords(words, { code, value, text: '', params: [] }, loc);
+    });
+    for (const [code, h] of Object.entries(s.limits)) {
+      const limit = code === 'max_nodes' ? s.max_nodes : (cat?.limits.find((l) => l.key === (LIMIT_OF[code] ?? code))?.value ?? 0);
+      effects.push(hitWords(words, { code, first: h.first, count: h.count, limit, text: '' }, false, loc));
+    }
+    return { line: this.T().grow.nodeGrownLine(n(s.nodes), n(s.edges), n(s.clusters), n(s.rows)), effects };
   }
 
   // -------------------------------------------------------- block inner chain
@@ -3870,6 +4068,38 @@ export class EditorPage {
 
   datasetInfo(id: string) {
     return this.datasets().find((d) => d.id === id) ?? null;
+  }
+
+  /** 08.12 — a built-in dataset being copied as your own table */
+  copyBusy = signal(false);
+
+  /** 08.12 — the built-in dataset on show copied into your own table: the project's data from now on, edited freely
+   * (the built-in dataset stays as it is). Your table, if you have one, is replaced — after asking. Undo (Ctrl+Z)
+   * goes back to the built-in dataset; the copy stays as your table. */
+  copyAsMine(): void {
+    if (this.copyBusy()) return;
+    const spec = this.dataSpec() ?? this.toSpec();
+    if (this.customTable()?.rows.length && !confirm(this.T().msg.confirmReplaceTable(this.growDataset()))) return;
+    this.copyBusy.set(true);
+    this.overlayError.set(null);
+    this.api.dataCopy(spec).subscribe({
+      next: (r) => {
+        this.copyBusy.set(false);
+        this.customTable.set(r.table);
+        this.customMapping.set(structuredClone(r.mapping));
+        this.step(() => this.setDataset('custom'));
+        this.dataSpec.set(null);
+        this.dataPreview.set(null);
+        this.customParts.set(null);
+        if (this.customReady()) this.previewData();
+        const whole = r.copied >= r.total;
+        this.showNotice(whole ? 'info' : 'warn', this.T().msg.copiedAsMine(r.name), r.note ? [r.note] : []);
+      },
+      error: (e) => {
+        this.copyBusy.set(false);
+        this.overlayError.set(this.errMsg(e));
+      },
+    });
   }
 
   /** Show the format and a few real rows of the training set for this graph.
@@ -4866,16 +5096,19 @@ export class EditorPage {
     this.nodes.set(s.nodes);
     this.edges.set(s.edges);
     this.dataset.set(typeof t.dataset === 'string' && t.dataset ? t.dataset : (this.datasets()[0]?.id ?? 'synthetic'));
-    this.epochs.set(num(t.epochs, 3));
-    this.lr.set(num(t.lr, 0.01));
-    this.batchSize.set(num(t.batch_size, 64));
-    this.samples.set(num(t.samples, 512));
+    this.epochs.set(num(t.epochs, DEFAULT_TRAIN.epochs));
+    this.lr.set(num(t.lr, DEFAULT_TRAIN.lr));
+    this.batchSize.set(num(t.batch_size, DEFAULT_TRAIN.batch_size));
+    this.samples.set(num(t.samples, DEFAULT_TRAIN.samples));
     this.customTable.set(s.table); // Stage 27: your data is the project's table
     this.customMapping.set(t.mapping && typeof t.mapping === 'object' ? structuredClone(t.mapping) : null); // Stage 28
     this.candleSettings.set(readCandleSettings(t.candles)); // Stage 30
     this.projectLayers.set(s.layers ? s.layers.map((l) => structuredClone(l)) : []); // Stage 31: and into this browser's
     if (s.layers?.length) this.keepLibrary(mergeLayers(this.myLibrary(), s.layers));
     this.projectGrowing.set(s.growing ? structuredClone(s.growing) : null); // Stage 33
+    this.projectGrowSettings.set(s.settings?.grow ? structuredClone(s.settings.grow) : null); // 08.12
+    this.applyGen(s.settings?.gen ?? DEFAULT_GEN); // 08.12: how text generation was set up
+    this.genBefore.set(null);
     this.growOpen.set(false);
     this.formulaDraft.set(null);
     this.candlePred.set(null);

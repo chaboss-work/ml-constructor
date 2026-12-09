@@ -878,6 +878,26 @@
               @if (!info.params.length && n.type !== 'Repeat') {
                 <span class="f-help">{{ T().insp.noSettings }}</span>
               }
+              @if (info.params.length && n.type !== 'Formula') {
+                <!-- 08.12: every setting of the layer back to its default (one undo step) -->
+                <button type="button" class="btn ghost sm insp-reset" [disabled]="layerAtDefaults(n, info)" [title]="T().insp.resetTitle"
+                  (click)="resetLayer(n.id, info)">
+                  <svg class="ico"><use href="#i-undo"></use></svg>{{ T().insp.reset }}
+                </button>
+              }
+              @if (n.type === 'GrowingNet') {
+                @if (growSummaryText(n.id); as gs) {
+                  <div class="grp-h">{{ T().grow.nodeGrown }}</div>
+                  <div class="f-help insp-grow-line">{{ gs.line }}</div>
+                  <ul class="insp-grow-effects">
+                    @for (e of gs.effects; track $index) {
+                      <li>{{ e }}</li>
+                    }
+                  </ul>
+                } @else {
+                  <span class="f-help insp-grow-hint">{{ T().grow.nodeHint }}</span>
+                }
+              }
               @if (info.formula && n.type !== 'Formula') {
                 <button type="button" class="btn sm from-this" [title]="T().formula.fromThisTitle" (click)="formulaFromNode(n)">
                   {{ T().formula.fromThis(n.type) }}
@@ -1207,6 +1227,14 @@
               <span class="track"></span><span>{{ T().train.resumeCheckpoint }}</span>
             </label>
           }
+          <!-- 08.12: the settings are kept with the project as they change; Defaults brings back a new project's -->
+          <div class="train-reset-row">
+            <button type="button" class="btn ghost sm train-reset" [disabled]="trainIsDefault()" [title]="T().train.resetTitle"
+              (click)="resetTrainDefaults()">
+              <svg class="ico"><use href="#i-undo"></use></svg>{{ T().train.reset }}
+            </button>
+            <span class="f-help">{{ T().train.autoSaved }}</span>
+          </div>
         </div>
       }
     </section>
@@ -1615,6 +1643,12 @@
                   <button type="button" class="btn primary sm" [disabled]="genBusy()" (click)="onGenerate()">
                     <svg class="ico"><use href="#i-pen"></use></svg>{{ genBusy() ? T().fit.writing : T().fit.write }}
                   </button>
+                  <button type="button" class="btn ghost sm gen-reset" [disabled]="genIsDefault()" [title]="T().fit.genResetTitle" (click)="resetGen()">
+                    {{ T().fit.genReset }}
+                  </button>
+                  @if (genUndoable()) {
+                    <button type="button" class="btn ghost sm gen-undo" (click)="undoGenReset()">{{ T().fit.genUndo }}</button>
+                  }
                 </div>
                 @if (genError()) {
                   <div class="callout err">{{ genError() }}</div>
@@ -1929,6 +1963,24 @@
         }
       </div>
     }
+    @case ('growrules') {
+      <div class="field insp-growrules">
+        <div class="f-label">{{ p.label || p.name }}</div>
+        @for (r of growRulesOf(params); track r.def.key) {
+          <label class="insp-rule" [title]="r.def.help">
+            <span class="insp-rule-sym mono">{{ r.def.symbol }}</span>
+            <span class="insp-rule-lab">{{ r.def.label }}</span>
+            <input class="input mono" type="number" [min]="r.def.lo" [max]="r.def.hi" [step]="r.def.integer ? 1 : 'any'" [value]="r.value"
+              [attr.aria-label]="r.def.label" (change)="setGrowRule(node, inner, p, params, r.def, $event)" />
+          </label>
+        } @empty {
+          <span class="f-help">{{ T().grow.rulesLoading }}</span>
+        }
+        @if (p.help) {
+          <span class="f-help">{{ p.help }}</span>
+        }
+      </div>
+    }
     @case ('coeffs') {
       <div class="field">
         <div class="f-label">{{ p.label || p.name }}</div>
@@ -1950,9 +2002,9 @@
       <div class="field">
         <div class="f-label">{{ p.label || p.name }}</div>
         <div class="seg" role="radiogroup" [attr.aria-label]="p.label || p.name">
-          @for (c of p.choices; track c) {
+          @for (c of p.choices; track c; let ci = $index) {
             <button type="button" role="radio" [attr.aria-checked]="paramValue(params, p) === c"
-              [class.on]="paramValue(params, p) === c" (click)="setP(node, inner, p, c)">{{ c }}</button>
+              [class.on]="paramValue(params, p) === c" (click)="setP(node, inner, p, c)">{{ p.choice_labels?.[ci] ?? c }}</button>
           }
         </div>
         @if (p.help) {
@@ -1964,8 +2016,8 @@
       <div class="field">
         <div class="f-label">{{ p.label || p.name }}</div>
         <select class="select" [attr.aria-label]="p.label || p.name" (change)="setP(node, inner, p, $any($event).target.value)">
-          @for (c of p.choices; track c) {
-            <option [value]="c" [selected]="paramValue(params, p) === c">{{ c }}</option>
+          @for (c of p.choices; track c; let ci = $index) {
+            <option [value]="c" [selected]="paramValue(params, p) === c">{{ p.choice_labels?.[ci] ?? c }}</option>
           }
         </select>
         @if (p.help) {
@@ -2065,7 +2117,8 @@
           <div class="callout err grow-error">{{ e }}</div>
         }
         <mlc-growing-panel [T]="T()" [lang]="lang()" [catalog]="growCatalog()" [saved]="projectGrowing()" [project]="growSpec()"
-          [datasetName]="growDataset()" [imageData]="growImages()" (kept)="keepGrowing($event)" (closed)="closeGrowing()" />
+          [datasetName]="growDataset()" [imageData]="growImages()" [savedSettings]="projectGrowSettings()"
+          (settingsChange)="projectGrowSettings.set($event)" (kept)="keepGrowing($event)" (closed)="closeGrowing()" />
       </div>
     </div>
   </div>
@@ -2189,7 +2242,8 @@
           <mlc-data-sheet [T]="T()" [lang]="lang()" [(table)]="customTable" [(mapping)]="customMapping" [net]="netInfo()"
             [parts]="customParts()" [fileName]="projectName()" [wired]="dataset() === 'custom'" (graphFix)="applyGraphFix($event)" />
         } @else if (dataSpec(); as ds) {
-          <mlc-data-sheet [T]="T()" [lang]="lang()" [spec]="ds" />
+          <mlc-data-sheet [T]="T()" [lang]="lang()" [spec]="ds" [copyable]="dataset() !== 'text'" [copyBusy]="copyBusy()"
+            (copyAsMine)="copyAsMine()" />
         }
       </div>
     </div>

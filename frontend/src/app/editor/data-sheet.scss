@@ -654,3 +654,15 @@
     text-align: left;
   }
 }
+
+// 08.12 — a built-in dataset is only looked at; a copy of it becomes your own table
+.ds-ro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+
+  .ds-readonly {
+    flex: 1 1 280px;
+  }
+}

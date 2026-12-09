@@ -157,6 +157,10 @@ export class DataSheet {
   readonly graphFix = output<GraphFix>();
   /** Stage 30 — false: the table is read another way (as candles), so it has no wiring of its own here */
   readonly wired = input<boolean>(true);
+  /** 08.12 — a built-in dataset that can be copied as your own table (the copy is edited; the dataset stays) */
+  readonly copyable = input<boolean>(false);
+  readonly copyBusy = input<boolean>(false);
+  readonly copyAsMine = output<void>();
   readonly SCALES = SCALES;
   readonly ENCODES = ENCODES.filter((e) => e !== 'auto');
   readonly FILLS = FILLS;

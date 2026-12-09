@@ -428,3 +428,96 @@ $cluster-colours: (
     max-height: none;
   }
 }
+
+// 08.12 — the settings kept with the project, Defaults and its undo
+.gp-side-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+
+  .gp-autosaved {
+    flex: 1 1 150px;
+    margin: 0;
+  }
+}
+
+// 08.12 — your table's columns: each an input, the target, or neither
+.gp-cols {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.gp-cols-mode {
+  align-self: flex-start;
+}
+
+.gp-cols-note,
+.gp-cols-range,
+.gp-features-note {
+  margin: 0;
+}
+
+.gp-cols-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+}
+
+.gp-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 52px 52px;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 3px var(--sp-2);
+  font-size: var(--fs-sm);
+
+  input {
+    justify-self: center;
+    margin: 0;
+  }
+
+  &.off {
+    opacity: 0.55;
+  }
+
+  & + & {
+    border-top: 1px solid var(--border);
+  }
+}
+
+.gp-col-h {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-1);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+
+  span:not(:first-child) {
+    text-align: center;
+  }
+}
+
+.gp-col-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gp-col-type {
+  font-style: normal;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.gp-cols-tools {
+  display: flex;
+  gap: var(--sp-3);
+}

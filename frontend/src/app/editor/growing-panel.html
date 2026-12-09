@@ -3,6 +3,16 @@
 @if (settings(); as s) {
   <div class="gp">
     <aside class="gp-side">
+      <!-- 08.12: the settings are kept with the project as they change; Defaults brings back how the window opens -->
+      <div class="gp-side-tools">
+        <span class="f-help gp-autosaved">{{ T().grow.autoSaved }}</span>
+        <button type="button" class="btn ghost sm gp-reset" [disabled]="running() || atDefaults()" [title]="T().grow.resetTitle" (click)="resetSettings()">
+          <svg class="ico"><use href="#i-undo"></use></svg>{{ T().grow.reset }}
+        </button>
+        @if (beforeReset()) {
+          <button type="button" class="btn ghost sm gp-undo-reset" [disabled]="running()" (click)="undoReset()">{{ T().grow.undoReset }}</button>
+        }
+      </div>
       <section class="gp-sec">
         <div class="gp-h">{{ T().grow.algorithm }}</div>
         <div class="seg gp-algos" role="radiogroup" [attr.aria-label]="T().grow.algorithm">
@@ -74,6 +84,61 @@
           </label>
           @if (imageData()) {
             <p class="f-help gp-std-note">{{ T().grow.standardizeImages }}</p>
+          }
+          <!-- 08.12: what the network grows on and what labels its nodes -->
+          @if (table()) {
+            <div class="gp-cols">
+              <span class="f-label">{{ T().grow.columns }}</span>
+              <div class="seg gp-cols-mode" role="radiogroup" [attr.aria-label]="T().grow.columns">
+                <button type="button" role="radio" class="gp-cols-project" [class.on]="!choosing()" [attr.aria-checked]="!choosing()" [disabled]="running()"
+                  (click)="chooseColumns(false)">{{ T().grow.colsProject }}</button>
+                <button type="button" role="radio" class="gp-cols-choose" [class.on]="choosing()" [attr.aria-checked]="choosing()" [disabled]="running()"
+                  (click)="chooseColumns(true)">{{ T().grow.colsChoose }}</button>
+              </div>
+              @if (!choosing()) {
+                <p class="f-help gp-cols-note">{{ projectColsText() }}</p>
+              } @else {
+                <div class="gp-cols-list" role="group" [attr.aria-label]="T().grow.columns">
+                  <div class="gp-col gp-col-h">
+                    <span>{{ T().grow.colName }}</span><span>{{ T().grow.colInput }}</span><span>{{ T().grow.colTarget }}</span>
+                  </div>
+                  @for (c of colRows(); track c.name) {
+                    <div class="gp-col" [attr.data-col]="c.name" [class.off]="!c.growable" [title]="c.growable ? c.name : T().grow.colText">
+                      <span class="gp-col-name">{{ c.name }} <i class="gp-col-type">{{ T().table.typeShort[c.type] }}</i></span>
+                      <input type="checkbox" class="gp-col-in" [checked]="c.input" [disabled]="running() || !c.growable"
+                        [attr.aria-label]="T().grow.colInputAria(c.name)" (change)="setInput(c.name, $event)" />
+                      <input type="radio" class="gp-col-target" name="gp-target" [checked]="c.target" [disabled]="running()"
+                        [attr.aria-label]="T().grow.colTargetAria(c.name)" (change)="setTarget(c.name)" />
+                    </div>
+                  }
+                  <div class="gp-col gp-col-none">
+                    <span class="gp-col-name">{{ T().grow.noTarget }}</span>
+                    <span></span>
+                    <input type="radio" class="gp-col-target gp-no-target" name="gp-target" [checked]="noTarget()" [disabled]="running()"
+                      [attr.aria-label]="T().grow.noTarget" (change)="setTarget(null)" />
+                  </div>
+                </div>
+                <div class="gp-cols-tools">
+                  <button type="button" class="link-btn gp-cols-all" [disabled]="running()" (click)="allInputs(true)">{{ T().grow.colsAll }}</button>
+                  <button type="button" class="link-btn gp-cols-none" [disabled]="running()" (click)="allInputs(false)">{{ T().grow.colsNone }}</button>
+                </div>
+                @if (colsEmpty()) {
+                  <div class="callout warn gp-cols-empty">{{ T().grow.colsNeedInput }}</div>
+                } @else if (targetNumber()) {
+                  <p class="f-help gp-cols-range">{{ T().grow.colsRanges }}</p>
+                }
+              }
+            </div>
+          } @else if (project()) {
+            <label class="gp-field gp-features-field" [title]="T().grow.featuresTitle">
+              <span class="f-label">{{ T().grow.features }}</span>
+              <input class="input mono gp-features" type="text" [value]="featuresShown()" [placeholder]="T().grow.featuresPh" [disabled]="running()"
+                (change)="setFeatures($event)" />
+            </label>
+            @if (featuresError(); as fe) {
+              <div class="callout err gp-features-error">{{ fe }}</div>
+            }
+            <p class="f-help gp-features-note">{{ featuresNote() }}</p>
           }
         }
         <label class="switch gp-labels" [class.off]="!canLabel()" [title]="T().grow.labelsTitle">

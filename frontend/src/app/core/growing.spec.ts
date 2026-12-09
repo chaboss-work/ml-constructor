@@ -6,9 +6,21 @@ import { describe, expect, it } from 'vitest';
 import {
   COLOURS,
   DEFAULT_SHAPE,
+  NOT_GROWABLE,
   boxOf,
   clampTo,
   colourOf,
+  columnsOf,
+  defaultGrowSettings,
+  featuresText,
+  fitSettings,
+  liveColumns,
+  parseFeatures,
+  readGrowSettings,
+  sameSettings,
+  tableOf,
+  toggleInput,
+  withTarget,
   dotsPath,
   edgesPath,
   effectNumber,
@@ -34,7 +46,7 @@ import {
   type GrowSetting,
   type GrowSnap,
 } from './growing';
-import type { GraphSpec } from './graph.models';
+import type { DataTable, GraphSpec } from './graph.models';
 import { EN } from './i18n/en';
 import { RU } from './i18n/ru';
 
@@ -200,5 +212,97 @@ describe('a project keeps a grown network', () => {
       { ...ok, picture: undefined }, { ...ok, rules: null }]) {
       expect(readSaved(bad)).toBeNull();
     }
+  });
+});
+
+describe('the inputs and the target of a growing network, its settings kept with the project (08.12)', () => {
+  const TABLE: DataTable = {
+    columns: [
+      { name: 'a', type: 'number' },
+      { name: 'note', type: 'text' },
+      { name: 'b', type: 'number' },
+      { name: 'kind', type: 'category' },
+    ],
+    rows: [
+      [1, 'x', 2, 'p'],
+      [3, 'y', 4, 'q'],
+    ],
+  };
+  const own = {
+    nodes: [],
+    edges: [],
+    train: { dataset: 'custom', table: TABLE, mapping: { inputs: [{ column: 'b' }, { column: 'note' }, { column: 'a' }], target: 'kind' } },
+  } as unknown as GraphSpec;
+  const blobs = { nodes: [], edges: [], train: { dataset: 'blobs' } } as unknown as GraphSpec;
+
+  it("takes the project's wiring as columns: its inputs that can grow a network, and its target", () => {
+    expect(tableOf(own)).toBe(TABLE);
+    expect([tableOf(blobs), tableOf(null)]).toEqual([null, null]);
+    expect(columnsOf(TABLE, own.train!.mapping)).toEqual({ inputs: ['b', 'a'], target: 'kind' }); // free text is no input
+    expect(columnsOf(TABLE, null)).toEqual({ inputs: ['a', 'b'], target: 'kind' }); // no wiring: the last column labels
+    expect(NOT_GROWABLE).toEqual(['text', 'image']);
+  });
+
+  it("keeps the chosen columns still in the table, in the table's order — the target never an input", () => {
+    expect(liveColumns({ inputs: ['b', 'gone', 'a', 'note'], target: 'kind' }, TABLE)).toEqual({ inputs: ['a', 'b'], target: 'kind' });
+    expect(liveColumns({ inputs: ['a', 'kind'], target: 'kind' }, TABLE)).toEqual({ inputs: ['a'], target: 'kind' });
+    expect(liveColumns({ inputs: ['a'], target: 'gone' }, TABLE)).toEqual({ inputs: ['a'], target: null });
+    expect(liveColumns({ inputs: ['note'], target: null }, TABLE)).toBeNull(); // nothing to grow on
+    expect(liveColumns(null, TABLE)).toBeNull();
+    const order = TABLE.columns.map((c) => c.name);
+    expect(toggleInput({ inputs: ['b'], target: 'kind' }, 'a', true, order)).toEqual({ inputs: ['a', 'b'], target: 'kind' });
+    expect(toggleInput({ inputs: ['a', 'b'], target: 'kind' }, 'kind', true, order)).toEqual({ inputs: ['a', 'b', 'kind'], target: null });
+    expect(toggleInput({ inputs: ['a', 'b'], target: 'kind' }, 'a', false, order)).toEqual({ inputs: ['b'], target: 'kind' });
+    expect(withTarget({ inputs: ['a', 'b'], target: 'kind' }, 'b')).toEqual({ inputs: ['a'], target: 'b' });
+    expect(withTarget({ inputs: ['a', 'b'], target: 'kind' }, null)).toEqual({ inputs: ['a', 'b'], target: null });
+  });
+
+  it("sends the columns for your table, the features for another dataset — only when growing on the project's rows", () => {
+    const s = settingsFor(CAT, 'gng', { source: 'project', columns: { inputs: ['a', 'note'], target: null }, features: [3, 1] });
+    expect(requestOf(s, own).columns).toEqual({ inputs: ['a'], target: null });
+    expect(requestOf(s, own)).not.toHaveProperty('features');
+    expect(requestOf({ ...s, columns: undefined }, own)).not.toHaveProperty('features'); // your table: never feature numbers
+    expect(requestOf(s, blobs).features).toEqual([3, 1]);
+    expect(requestOf(s, blobs)).not.toHaveProperty('columns');
+    expect(requestOf({ ...s, source: 'shape' }, own)).not.toHaveProperty('columns');
+    expect(requestOf(settingsFor(CAT, 'gng', { source: 'project' }), own)).not.toHaveProperty('columns'); // as the project wires it
+    expect(requestOf({ ...s, columns: { inputs: ['note'], target: 'kind' } }, own)).not.toHaveProperty('columns'); // nothing left to grow on
+  });
+
+  it('reads feature numbers from 1 — ranges and lists, each once — and writes them back', () => {
+    expect([parseFeatures(''), parseFeatures('  ')]).toEqual([null, null]);
+    expect(parseFeatures('1-4, 7')).toEqual([0, 1, 2, 3, 6]);
+    expect(parseFeatures('3 5 9; 5')).toEqual([2, 4, 8]);
+    expect(parseFeatures('2 – 3')).toEqual([1, 2]);
+    for (const bad of ['0', 'a', '4-2', '1-', '1.5', '1-5000', ',,']) expect(parseFeatures(bad)).toBeUndefined();
+    expect([parseFeatures('9', 8), parseFeatures('8', 8)]).toEqual([undefined, [7]]);
+    expect(featuresText([0, 1, 2, 3, 6])).toBe('1-4, 7');
+    expect(featuresText([4, 2, 3])).toBe('5, 3, 4');
+    expect([featuresText(null), featuresText([])]).toEqual(['', '']);
+    expect(parseFeatures(featuresText([0, 1, 2, 9, 10, 11, 12]))).toEqual([0, 1, 2, 9, 10, 11, 12]);
+  });
+
+  it("reads the window's settings back from a project, fits them to the catalogue, tells the defaults apart", () => {
+    const s = { ...settingsFor(CAT, 'gng', { source: 'project', features: [0, 2], columns: { inputs: ['a'], target: null } }), params: { lam: 5, eps_b: 0.5 } };
+    const back = readGrowSettings(JSON.parse(JSON.stringify(s)));
+    expect(back).toEqual(s);
+    expect(sameSettings(back, s)).toBe(true);
+    for (const bad of [null, 3, [], { algorithm: 'som' }, { ...s, algorithm: undefined }]) expect(readGrowSettings(bad)).toBeNull();
+    // a hand-edited file: what cannot be read is dropped or back at its default
+    const odd = readGrowSettings({
+      algorithm: 'ga', params: { population: 'many', elite: 3 }, limits: { steps: 1e9 }, source: 'disk', shape: { kind: 'ring', points: 5 }, snapshots: 1,
+      columns: { inputs: [1] }, features: [-1],
+    })!;
+    expect([odd.source, odd.shape.points, odd.snapshots, odd.columns, odd.features, odd.params]).toEqual(['shape', DEFAULT_SHAPE.points, 60, undefined, undefined, { elite: 3 }]);
+    const fit = fitSettings(CAT, odd);
+    expect(fit.params).toEqual({ population: 30 }); // its algorithm's rules only, each at its start when unreadable
+    expect(fit.limits['steps']).toBe(500000); // kept in its range
+    expect(fitSettings(CAT, { ...s, params: { lam: 1e9, eps_b: -3 } }).params).toEqual({ lam: 100000, eps_b: 0 }); // the rules too
+    expect(fitSettings(CAT, { ...odd, shape: { ...odd.shape, kind: 'spiral' } }).shape.kind).toBe('ring'); // a shape this catalogue lacks
+    const def = defaultGrowSettings(CAT);
+    expect([def.algorithm, def.shape.kind, def.limits['steps']]).toEqual(['ga', 'blobs', 30]); // the first preset
+    expect(sameSettings(def, defaultGrowSettings(CAT))).toBe(true);
+    expect(sameSettings(def, { ...def, seed: 1 })).toBe(false);
+    expect(sameSettings({ a: 1, b: { c: 2, d: undefined } }, { b: { c: 2 }, a: 1 })).toBe(true); // key order and missing keys alike
   });
 });

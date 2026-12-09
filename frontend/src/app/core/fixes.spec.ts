@@ -92,6 +92,28 @@ describe('one-click fixes (Stage 21)', () => {
     expect(freshNodeId(new Set(['flatten_1']), 'Flatten')).toBe('flatten_2');
   });
 
+  it('puts a new Input beside the one already above the layer, and moves the condition second (08.12)', () => {
+    const state = {
+      nodes: [
+        { id: 'c', type: 'Input', x: 300, y: 0, params: { shape: [1], name: 'condition' } },
+        { id: 'flux', type: 'DoubleStreamBlock', x: 300, y: 122, params: {} },
+        { id: 'input_2', type: 'Input', x: 76, y: 0, params: {} },
+      ],
+      edges: [{ source: 'c', target: 'flux' }],
+    };
+    const res = applyFixOps(state, [
+      { op: 'add_node', id: 'input_1', type: 'Input', params: { shape: [528, 64], name: 'tokens' }, near: 'flux' },
+      { op: 'add_edge', source: 'input_1', target: 'flux' },
+      { op: 'reorder_inputs', node: 'flux', sources: ['input_1', 'c'] },
+    ]);
+    expect(res.edges.map((e) => `${e.source}>${e.target}`)).toEqual(['input_1>flux', 'c>flux']);
+    const added = res.nodes.find((n) => n.id === 'input_1')!;
+    for (const other of res.nodes.filter((n) => n.id !== 'input_1')) {
+      expect(Math.abs(added.x - other.x) >= 174 || Math.abs(added.y - other.y) >= 78).toBe(true);
+    }
+    expect(added.x).toBeGreaterThanOrEqual(0);
+  });
+
   it('collects what only the editor can do', () => {
     const res = applyFixOps({ nodes: [], edges: [] }, [{ op: 'ui', action: 'open_data' }]);
     expect(res.ui).toEqual(['open_data']);

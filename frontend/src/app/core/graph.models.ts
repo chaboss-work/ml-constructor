@@ -5,7 +5,7 @@
 
 /** Stage 31 — "formula": f(x) as text; "coeffs": its coefficients (FormulaCoeff[]); Stage 32 — "weights": its weights
  * (FormulaWeight[]). */
-export type ParamType = 'int' | 'float' | 'bool' | 'str' | 'intlist' | 'formula' | 'coeffs' | 'weights';
+export type ParamType = 'int' | 'float' | 'bool' | 'str' | 'intlist' | 'formula' | 'coeffs' | 'weights' | 'growrules';
 
 export interface ParamDef {
   name: string;
@@ -17,6 +17,8 @@ export interface ParamDef {
   help?: string | null;
   /** Stage 14 — a fixed set of allowed values (rendered as a selector). */
   choices?: string[] | null;
+  /** Stage 34 — what each of the choices is called (the backend's words; none: the values themselves) */
+  choice_labels?: string[] | null;
 }
 
 export interface LayerInfo {
@@ -557,6 +559,8 @@ export interface TrainResult {
   final_val_mae?: number | null;
   target?: string | null;
   classes?: string[] | null;
+  /** Stage 34 — every growing network of the graph after training */
+  growing?: GrowNodeSummary[];
 }
 
 /** Stage 26 — a histogram: counts in equal bins from lo to hi (gradients: log10 of their size; zeros apart). */
@@ -914,6 +918,19 @@ export interface DataTable {
   rows: TableCell[][];
 }
 
+/** 08.12 — a built-in dataset copied as your own table (POST /data/copy): the table, how its columns feed the
+ * network, what it is called, how many of the dataset's rows it holds (``note``: why not all of them). */
+export interface DataCopyResult {
+  ok: boolean;
+  dataset: string;
+  name: string;
+  table: DataTable;
+  mapping: ColumnMapping;
+  total: number;
+  copied: number;
+  note: string | null;
+}
+
 /** A column of a dataset's table, with its statistics over all the rows. */
 export interface TableColumnInfo {
   name: string;
@@ -984,6 +1001,22 @@ export interface ProjectView {
   zoom: number;
 }
 
+/** Stage 34 — a growing network of the graph after training: how far it grew, what its rules did, the limits it reached. */
+export interface GrowNodeSummary {
+  id: string;
+  module: string;
+  algorithm: string;
+  output: string;
+  schedule: string;
+  max_nodes: number;
+  nodes: number;
+  edges: number;
+  clusters: number;
+  rows: number;
+  rules: Record<string, number>;
+  limits: Record<string, { first: number; count: number; last?: number }>;
+}
+
 export interface ProjectFile {
   format: 'mlconstructor.project';
   version: number;
@@ -993,7 +1026,7 @@ export interface ProjectFile {
   updated_at?: string | null;
   graph: { nodes: ProjectNode[]; edges: string[][]; edge_settings?: EdgeSetting[] };
   train: Partial<TrainCfg> & Record<string, unknown>;
-  editor?: { custom_text?: string; view?: ProjectView };
+  editor?: { custom_text?: string; view?: ProjectView; settings?: Record<string, unknown> };
   /** Stage 27 — your data as a table (format 3). */
   data?: DataTable | null;
   /** Stage 31 — your own layers ("My layers") kept with the project. */

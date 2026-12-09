@@ -8321,5 +8321,644 @@
     "batch_size": 64
    }
   }
+ },
+ {
+  "name": "growing_no_gradient: Make its output a soft assignment",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       784
+      ]
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 32
+     }
+    },
+    {
+     "id": "act",
+     "type": "ReLU",
+     "params": {}
+    },
+    {
+     "id": "grow",
+     "type": "GrowingNet",
+     "params": {
+      "output": "onehot",
+      "max_nodes": 16
+     }
+    },
+    {
+     "id": "head",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "fc"
+    ],
+    [
+     "fc",
+     "act"
+    ],
+    [
+     "act",
+     "grow"
+    ],
+    [
+     "grow",
+     "head"
+    ],
+    [
+     "head",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_param",
+    "node": "grow",
+    "name": "output",
+    "value": "soft"
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       784
+      ]
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 32
+     }
+    },
+    {
+     "id": "act",
+     "type": "ReLU",
+     "params": {}
+    },
+    {
+     "id": "grow",
+     "type": "GrowingNet",
+     "params": {
+      "output": "soft",
+      "max_nodes": 16
+     }
+    },
+    {
+     "id": "head",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "fc"
+    ],
+    [
+     "fc",
+     "act"
+    ],
+    [
+     "act",
+     "grow"
+    ],
+    [
+     "grow",
+     "head"
+    ],
+    [
+     "head",
+     "out"
+    ]
+   ],
+   "edge_settings": [],
+   "train": {}
+  }
+ },
+ {
+  "name": "growing_no_gradient: Give the winner's prototype (the gradient goes straight through)",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       784
+      ]
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 32
+     }
+    },
+    {
+     "id": "act",
+     "type": "ReLU",
+     "params": {}
+    },
+    {
+     "id": "grow",
+     "type": "GrowingNet",
+     "params": {
+      "output": "onehot",
+      "max_nodes": 16
+     }
+    },
+    {
+     "id": "head",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "fc"
+    ],
+    [
+     "fc",
+     "act"
+    ],
+    [
+     "act",
+     "grow"
+    ],
+    [
+     "grow",
+     "head"
+    ],
+    [
+     "head",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_param",
+    "node": "grow",
+    "name": "output",
+    "value": "prototype"
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       784
+      ]
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 32
+     }
+    },
+    {
+     "id": "act",
+     "type": "ReLU",
+     "params": {}
+    },
+    {
+     "id": "grow",
+     "type": "GrowingNet",
+     "params": {
+      "output": "prototype",
+      "max_nodes": 16
+     }
+    },
+    {
+     "id": "head",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "fc"
+    ],
+    [
+     "fc",
+     "act"
+    ],
+    [
+     "act",
+     "grow"
+    ],
+    [
+     "grow",
+     "head"
+    ],
+    [
+     "head",
+     "out"
+    ]
+   ],
+   "edge_settings": [],
+   "train": {}
+  }
+ },
+ {
+  "name": "growing_order: Give growth 1 of the 3 epochs",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       784
+      ]
+     }
+    },
+    {
+     "id": "grow",
+     "type": "GrowingNet",
+     "params": {
+      "schedule": "grow_first",
+      "grow_epochs": 5,
+      "max_nodes": 16
+     }
+    },
+    {
+     "id": "head",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "grow"
+    ],
+    [
+     "grow",
+     "head"
+    ],
+    [
+     "head",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_param",
+    "node": "grow",
+    "name": "grow_epochs",
+    "value": 1
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       784
+      ]
+     }
+    },
+    {
+     "id": "grow",
+     "type": "GrowingNet",
+     "params": {
+      "schedule": "grow_first",
+      "grow_epochs": 1,
+      "max_nodes": 16
+     }
+    },
+    {
+     "id": "head",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "grow"
+    ],
+    [
+     "grow",
+     "head"
+    ],
+    [
+     "head",
+     "out"
+    ]
+   ],
+   "edge_settings": [],
+   "train": {}
+  }
+ },
+ {
+  "name": "growing_order: Grow and learn together",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       784
+      ]
+     }
+    },
+    {
+     "id": "grow",
+     "type": "GrowingNet",
+     "params": {
+      "schedule": "grow_first",
+      "grow_epochs": 5,
+      "max_nodes": 16
+     }
+    },
+    {
+     "id": "head",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "grow"
+    ],
+    [
+     "grow",
+     "head"
+    ],
+    [
+     "head",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_param",
+    "node": "grow",
+    "name": "schedule",
+    "value": "joint"
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       784
+      ]
+     }
+    },
+    {
+     "id": "grow",
+     "type": "GrowingNet",
+     "params": {
+      "schedule": "joint",
+      "grow_epochs": 5,
+      "max_nodes": 16
+     }
+    },
+    {
+     "id": "head",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "grow"
+    ],
+    [
+     "grow",
+     "head"
+    ],
+    [
+     "head",
+     "out"
+    ]
+   ],
+   "edge_settings": [],
+   "train": {}
+  }
+ },
+ {
+  "name": "ports_lone_condition: Connect “tok” as “tokens” (“c” stays on “condition”)",
+  "before": {
+   "nodes": [
+    {
+     "id": "tok",
+     "type": "Input",
+     "params": {
+      "shape": [
+       16,
+       32
+      ],
+      "name": "tokens"
+     }
+    },
+    {
+     "id": "c",
+     "type": "Input",
+     "params": {
+      "shape": [
+       1
+      ],
+      "name": "condition"
+     }
+    },
+    {
+     "id": "dit",
+     "type": "DiTBlock",
+     "params": {
+      "heads": 4
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {
+      "any_shape": true
+     }
+    }
+   ],
+   "edges": [
+    [
+     "c",
+     "dit"
+    ],
+    [
+     "dit",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "add_edge",
+    "source": "tok",
+    "target": "dit"
+   },
+   {
+    "op": "reorder_inputs",
+    "node": "dit",
+    "sources": [
+     "tok",
+     "c"
+    ]
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "tok",
+     "type": "Input",
+     "params": {
+      "shape": [
+       16,
+       32
+      ],
+      "name": "tokens"
+     }
+    },
+    {
+     "id": "c",
+     "type": "Input",
+     "params": {
+      "shape": [
+       1
+      ],
+      "name": "condition"
+     }
+    },
+    {
+     "id": "dit",
+     "type": "DiTBlock",
+     "params": {
+      "heads": 4
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {
+      "any_shape": true
+     }
+    }
+   ],
+   "edges": [
+    [
+     "tok",
+     "dit"
+    ],
+    [
+     "dit",
+     "out"
+    ],
+    [
+     "c",
+     "dit"
+    ]
+   ],
+   "edge_settings": [],
+   "train": {}
+  }
  }
 ]

@@ -1,7 +1,9 @@
 // Unit tests for the framework-free project module (Stage 13).
 // Run alone:  node_modules/.bin/vitest run src/app/core/project.spec.ts --globals
 import { ProjectFile } from './graph.models';
+import type { GrowSettings } from './growing';
 import {
+  DEFAULT_GEN,
   DEFAULT_VIEW,
   EditorSnapshot,
   MAX_ZOOM,
@@ -296,5 +298,31 @@ describe('browser storage', () => {
     expect(st.list()).toEqual([]);
     expect(st.readAutosave()).toBeNull();
     expect(() => st.save(null, toProjectFile(SNAP))).toThrow();
+  });
+});
+
+describe("the windows' settings kept with the project (08.12)", () => {
+  const grow = {
+    algorithm: 'gng', params: { lam: 50 }, limits: { steps: 1000 }, source: 'project', shape: { kind: 'ring', points: 1500, noise: 0, clusters: 4, seed: 0 },
+    labels: true, standardize: null, seed: 3, snapshots: 60, columns: { inputs: ['a'], target: 'kind' },
+  } as GrowSettings;
+  const gen = { ...DEFAULT_GEN, prompt: 'Once', top_k: 40 };
+
+  it("keeps the growing window's and text generation's settings, the defaults left out", () => {
+    const file = toProjectFile({ ...SNAP, settings: { grow, gen } });
+    expect(file.editor?.settings).toEqual({ grow, gen });
+    expect(fromProjectFile(JSON.parse(JSON.stringify(file))).settings).toEqual({ grow, gen });
+    expect(toProjectFile({ ...SNAP, settings: { gen: { ...DEFAULT_GEN } } }).editor).toEqual({ view: SNAP.view });
+    expect(fromProjectFile(toProjectFile(SNAP)).settings).toBeUndefined();
+    // a hand-edited file: what cannot be read is dropped, numbers kept in their ranges
+    const odd = fromProjectFile({ ...file, editor: { view: SNAP.view, settings: { grow: { algorithm: 'som' }, gen: { prompt: 7, length: 99999, top_p: 0.9 } } } });
+    expect(odd.settings).toEqual({ gen: { ...DEFAULT_GEN, top_p: 0.9 } });
+  });
+
+  it('counts them as a change — a project without them keeps its fingerprint', () => {
+    const plain = toProjectFile(SNAP);
+    const before = fingerprint(plain);
+    expect(fingerprint({ ...plain, editor: { ...plain.editor, settings: {} } })).toBe(before);
+    expect(fingerprint(toProjectFile({ ...SNAP, settings: { gen: { ...DEFAULT_GEN, length: 300 } } }))).not.toBe(before);
   });
 });

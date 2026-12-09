@@ -12,7 +12,7 @@
 import { tr } from './i18n';
 import { CustomLayer, DataTable, EdgeSetting, EditorEdge, EditorNode, ProjectFile, ProjectNode, TrainCfg } from './graph.models';
 import { isLayer } from './formula';
-import { readSaved, type GrowSaved } from './growing';
+import { readGrowSettings, readSaved, sameSettings, type GrowSaved, type GrowSettings } from './growing';
 import { tableFromRows } from './table';
 
 export const PROJECT_FORMAT = 'mlconstructor.project';
@@ -58,6 +58,27 @@ export const DEFAULT_VIEW: EditorView = { pan_x: 48, pan_y: 36, zoom: 1 };
 export const MIN_ZOOM = 0.3;
 export const MAX_ZOOM = 2.5;
 
+/** 08.12 — the training settings a new project starts with (what "Defaults" brings back; the data stays). */
+export const DEFAULT_TRAIN = { epochs: 3, lr: 0.01, batch_size: 64, samples: 512 } as const;
+
+/** 08.12 — how your GPT writes: the prompt, the length, the boldness, top-k and top-p. */
+export interface GenSettings {
+  prompt: string;
+  length: number;
+  temperature: number;
+  top_k: number;
+  top_p: number;
+}
+
+export const DEFAULT_GEN: GenSettings = { prompt: '', length: 200, temperature: 0.8, top_k: 0, top_p: 1 };
+
+/** 08.12 — the settings of the editor's windows, kept with the project as they change (editor.settings): the growing
+ * network's window and text generation. Missing: their defaults. */
+export interface EditorSettings {
+  grow?: GrowSettings;
+  gen?: GenSettings;
+}
+
 /** Everything a project holds, in the editor's own terms. */
 export interface EditorSnapshot {
   name: string;
@@ -76,6 +97,8 @@ export interface EditorSnapshot {
   layers?: CustomLayer[];
   /** Stage 33 — the growing network kept with the project (none: left out) */
   growing?: GrowSaved | null;
+  /** 08.12 — the windows' settings (none: their defaults) */
+  settings?: EditorSettings;
 }
 
 /** Where the open project lives — decides what "Save" does. */
@@ -108,7 +131,7 @@ export function toProjectFile(s: EditorSnapshot): ProjectFile {
       edge_settings: edgeSettings(s.edges),
     },
     train,
-    editor: { view: { ...s.view } },
+    editor: { view: { ...s.view }, ...settingsOut(s.settings) },
     data: s.table && s.table.columns.length ? s.table : null,
     ...(s.layers?.length ? { layers: s.layers.map((l) => structuredClone(l)) } : {}), // Stage 31: My layers
     ...(s.growing ? { growing: structuredClone(s.growing) } : {}), // Stage 33: the growing network
@@ -146,6 +169,7 @@ export function fromProjectFile(p: ProjectFile): EditorSnapshot {
         ? tableFromRows(rows as number[][])
         : null;
   const v = p.editor?.view;
+  const editorSettings = readEditorSettings(p.editor?.settings);
   const view: EditorView =
     v && [v.pan_x, v.pan_y, v.zoom].every((x) => typeof x === 'number' && Number.isFinite(x))
       ? { pan_x: v.pan_x, pan_y: v.pan_y, zoom: Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, v.zoom)) }
@@ -167,7 +191,42 @@ export function fromProjectFile(p: ProjectFile): EditorSnapshot {
     view,
     ...(Array.isArray(p.layers) && p.layers.some(isLayer) ? { layers: p.layers.filter(isLayer).map((l) => structuredClone(l)) } : {}),
     ...(readSaved(p.growing) ? { growing: structuredClone(readSaved(p.growing)) } : {}), // Stage 33
+    ...(editorSettings ? { settings: editorSettings } : {}), // 08.12: the windows' settings
   };
+}
+
+/** 08.12 — the windows' settings as a project file keeps them (defaults left out). */
+function settingsOut(s: EditorSettings | undefined): { settings?: Record<string, unknown> } {
+  const out: Record<string, unknown> = {};
+  if (s?.grow) out['grow'] = structuredClone(s.grow);
+  if (s?.gen && !sameSettings(s.gen, DEFAULT_GEN)) out['gen'] = { ...s.gen };
+  return Object.keys(out).length ? { settings: out } : {};
+}
+
+/** 08.12 — text generation's settings read back (each value kept in its range; anything else: null). */
+export function readGenSettings(raw: unknown): GenSettings | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const g = raw as Record<string, unknown>;
+  const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : d);
+  return {
+    prompt: typeof g['prompt'] === 'string' ? g['prompt'].slice(0, 20000) : DEFAULT_GEN.prompt,
+    length: Math.round(num(g['length'], 1, 2000, DEFAULT_GEN.length)),
+    temperature: num(g['temperature'], 0, 5, DEFAULT_GEN.temperature),
+    top_k: Math.round(num(g['top_k'], 0, 1_000_000, DEFAULT_GEN.top_k)),
+    top_p: num(g['top_p'], 0, 1, DEFAULT_GEN.top_p),
+  };
+}
+
+/** 08.12 — the windows' settings read back from a project file (none, or nothing valid: null). */
+export function readEditorSettings(raw: unknown): EditorSettings | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const out: EditorSettings = {};
+  const grow = readGrowSettings(r['grow']);
+  if (grow) out.grow = grow;
+  const gen = readGenSettings(r['gen']);
+  if (gen && !sameSettings(gen, DEFAULT_GEN)) out.gen = gen;
+  return Object.keys(out).length ? out : null;
 }
 
 /** The connections that do not simply use "auto", as the backend expects them. */
@@ -195,10 +254,12 @@ export function readCurrentFormat(raw: unknown): ProjectFile | null {
 
 /** A short fingerprint of a project's content, to tell whether there are unsaved
  * changes. Dates and the canvas view (pan / zoom) are left out — moving around is
- * not an edit. FNV-1a over the JSON, plus its length. */
+ * not an edit; the windows' settings count (08.12), only when there are some (older fingerprints stay as they were).
+ * FNV-1a over the JSON, plus its length. */
 export function fingerprint(p: ProjectFile): string {
   const { created_at: _c, updated_at: _u, editor, ...content } = p;
-  const s = JSON.stringify({ ...content, custom_text: editor?.custom_text ?? '' });
+  const settings = editor?.settings && Object.keys(editor.settings).length ? { settings: editor.settings } : {};
+  const s = JSON.stringify({ ...content, custom_text: editor?.custom_text ?? '', ...settings });
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
     h ^= s.charCodeAt(i);

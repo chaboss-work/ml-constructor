@@ -12,6 +12,7 @@ import {
   Diagnosis,
   GraphErrorInfo,
   ConnectionOptions,
+  DataCopyResult,
   DataPreview,
   DatasetInfo,
   ExportResult,
@@ -155,6 +156,11 @@ export class ApiService {
   /** Stage 27 — a dataset as a table: its columns and their statistics, a page of its rows. */
   dataTable(req: TableRequest): Observable<TableView> {
     return this.http.post<TableView>(`${API_BASE}/data/table`, req);
+  }
+
+  /** 08.12 — a built-in dataset copied as your own table (the built-in one stays as it is). */
+  dataCopy(spec: GraphSpec, rows: number | null = null): Observable<DataCopyResult> {
+    return this.http.post<DataCopyResult>(`${API_BASE}/data/copy`, { spec, rows });
   }
 
   /** Standalone PyTorch source for a graph (Stage 8). */

@@ -7,7 +7,7 @@
  *
  * Framework-free, so it is unit-tested without Angular (growing.spec.ts).
  */
-import type { GraphErrorInfo, GraphSpec } from './graph.models';
+import type { DataTable, GraphErrorInfo, GraphSpec } from './graph.models';
 
 export type GrowAlgorithm = 'gng' | 'soinn' | 'esoinn' | 'ga';
 export const GROW_ALGORITHMS: readonly GrowAlgorithm[] = ['gng', 'soinn', 'esoinn', 'ga'];
@@ -76,6 +76,13 @@ export interface GrowCatalog {
   max_features: number;
 }
 
+/** 08.12 — your table's columns a growing network grows on (in the table's order) and the one that labels its nodes
+ * (null: none — the network only learns the rows' shape). */
+export interface GrowColumns {
+  inputs: string[];
+  target: string | null;
+}
+
 /** Everything one growth is set up with. */
 export interface GrowSettings {
   algorithm: GrowAlgorithm;
@@ -88,6 +95,10 @@ export interface GrowSettings {
   standardize: boolean | null;
   seed: number;
   snapshots: number;
+  /** 08.12 — your table: the columns to grow on and the one that labels the nodes (missing: as the project wires it) */
+  columns?: GrowColumns;
+  /** 08.12 — another dataset: the features to grow on, by number from 0 (missing: every one) */
+  features?: number[];
 }
 
 /** What POST /grow[/stream|/export] is sent. */
@@ -247,6 +258,8 @@ export function settingsFor(cat: GrowCatalog, algorithm: GrowAlgorithm, keep?: P
     standardize: keep?.standardize ?? null,
     seed: keep?.seed ?? 0,
     snapshots: keep?.snapshots ?? DEFAULT_SNAPSHOTS,
+    ...(keep?.columns ? { columns: { inputs: [...keep.columns.inputs], target: keep.columns.target ?? null } } : {}),
+    ...(keep?.features?.length ? { features: [...keep.features] } : {}),
   };
 }
 
@@ -270,9 +283,10 @@ export function clampTo(def: Pick<GrowSetting, 'lo' | 'hi' | 'integer' | 'value'
   return def.integer ? Math.round(x) : x;
 }
 
-/** What the backend is sent: the settings, and the graph when it grows on the project's rows. */
+/** What the backend is sent: the settings, and the graph when it grows on the project's rows (08.12: the columns of
+ * your table chosen to grow on and to label the nodes, or the features of another dataset). */
 export function requestOf(s: GrowSettings, project: GraphSpec | null): GrowRequestBody {
-  return {
+  const body: GrowRequestBody = {
     algorithm: s.algorithm,
     params: { ...s.params },
     limits: { ...s.limits },
@@ -284,6 +298,169 @@ export function requestOf(s: GrowSettings, project: GraphSpec | null): GrowReque
     snapshots: s.snapshots,
     project: s.source === 'project' ? project : null,
   };
+  if (s.source === 'project' && project) {
+    const table = tableOf(project);
+    const cols = table ? liveColumns(s.columns ?? null, table) : null;
+    if (cols) body.columns = cols;
+    else if (!table && s.features?.length) body.features = [...s.features];
+  }
+  return body;
+}
+
+// --------------------------------------------------------------------------- 08.12: inputs and target
+/** Column kinds a growing network cannot grow on: free text and pictures do not become numbers here. */
+export const NOT_GROWABLE: readonly string[] = ['text', 'image'];
+
+/** Your table, when the project trains on it (its columns can be chosen); null: another dataset. */
+export function tableOf(project: GraphSpec | null): DataTable | null {
+  const t = project?.train;
+  return t?.dataset === 'custom' && t.table?.columns?.length ? t.table : null;
+}
+
+/** The project's own wiring of your table as columns: its inputs that can grow a network, and its target. */
+export function columnsOf(table: DataTable, wiring: { inputs: { column: string }[]; target: string | null } | null | undefined): GrowColumns {
+  const kinds = new Map(table.columns.map((c) => [c.name, c.type]));
+  const ok = (n: string) => kinds.has(n) && !NOT_GROWABLE.includes(kinds.get(n)!);
+  if (wiring) {
+    const target = wiring.target != null && kinds.has(wiring.target) ? wiring.target : null;
+    return { inputs: [...new Set(wiring.inputs.map((c) => c.column))].filter((n) => ok(n) && n !== target), target };
+  }
+  const names = table.columns.map((c) => c.name);
+  const target = names.length > 1 ? names[names.length - 1] : null;
+  return { inputs: names.filter((n) => ok(n) && n !== target), target };
+}
+
+/** The chosen columns still in the table (a renamed or removed one drops out; the target is never an input);
+ * none left to grow on — null. */
+export function liveColumns(c: GrowColumns | null, table: DataTable | null): GrowColumns | null {
+  if (!c || !table) return null;
+  const kinds = new Map(table.columns.map((x) => [x.name, x.type]));
+  const target = c.target != null && kinds.has(c.target) ? c.target : null;
+  const order = table.columns.map((x) => x.name);
+  const chosen = new Set(c.inputs);
+  const inputs = order.filter((n) => chosen.has(n) && n !== target && !NOT_GROWABLE.includes(kinds.get(n)!));
+  return inputs.length ? { inputs, target } : null;
+}
+
+/** A column switched into or out of the inputs (kept in the table's order); a target switched in is a target no more. */
+export function toggleInput(c: GrowColumns, name: string, on: boolean, order: readonly string[]): GrowColumns {
+  const set = new Set(c.inputs);
+  if (on) set.add(name);
+  else set.delete(name);
+  return { inputs: order.filter((n) => set.has(n)), target: on && c.target === name ? null : c.target };
+}
+
+/** The column that labels the nodes (null: none) — an input no more. */
+export function withTarget(c: GrowColumns, name: string | null): GrowColumns {
+  return { inputs: c.inputs.filter((n) => n !== name), target: name };
+}
+
+/** Feature numbers typed from 1 ("1-4, 7", "3 5 9") as numbers from 0, in the order given, each once. Empty — every
+ * feature (null); a mistake (a word, a range backwards, past `count` when it is known, more than 4096) — undefined. */
+export function parseFeatures(text: string, count?: number | null): number[] | null | undefined {
+  if (!text.trim()) return null;
+  const out: number[] = [];
+  for (const raw of text.split(/[,;]+/)) {
+    const part = raw.trim();
+    if (!part) continue;
+    const m = /^(\d+)\s*[-–—…]\s*(\d+)$/.exec(part);
+    const runs = m ? [[+m[1], +m[2]]] : part.split(/\s+/).map((x) => (/^\d+$/.test(x) ? [+x, +x] : [NaN, NaN]));
+    for (const [a, b] of runs) {
+      if (!Number.isFinite(a) || a < 1 || b < a || (count && b > count) || b - a >= 4096) return undefined;
+      for (let k = a; k <= b; k++) out.push(k - 1);
+      if (out.length > 4096 * 4) return undefined;
+    }
+  }
+  const once = [...new Set(out)];
+  return once.length && once.length <= 4096 ? once : undefined;
+}
+
+/** Feature numbers back as text from 1, runs as ranges: [0, 1, 2, 3, 6] -> "1-4, 7". */
+export function featuresText(f: readonly number[] | null | undefined): string {
+  if (!f?.length) return '';
+  const parts: string[] = [];
+  let i = 0;
+  while (i < f.length) {
+    let j = i;
+    while (j + 1 < f.length && f[j + 1] === f[j] + 1) j++;
+    parts.push(j > i + 1 ? `${f[i] + 1}-${f[j] + 1}` : j === i + 1 ? `${f[i] + 1}, ${f[j] + 1}` : `${f[i] + 1}`);
+    i = j + 1;
+  }
+  return parts.join(', ');
+}
+
+// --------------------------------------------------------------------------- 08.12: settings kept with the project
+function canon(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(canon);
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    return Object.fromEntries(Object.keys(o).filter((k) => o[k] !== undefined).sort().map((k) => [k, canon(o[k])]));
+  }
+  return v;
+}
+
+/** The same settings, whatever order their keys came in. */
+export function sameSettings(a: unknown, b: unknown): boolean {
+  return JSON.stringify(canon(a)) === JSON.stringify(canon(b));
+}
+
+/** The settings the window starts with: the first ready settings (none: GNG's own). */
+export function defaultGrowSettings(cat: GrowCatalog): GrowSettings {
+  return cat.presets.length ? presetSettings(cat, cat.presets[0]) : settingsFor(cat, 'gng');
+}
+
+const numbers = (raw: unknown): Record<string, number> =>
+  raw && typeof raw === 'object' && !Array.isArray(raw)
+    ? Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter(([, v]) => typeof v === 'number' && Number.isFinite(v)) as [string, number][])
+    : {};
+
+/** The window's settings read back from a project file (anything else: null). Only their form is checked here; the
+ * catalogue fits them to its rules and ranges when the window opens (fitSettings). */
+export function readGrowSettings(raw: unknown): GrowSettings | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const g = raw as Record<string, unknown>;
+  if (!GROW_ALGORITHMS.includes(g['algorithm'] as GrowAlgorithm)) return null;
+  const shape = (g['shape'] && typeof g['shape'] === 'object' ? g['shape'] : {}) as Partial<GrowShape>;
+  const int = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi ? v : d);
+  const out: GrowSettings = {
+    algorithm: g['algorithm'] as GrowAlgorithm,
+    params: numbers(g['params']),
+    limits: numbers(g['limits']),
+    source: g['source'] === 'project' ? 'project' : 'shape',
+    shape: {
+      kind: typeof shape.kind === 'string' ? shape.kind : DEFAULT_SHAPE.kind,
+      points: int(shape.points, 50, 10000, DEFAULT_SHAPE.points),
+      noise: typeof shape.noise === 'number' && shape.noise >= 0 && shape.noise <= 0.5 ? shape.noise : DEFAULT_SHAPE.noise,
+      clusters: int(shape.clusters, 1, 12, DEFAULT_SHAPE.clusters),
+      seed: int(shape.seed, 0, 2 ** 31 - 1, DEFAULT_SHAPE.seed),
+    },
+    labels: g['labels'] !== false,
+    standardize: typeof g['standardize'] === 'boolean' ? g['standardize'] : null,
+    seed: int(g['seed'], 0, 2 ** 31 - 1, 0),
+    snapshots: int(g['snapshots'], 2, 200, DEFAULT_SNAPSHOTS),
+  };
+  const c = g['columns'] as Partial<GrowColumns> | undefined;
+  if (c && Array.isArray(c.inputs) && c.inputs.every((x) => typeof x === 'string')) {
+    out.columns = { inputs: [...c.inputs], target: typeof c.target === 'string' ? c.target : null };
+  }
+  const f = g['features'];
+  if (Array.isArray(f) && f.length && f.length <= 4096 && f.every((x) => Number.isInteger(x) && x >= 0)) out.features = [...(f as number[])];
+  return out;
+}
+
+/** Saved settings fitted to the catalogue: its algorithm's rules (missing: their starting values; unknown: dropped),
+ * its limits, each kept in its range; the data's settings as they were. */
+export function fitSettings(cat: GrowCatalog, s: GrowSettings): GrowSettings {
+  const base = settingsFor(cat, s.algorithm, s);
+  const a = cat.algorithms.find((x) => x.id === base.algorithm);
+  const params: Record<string, number> = {};
+  for (const d of a?.params ?? []) params[d.key] = typeof s.params[d.key] === 'number' ? clampTo(d, s.params[d.key]) : base.params[d.key];
+  const limits: Record<string, number> = { ...base.limits };
+  for (const d of cat.limits) {
+    if (typeof s.limits[d.key] === 'number') limits[d.key] = clampTo({ ...d, value: base.limits[d.key] ?? d.value }, s.limits[d.key]);
+  }
+  const shape = cat.shapes.some((x) => x.id === base.shape.kind) ? base.shape : { ...base.shape, kind: DEFAULT_SHAPE.kind };
+  return { ...base, params, limits, shape };
 }
 
 /** A snapshot added to the history — or, for the step the last one has (the final clean-up), put in its place. */

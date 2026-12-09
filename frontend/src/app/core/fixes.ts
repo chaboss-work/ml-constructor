@@ -78,13 +78,30 @@ export function applyFixOps(state: FixState, ops: FixOp[], layout: FixLayout = D
     if (want && got !== want) renamed.set(want, got);
     return got;
   };
+  /** 08.12: a new node never covers one already there — the second new Input of a fix, or the new
+   *  "tokens" Input above a layer whose "condition" Input stands there, moves aside. */
+  const covered = (p: { x: number; y: number }): boolean =>
+    nodes.some((m) => Math.abs(m.x - p.x) < layout.nodeW && Math.abs(m.y - p.y) < layout.nodeH);
   const place = (type: string, near: string | null): { x: number; y: number } => {
     const n = near ? nodes.find((x) => x.id === near) : undefined;
     if (!n) return { x: 40, y: 40 + nodes.length * 12 };
     const step = layout.nodeH + 44;
-    if (type === 'Input') return { x: n.x, y: Math.max(0, n.y - step) };
-    if (type === 'Output') return { x: n.x, y: n.y + step };
-    return { x: n.x + layout.nodeW + 40, y: n.y };
+    let p =
+      type === 'Input'
+        ? { x: n.x, y: Math.max(0, n.y - step) }
+        : type === 'Output'
+          ? { x: n.x, y: n.y + step }
+          : { x: n.x + layout.nodeW + 40, y: n.y };
+    const dx = layout.nodeW + 24;
+    const dy = layout.nodeH + 24;
+    // an Input steps left (then right, past the layer), the others step down
+    for (let k = 1; k <= 12 && covered(p); k++) {
+      p =
+        type === 'Input'
+          ? { x: n.x - dx * k >= 0 ? n.x - dx * k : n.x + dx * (k - Math.floor(n.x / dx)), y: p.y }
+          : { x: p.x, y: p.y + dy };
+    }
+    return p;
   };
 
   for (const o of ops) {

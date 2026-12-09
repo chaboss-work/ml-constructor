@@ -17,6 +17,7 @@
     "diffusion": { "label": "Generative", "icon": "gen" },
     "vision": { "label": "Vision", "icon": "vision" },
     "3d": { "label": "3D", "icon": "cube" },
+    "growing": { "label": "Growing networks", "icon": "grow" },
     "other": { "label": "Other", "icon": "dot" }
   },
   "categories": {
@@ -35,7 +36,8 @@
     "llm": "llm",
     "diffusion": "diffusion",
     "vision": "vision",
-    "3d": "3d"
+    "3d": "3d",
+    "growing": "growing"
   },
   "typeIcons": {
     "Input": "input",
@@ -49,7 +51,8 @@
     "language": { "family": "llm", "icon": "llm" },
     "generation": { "family": "diffusion", "icon": "gen" },
     "3d": { "family": "3d", "icon": "cube" },
-    "audio": { "family": "sequence", "icon": "audio" }
+    "audio": { "family": "sequence", "icon": "audio" },
+    "growing": { "family": "growing", "icon": "grow" }
   },
   "advancedParams": [
     "eps",

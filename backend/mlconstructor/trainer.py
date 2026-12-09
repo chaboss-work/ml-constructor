@@ -77,6 +77,7 @@ from .text import UNKNOWN, generate_text, text_tokens
 from .weights import arch_key, data_key, fit_state_dict, load_run, read_weights, save_run, weights_bytes
 from .watch import LayerWatch
 from .optimizers import by_id, make_optimizer, needs_closure, take_step
+from .layers.growing import end_growth, growing_modules, growth_phase
 
 _PREVIEW_MAX_VALUES = 12  # feature values shown per sample row before truncating
 # Checkpoints live under the gitignored data cache (Stage 11).
@@ -351,6 +352,25 @@ def _num(v: float | None) -> float | None:
     return v if v is None or math.isfinite(v) else None
 
 
+def growth_summary(model: nn.Module, grown: list | None = None) -> list[dict]:
+    """Stage 34 — every growing network of the model: its node id, how far it grew, what its rules did and the limits
+    it reached (the rules of ``grown``, the summary made before the best epoch's weights came back, are kept)."""
+    by_name = {m: name for name, m in model.named_modules()}
+    keys = {f"_mods.{model._key(nid)}": nid for nid in getattr(model, "order", [])} if hasattr(model, "_key") else {}
+    rules = {g["module"]: g for g in (grown or [])}
+    out = []
+    for m in growing_modules(model):
+        name = by_name.get(m, "")
+        s = m.summary()
+        if name in rules and not s["rules"]:
+            s.update(rows=rules[name]["rows"], rules=rules[name]["rules"], limits=rules[name]["limits"])
+        # the node it belongs to (a growing network inside a Repeat block: the block)
+        node = next((nid for k, nid in keys.items() if name == k or name.startswith(k + ".")), name)
+        out.append({"id": node, "module": name, "algorithm": m.algorithm, "output": m.output, "schedule": m.schedule,
+                    "max_nodes": m.max_nodes, **s})
+    return out
+
+
 def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[dict]:
     """Train, yielding progress as it happens (Stage 11 live streaming).
 
@@ -467,6 +487,7 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[d
     step = 0
     stop = False
     best_acc = -1.0
+    growers = growing_modules(model)  # Stage 34: growing networks grow in the phases their training order says
     ckpt_key: str | None = None
     # Stage 26: every layer's weights and gradients as it trains, and early stopping's best epoch
     watch = LayerWatch(model, spec.epochs)
@@ -476,9 +497,20 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[d
     epochs_done = 0
     model.train()
     for epoch in range(spec.epochs):
+        gradient = growth_phase(model, epoch, spec.epochs) if growers else True
         perm = torch.randperm(n)
         for i in range(0, n, bs):
             idx = perm[i : i + bs]
+            if not gradient:  # Stage 34 — a growth phase: the growing networks grow on the batch, no gradient step
+                with torch.no_grad():
+                    lv = float(loss_fn(*fit_rows(model(X[idx]), y[idx])))
+                loss_curve.append(lv)
+                step += 1
+                yield {"type": "step", "step": step, "loss": lv}
+                if spec.steps and step >= spec.steps:
+                    stop = True
+                    break
+                continue
             opt.zero_grad()
             loss = loss_fn(*fit_rows(model(X[idx]), y[idx]))
             lv = float(loss.detach())
@@ -532,12 +564,16 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[d
                         stopped_epoch, stop = epoch + 1, True
         if stop:
             break
+    if growers:
+        end_growth(model)  # the last clean-up of every growing network still growing
     watch.finish(epochs_done + 1 if (stop and stopped_epoch is None) else epochs_done)
     if stopped_epoch is not None or diverged is not None:
         yield {"type": "stopped", "reason": "early" if stopped_epoch is not None else "diverged",
                "epoch": stopped_epoch, "best_epoch": best_epoch, "step": diverged}
+    growing_summary = growth_summary(model) if growers else []
     if best_state is not None and best_epoch != epochs_done:  # keep the best epoch's weights
         model.load_state_dict(best_state)
+        growing_summary = growth_summary(model, growing_summary)
 
     model.eval()
     final_loss, accuracy = _evaluate(X, y)
@@ -599,6 +635,7 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[d
         final_val_mae=final_val_mae,
         target=wired.target if wired else None,
         classes=wired.classes if wired else None,
+        growing=growing_summary,
     )
     yield {"type": "done", "result": result}
 
@@ -1212,6 +1249,9 @@ def _generative_iter(model: nn.Module, plan, spec: TrainSpec) -> Iterator[dict]:
     warnings = _split_warnings(spec, n_rows, n_val, n_test, y)
     if spec.early_stop:  # Stage 26
         warnings.append(tr("Early stopping watches a classifier's loss on the held-out rows; this network generates pictures, so it ran every epoch."))
+    if growing_modules(model):  # Stage 34: growth runs in a classifier's or a regression's training only
+        warnings.append(tr("A growing network grows while a classifier or a regression trains; this network generates pictures, "
+                           "so its growing network did not grow and answers 0."))
     Xv = yv = None
     if n_val or n_test:
         if n_val:

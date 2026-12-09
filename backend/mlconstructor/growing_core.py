@@ -1063,3 +1063,64 @@ def grow(X, algorithm: str = "gng", params=None, limits=None, seed: int = 0, sna
         "centre": np.asarray(g.mu).tolist(),
         "axes": np.asarray(g.P).tolist(),
     }
+
+
+
+class Stream:
+    """Growing on rows as they come — a growing network inside a graph that trains (ML Constructor, Stage 34): the
+    same rules and limits as :func:`grow`, the network kept between batches, no history. The first two rows are the
+    first two nodes; every ``lam`` rows the algorithm's period runs (SOINN's clean-up, ESOINN's subclasses)."""
+
+    def __init__(self, dim: int, algorithm: str = "gng", params=None, limits=None, seed: int = 0):
+        if algorithm not in ONLINE:
+            raise ValueError(f"a growing network in a graph grows row by row: {', '.join(ONLINE)}, not {algorithm!r}")
+        dim = int(dim)
+        plane = (np.zeros(dim), np.zeros((dim, 2)))  # nothing is drawn: no plane to look for
+        self.g = Growth(np.zeros((2, dim)), algorithm, params, {"seconds": 1e12, **(limits or {})}, seed, 2, None, None,
+                        plane, None)
+        self.algo = ONLINE[algorithm](self.g)
+        self.lam = max(1, int(self.g.p.get("lam", 100)))
+        self.t = 0
+
+    def load(self, nodes, edges=()) -> None:
+        """Go on from a network grown before (a run's weights): its nodes and edges."""
+        net = self.g.net
+        for w in np.asarray(nodes, dtype=np.float64):
+            net.add(w)
+        for i, j in edges:
+            if int(i) != int(j):
+                net.link(int(i), int(j))
+        self.g.peak = net.n
+
+    def feed(self, rows) -> None:
+        """Grow on these rows, one step each."""
+        g, net = self.g, self.g.net
+        for x in np.asarray(rows, dtype=np.float64):
+            self.t += 1
+            g.t = self.t
+            if net.n < 2:
+                g.add(x)
+                continue
+            self.algo.step(self.t, x)
+            if self.t % self.lam == 0:
+                self.algo.period(self.t)
+                g.added = 0
+
+    def finish(self) -> None:
+        """The end of a growth phase: the algorithm's last clean-up."""
+        if self.g.net.n > 2:
+            self.algo.finish()
+
+    def nodes(self) -> np.ndarray:
+        return self.g.net.nodes()
+
+    def edges(self) -> list:
+        return self.g.net.edges()
+
+    def summary(self) -> dict:
+        """How far it grew, what every rule did and every limit reached."""
+        n = self.g.net.n
+        edges = self.edges()
+        comp = components(n, edges)
+        return {"rows": self.t, "nodes": n, "edges": len(edges), "clusters": int(comp.max() + 1) if n else 0,
+                "rules": dict(self.g.rules), "limits": {k: dict(v) for k, v in self.g.hits.items()}}

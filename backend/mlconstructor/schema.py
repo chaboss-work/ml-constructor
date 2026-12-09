@@ -260,8 +260,8 @@ class ParamDef(BaseModel):
 
     name: str
     #: Stage 31 — "formula": f(x) as text; "coeffs": its coefficients (a list of FormulaCoeff); Stage 32 — "weights":
-    #: its weights (a list of FormulaWeight)
-    type: Literal["int", "float", "bool", "str", "intlist", "formula", "coeffs", "weights"]
+    #: its weights (a list of FormulaWeight); Stage 34 — "growrules": a growing network's growth rules (names -> numbers)
+    type: Literal["int", "float", "bool", "str", "intlist", "formula", "coeffs", "weights", "growrules"]
     default: Any = None
     label: str | None = None
     min: float | None = None
@@ -269,6 +269,8 @@ class ParamDef(BaseModel):
     help: str | None = None
     #: Stage 14 — a fixed set of allowed values (the editor shows a selector).
     choices: list[str] | None = None
+    #: Stage 34 — what each of the choices is called (in the request's language; None: the values themselves)
+    choice_labels: list[str] | None = None
 
 
 class FormulaCoeff(BaseModel):
@@ -385,6 +387,14 @@ class GrowLimits(BaseModel):
     memory_mb: float | None = None
 
 
+class GrowColumns(BaseModel):
+    """08.12 — your table's columns a growing network grows on (by name, in order) and the one that labels its
+    nodes: a category by its classes, a number by four ranges of it; None — the nodes are not labelled."""
+
+    inputs: list[str] = Field(min_length=1, max_length=MAX_TABLE_COLUMNS)
+    target: str | None = Field(default=None, max_length=120)
+
+
 class GrowRequest(BaseModel):
     """Stage 33 — grow a network: the algorithm, its growth rules (``params``; missing ones keep their
     starting values), the limits, and the data — a 2D shape, or the rows the project trains on (``project``:
@@ -396,6 +406,11 @@ class GrowRequest(BaseModel):
     source: Literal["shape", "project"] = "shape"
     shape: GrowShape = Field(default_factory=GrowShape)
     project: GraphSpec | None = None
+    #: 08.12 — the project's own table: its columns to grow on and the one that labels the nodes (None: as the
+    #: project wires them)
+    columns: GrowColumns | None = None
+    #: 08.12 — another dataset: the features to grow on, by number from 0 (None: all of them)
+    features: list[int] | None = Field(default=None, min_length=1, max_length=4096)
     #: label the nodes by majority (a classifier) when the data has labels
     labels: bool = True
     #: standardize the features (None: yes for the project's rows, no for a shape)
@@ -732,6 +747,9 @@ class TrainResult(BaseModel):
     #: Stage 26 — inside the model: every layer's weights and gradients over training, how
     #: many layers hold weights (the record keeps the first 40) and what the gradients say
     layers: list[LayerTrace] = Field(default_factory=list)
+    #: Stage 34 — every growing network of the graph after training: how far it grew, what its rules did and the limits
+    #: it reached (``{id, algorithm, nodes, edges, clusters, rows, rules, limits}``)
+    growing: list[dict[str, Any]] = Field(default_factory=list)
     layers_total: int = 0
     grad_warnings: list[GradWarning] = Field(default_factory=list)
     #: Stage 28 — what the accuracy fields and curves hold: "accuracy" (classes), or "r2" for
@@ -1339,6 +1357,28 @@ class TableRowOut(BaseModel):
     cells: list[int | float | str | GalleryImage | None]
 
 
+class DataCopyRequest(BaseModel):
+    """08.12 — a built-in dataset copied into a table of your own, to change as you like (the built-in one stays as
+    it is): the rows training sees, as many as ``rows`` (None: as many as a table takes)."""
+
+    spec: GraphSpec
+    rows: int | None = Field(default=None, ge=1, le=MAX_TABLE_ROWS)
+
+
+class DataCopyResult(BaseModel):
+    """The copy: the table, its wiring (every feature feeds the Input, the label is the target), what it is called,
+    and how many of the dataset's rows it holds (``note``: why not all of them)."""
+
+    ok: bool = True
+    dataset: str
+    name: str
+    table: DataTable
+    mapping: ColumnMapping
+    total: int
+    copied: int
+    note: str | None = None
+
+
 class TableRequest(BaseModel):
     """Stage 27 — a page of a dataset's table: ``offset`` / ``limit`` rows among the ones
     that pass the filters — one part, one class (``label``: its number), a text found in
@@ -1447,6 +1487,18 @@ class ProjectEditorState(BaseModel):
 
     custom_text: str = ""
     view: ProjectView = Field(default_factory=ProjectView)
+    #: 08.12 — the settings of the editor's windows, kept as they change (the growing network's window, text
+    #: generation); the editor reads them, the backend only keeps them
+    settings: dict[str, Any] = Field(default_factory=dict)
+
+    @model_serializer(mode="wrap")
+    def _settings_only_when_set(self, handler):  # type: ignore[no-untyped-def]
+        """Write the settings only when there are some: a project without them reads back exactly as it was
+        written (as the editor writes it, and as every older file is)."""
+        data = handler(self)
+        if not self.settings:
+            data.pop("settings", None)
+        return data
 
 
 class ProjectFile(BaseModel):

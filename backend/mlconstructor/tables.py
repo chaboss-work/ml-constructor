@@ -30,7 +30,7 @@ import torch
 
 from .datasets import canonical_dataset_id, DatasetDef, get_dataset, make_rows, split_for, tokens_of
 from .generative import image_items
-from .i18n import tr
+from .i18n import current_lang, tr
 from .predict import class_labels
 from .schema import (
     CategoryCount,
@@ -314,6 +314,70 @@ def _cells(b: _Built, rows: np.ndarray, classes: list[str] | None) -> list[list[
                 cells.append(_short(flat[k]))
         out.append(cells)
     return out
+
+
+def _count(n: int) -> str:
+    text = f"{int(n):,}"
+    return text.replace(",", "\u00a0") if current_lang() == "ru" else text
+
+
+def dataset_copy(spec: GraphSpec, rows: int | None = None) -> dict:
+    """08.12 — a built-in dataset as a table of your own (:class:`DataCopyResult`'s fields): the rows training sees,
+    in their order; every feature a number column holding the very number training sees (a picture's pixel as its
+    0…1 brightness, written as short as it reads back exactly; a token its id), the label a category of the class
+    names; as many rows as a table takes. Wired as the dataset was — every feature feeds the Input as it is (no scale
+    column by column: that made a copy of MNIST learn worse), the label is the target — so the copy trains exactly
+    as the dataset does. The built-in dataset itself is never changed — the copy is yours."""
+    from .schema import (MAX_TABLE_CELLS, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, ColumnMapping, DataTable, MappedColumn,
+                         TableColumn)
+    from .trainer import data_shapes  # late: the trainer's datasets wire your table's columns (Stage 28)
+
+    ds = get_dataset(spec.train.dataset)
+    name = tr(ds.name)
+    if ds.kind == "custom":
+        raise ValueError(tr("{name} is yours already: change it right in its table", name=name))
+    in_shape, num_classes = data_shapes(spec)
+    b = _built(spec, tuple(int(s) for s in in_shape), num_classes)
+    classes = _classes(b, num_classes)
+    flat = b.X.detach().flatten(1).cpu()
+    n, width = int(flat.shape[0]), int(flat.shape[1])
+    labelled = b.label_col is not None
+    cols = width + (1 if labelled else 0)
+    if cols > MAX_TABLE_COLUMNS:
+        raise ValueError(tr("{name} has {width} numbers in a row, and a table of your own takes at most {max} columns: "
+                            "it cannot be copied into one", name=name, width=_count(width), max=_count(MAX_TABLE_COLUMNS)))
+    cap = max(1, min(MAX_TABLE_ROWS, MAX_TABLE_CELLS // cols))
+    keep = min(n, cap, int(rows) if rows else cap)
+    X = flat[:keep]
+    picture = b.columns[0][1] == "image"
+    ids = ds.id in ("text", "tokens")
+    if ids or not X.is_floating_point():
+        values = X.to(torch.int64).tolist()
+        prefix = "t" if ids else "x"
+    else:  # the float32 training sees, as the shortest number that reads back as that very float32
+        values = [[plain(float(str(v))) for v in row] for row in X.to(torch.float32).numpy()]
+        prefix = "p" if picture else "x"
+    names = [f"{prefix}{j + 1}" for j in range(width)]
+    columns = [TableColumn(name=c, type="number") for c in names]
+    target = None
+    if labelled:
+        target = "next" if ids else "label"
+        columns.append(TableColumn(name=target, type="category"))
+        ys = b.y[:keep].tolist()
+        values = [row + [classes[c] if classes and 0 <= c < len(classes) else str(c)] for row, c in zip(values, ys)]
+    mapping = ColumnMapping(inputs=[MappedColumn(column=c) for c in names], target=target)
+    note = None
+    if keep < n:
+        if rows and keep == int(rows) < cap:
+            note = tr("{keep} of the {n} rows, as asked", keep=_count(keep), n=_count(n))
+        elif cap == MAX_TABLE_ROWS:
+            note = tr("{keep} of the {n} rows: a table of your own holds at most {max} rows", keep=_count(keep), n=_count(n),
+                      max=_count(MAX_TABLE_ROWS))
+        else:
+            note = tr("{keep} of the {n} rows: a table of your own holds at most {cells} cells, and a row here has {cols}",
+                      keep=_count(keep), n=_count(n), cells=_count(MAX_TABLE_CELLS), cols=_count(cols))
+    return {"dataset": ds.id, "name": tr("{name} — my copy", name=name), "table": DataTable(columns=columns, rows=values),
+            "mapping": mapping, "total": n, "copied": keep, "note": note}
 
 
 def dataset_table(spec: GraphSpec, offset: int = 0, limit: int = 60, part: int | None = None,

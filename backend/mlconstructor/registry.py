@@ -63,7 +63,9 @@ def catalog() -> list[LayerInfo]:
                 category=cls.category,
                 label=tr(cls.label) if cls.label else name,  # a descriptive label is translated, a type name stays
                 doc=tr(summary(cls.__doc__)),  # Stage 24: the first sentence, whole, in the request's language
-                params=[p.model_copy(update={"label": tr_opt(p.label), "help": tr_opt(p.help)}) for p in cls.param_defs()],
+                params=[p.model_copy(update={"label": tr_opt(p.label), "help": tr_opt(p.help),
+                                             "choice_labels": [tr(c) for c in p.choice_labels] if p.choice_labels else None})
+                        for p in cls.param_defs()],
                 inputs=list(cls.ports),  # Stage 23: a several-input layer's inputs
                 formula=({"formula": PARENTS[name][0], "coeffs": PARENTS[name][1]} if name in PARENTS else None),
                 pros=tr(LAYER_GUIDE[name][0]) if name in LAYER_GUIDE else "",

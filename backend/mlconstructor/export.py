@@ -33,6 +33,7 @@ from . import text as TEXTMOD
 from .datasets import split_parts, split_rows
 from .layers.attention import _PositionalEncoding, _SelfAttention
 from .layers.formula import FormulaModule
+from .layers.growing import GrowingModule
 from .optimizers import export_lines as optimizer_lines
 from .layers.sequence import _EmbeddingModule, _RecurrentModule
 from .schema import GraphSpec
@@ -211,6 +212,54 @@ def _transformer_src(m: nn.TransformerEncoderLayer) -> str:
     )
 
 
+def _growing_source() -> str:
+    """Stage 34 — a growing network in the exported file: the growing code itself (growing_core, copied whole), its
+    module (GrowingModule, as in the app) and the training order's phases."""
+    from . import growing_core
+    from .layers import growing as growing_layer
+
+    core_src = inspect.getsource(growing_core).replace("from __future__ import annotations\n", "", 1).rstrip()
+    parts = [
+        "# ---- the growing code (ML Constructor's growing_core, copied whole) ----",
+        core_src,
+        "",
+        "",
+        "class core:  # the names GrowingModule takes from the growing code",
+        "    Stream = Stream",
+        "    components = staticmethod(components)",
+        "",
+        "",
+        inspect.getsource(growing_layer.GrowingModule).rstrip(),
+    ]
+    for fn in (growing_layer.growing_modules, growing_layer.growth_phase, growing_layer.end_growth):
+        parts += ["", "", inspect.getsource(fn).rstrip()]
+    return "\n".join(parts)
+
+
+def _growing_body(body: str) -> str:
+    """Stage 34 — the training loop with a growing network: each epoch its training order says whether it grows and
+    whether the gradient steps run (a growth epoch only feeds the batches through it); at the end its last clean-up."""
+    loop = """    for epoch in range(EPOCHS):
+        perm = torch.randperm(n)
+        for i in range(0, n, bs):
+            idx = perm[i : i + bs]
+"""
+    phased = """    for epoch in range(EPOCHS):
+        gradient = growth_phase(model, epoch, EPOCHS)  # which growing networks grow this epoch
+        perm = torch.randperm(n)
+        for i in range(0, n, bs):
+            idx = perm[i : i + bs]
+            if not gradient:  # a growth epoch: the batch only goes through, the growing networks grow on it
+                with torch.no_grad():
+                    loss = loss_fn(*_fit(model(X[idx]), y[idx]))
+                continue
+"""
+    end = """    if len(yt):
+        model.eval()"""
+    assert body.count(loop) == 1 and body.count(end) == 1, "the training loop changed: update _growing_body"
+    return body.replace(loop, phased).replace(end, "    end_growth(model)  # the growing networks' last clean-up\n" + end).strip("\n")
+
+
 def _formula_class_name(m: FormulaModule) -> str:
     """Your activation's class: its name in CamelCase (Latin letters and digits; "Formula" without
     them) and a short mark of the formula, so two different formulas never share a class."""
@@ -232,6 +281,10 @@ def _module_expr(m: nn.Module, needs: set[str], indent: str = "            ") ->
     Records any inlined helper the expression needs in ``needs``. Raises
     :class:`ExportError` for a module whose ``repr`` is not a single eval-able line
     (so an unsupported new layer fails loudly instead of emitting broken code)."""
+    if isinstance(m, GrowingModule):  # Stage 34: a growing network, with the growing code itself
+        needs.add("GROWING")
+        return (f"GrowingModule({m.dim}, algorithm={m.algorithm!r}, max_nodes={m.max_nodes}, output={m.output!r}, k={m.k}, "
+                f"width={m.width!r}, schedule={m.schedule!r}, grow_epochs={m.grow_epochs}, rules={m.rules!r}, seed={m.seed})")
     if isinstance(m, FormulaModule):  # Stage 31: your activation, a class of its own
         name = _formula_class_name(m)
         needs.add(m.export_class(name))
@@ -829,13 +882,20 @@ def generate_pytorch(spec: GraphSpec, include_training: bool = True) -> str:
     out: list[str] = []
     out.append('"""Standalone PyTorch model exported from ML Constructor.')
     out.append("")
-    out.append("Depends on nothing but torch. The architecture below is the graph you")
-    out.append("built, as a plain nn.Module — edit it freely from here.")
+    if "GROWING" in needs:  # Stage 34: the growing network's code reads NumPy
+        out.append("Depends on torch and NumPy (the growing network's code). The architecture below is the graph")
+        out.append("you built, as a plain nn.Module — edit it freely from here.")
+    else:
+        out.append("Depends on nothing but torch. The architecture below is the graph you")
+        out.append("built, as a plain nn.Module — edit it freely from here.")
     out.append('"""')
     out.append("")
+    if "GROWING" in needs:  # Stage 34: the growing code's annotations, on any Python 3
+        out.append("from __future__ import annotations")
+        out.append("")
     out.append("import torch")
     out.append("import torch.nn as nn")
-    if "LLM" in needs or "GEN" in needs or generative:
+    if "LLM" in needs or "GEN" in needs or generative or "GROWING" in needs:
         out.append("import torch.nn.functional as F")
     if include_training and spec.train.dataset == "text" and (spec.train.text or "").strip():
         out.insert(out.index("import torch"), "import heapq\nimport re\nfrom collections import Counter, defaultdict\n")
@@ -857,6 +917,10 @@ def generate_pytorch(spec: GraphSpec, include_training: bool = True) -> str:
         out.append("")
     for src in sorted(s for s in needs if s.startswith("class ")):  # Stage 31: your activations
         out.append(src)
+        out.append("")
+        out.append("")
+    if "GROWING" in needs:  # Stage 34: a growing network — the growing code itself, then its module
+        out.append(_growing_source())
         out.append("")
         out.append("")
     out.append("class Model(nn.Module):")
@@ -998,7 +1062,7 @@ def generate_pytorch(spec: GraphSpec, include_training: bool = True) -> str:
             out.append(inspect.getsource(split_rows).strip("\n"))
             out.append("")
             out.append("")
-        out.append(_TRAIN_BODY.strip("\n"))
+        out.append(_growing_body(_TRAIN_BODY) if "GROWING" in needs else _TRAIN_BODY.strip("\n"))
         out.append("")
         out.append("")
         out.append((_TEXT_MAIN if ds.id == "text" and text.strip() else _MAIN).strip("\n"))

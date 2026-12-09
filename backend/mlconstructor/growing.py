@@ -304,9 +304,77 @@ def _shape_classes(kind: str, clusters: int) -> list | None:
     return [tr("cluster {n}", n=k + 1) for k in range(count)]
 
 
-def _project_rows(spec):
+def _ranges(y: np.ndarray, train_idx: np.ndarray) -> tuple[np.ndarray, list[str]]:
+    """08.12 — a number that labels the nodes: four ranges of it, cut at the training rows' quartiles."""
+    base = y[train_idx] if train_idx.size else y
+    cuts = np.unique(np.quantile(base, [0.25, 0.5, 0.75])) if base.size else np.zeros(0)
+    lab = np.searchsorted(cuts, y, side="left").astype(np.int64)  # v <= cut 1 -> 0; cut 1 < v <= cut 2 -> 1 …
+    if not cuts.size:
+        return np.zeros(len(y), dtype=np.int64), [tr("every value")]
+    names = [f"≤ {_num(cuts[0])}"] + [f"{_num(a)} … {_num(b)}" for a, b in zip(cuts[:-1], cuts[1:])] + [f"> {_num(cuts[-1])}"]
+    return lab, names
+
+
+#: the stand-in target of a table grown without labels: one class for every row, so no row is left out
+_NO_TARGET = "\u2063no target"
+
+
+def _table_rows(spec, columns):
+    """08.12 — your table as the growing window wires it: the columns chosen are what the network grows on (each
+    becomes numbers as the project wires it — or, a column the project leaves out, with its empty cells filled by
+    the mean or the most frequent value), the target labels its nodes (a category: its classes; a number: four
+    ranges of it). The same training / validation split as training."""
+    import torch
+
+    from .datasets import split_rows
+    from .mapping import mapping_of, wire
+    from .schema import ColumnMapping, DataTable, MappedColumn, TableColumn
+    from .shapes import GraphError
+
+    t = spec.train
+    table = t.table
+    kinds = {c.name: c.type for c in table.columns}
+    for name in [*columns.inputs, *([columns.target] if columns.target else [])]:
+        if name not in kinds:
+            raise ValueError(tr("the column {column!r} is not in your table", column=name))
+    if columns.target in columns.inputs:
+        raise ValueError(tr("the column {column!r} cannot both grow the network and label its nodes", column=columns.target))
+    for name in columns.inputs:
+        if kinds[name] in ("text", "image"):
+            raise ValueError(tr("the column {column!r} holds free text, which does not become numbers: a growing network "
+                                "cannot grow on it", column=name))
+    own = {m.column: m for m in mapping_of(t).inputs}
+    inputs = [own.get(c) or MappedColumn(column=c, fill="mode" if kinds[c] == "category" else "mean") for c in columns.inputs]
+    target = columns.target
+    if target is None:
+        target = _NO_TARGET
+        table = DataTable(columns=[*table.columns, TableColumn(name=target, type="category")], rows=[[*r, "0"] for r in table.rows])
+    train = t.model_copy(update={"table": table, "mapping": ColumnMapping(inputs=inputs, target=target, task="auto")})
+    try:
+        w = wire(train)
+    except GraphError as exc:
+        raise ValueError(str(exc)) from None
+    X = w.X.reshape(len(w.kept), -1).to(torch.float64).cpu().numpy()
+    if X.shape[1] > MAX_FEATURES:
+        raise ValueError(tr("a growing network takes rows of at most {n} numbers; these rows have {d}",
+                            n=_num(MAX_FEATURES), d=_num(X.shape[1])))
+    tr_idx, va_idx, _ = split_rows(w.y, None, t.val_fraction, t.test_fraction, t.seed)
+    tr_idx = np.asarray(tr_idx, dtype=np.int64)
+    va_idx = np.asarray(va_idx, dtype=np.int64)
+    lab = classes = None
+    if columns.target is not None:
+        if w.fit.task == "classification":
+            lab, classes = w.y.cpu().numpy().astype(np.int64), list(w.fit.classes or [])
+        else:
+            lab, classes = _ranges(w.y.double().cpu().numpy(), tr_idx)
+    return (X[tr_idx], None if lab is None else lab[tr_idx], X[va_idx], None if lab is None else lab[va_idx],
+            classes, int(X.shape[0]), False)
+
+
+def _project_rows(spec, columns=None, features=None):
     """The rows the project trains on: the training part to grow on, the validation part to score labels on — and
-    whether they are pictures (MNIST, CIFAR-10)."""
+    whether they are pictures (MNIST, CIFAR-10). 08.12: your table's columns as the window chose them, or only the
+    features asked (another dataset)."""
     import torch
 
     from .datasets import get_dataset, make_rows, split_for
@@ -314,10 +382,20 @@ def _project_rows(spec):
     from .predict import class_labels
     from .trainer import data_shapes
 
+    if columns is not None:
+        if spec.train.dataset != "custom" or spec.train.table is None:
+            raise ValueError(tr("choosing columns needs your own table as the project's data"))
+        return _table_rows(spec, columns)
     in_shape, num_classes = data_shapes(spec)
     X, y, groups = make_rows(spec.train.dataset, in_shape, num_classes, spec.train, torch.device("cpu"))
     tr_idx, va_idx, _ = split_for(spec.train, y, groups)
     X = X.reshape(int(X.shape[0]), -1).to(torch.float64).cpu().numpy()
+    if features is not None:
+        wanted = list(dict.fromkeys(int(f) for f in features))
+        bad = [f for f in wanted if not 0 <= f < X.shape[1]]
+        if bad:
+            raise ValueError(tr("the rows have {d} features; there is no feature {f}", d=_num(X.shape[1]), f=_num(bad[0] + 1)))
+        X = X[:, wanted]
     if X.shape[1] > MAX_FEATURES:
         raise ValueError(tr("a growing network takes rows of at most {n} numbers; these rows have {d}",
                             n=_num(MAX_FEATURES), d=_num(X.shape[1])))
@@ -358,7 +436,7 @@ def prepare(req) -> Prepared:
     else:
         if req.project is None:
             raise ValueError(tr("growing on the project's data needs the project's graph"))
-        X, y, Xt, yt, classes, total, images = _project_rows(req.project)
+        X, y, Xt, yt, classes, total, images = _project_rows(req.project, req.columns, req.features)
     if len(X) < 10:
         raise ValueError(tr("a growing network needs at least {n} rows to grow on; there are {k}", n=10, k=len(X)))
     if len(X) > MAX_ROWS:

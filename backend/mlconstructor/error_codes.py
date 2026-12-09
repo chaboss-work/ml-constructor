@@ -460,6 +460,18 @@ _ENTRIES = [
        "A slope of its own replaces f'(x) for every number on its own. A formula with weights, @ or mean, sum, var, norm mixes the numbers, so there is no single f'(x) to replace.",
        "Remove the slope of its own, or give the weights to another layer.",
        fixes=[_EDIT_FORMULA]),
+    # Stage 34 — a growing network in the graph
+    _e("growing_no_gradient", "training", "No gradient flows back through the growing network",
+       "A one-hot winner, a cluster or a node's number is a choice, not a smooth function of the input: no gradient flows "
+       "back through it, so the layers before the growing network learn nothing from the loss.",
+       "Choose an output a gradient flows through — a soft assignment, RBF units, distances or the winner's prototype — or "
+       "train the layers before it first.",
+       severity="warning"),
+    _e("growing_order", "training", "Growth takes every epoch",
+       "«Grow first» spends its first epochs on growth alone: with as many growth epochs as training has, no gradient step "
+       "is ever taken and every layer stays as it started.",
+       "Fewer growth epochs, more epochs, or growing and learning together.",
+       severity="warning"),
     _e("formula_no_x", "params", "The formula does not use x",
        "An activation turns every number x into f(x); without x every number comes out the same, and the network learns nothing.",
        "Put x in the formula.",

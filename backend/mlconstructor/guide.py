@@ -190,6 +190,10 @@ LAYER_GUIDE: dict[str, tuple[str, str]] = {
         N_("Draws a random latent so that gradients still flow through it: the trick that makes a VAE trainable."),
         N_("The middle of a variational autoencoder (VAE), between the encoder and the decoder."),
     ),
+    "GrowingNet": (
+        N_("A layer whose size is not drawn but grows from the vectors that reach it: GNG, SOINN or ESOINN inside the graph."),
+        N_("Clustering an encoder's features, prototypes for a classifier (RBF units), quantizing an embedding."),
+    ),
     "Repeat": (
         N_("Stacks the same block N times in one node: a deep network with no layers copied by hand."),
         N_("Transformer stacks, ResNet stages, any block that repeats."),

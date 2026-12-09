@@ -277,6 +277,35 @@ def _digit_diffusion() -> Spec:
 # --------------------------------------------------------------------------- #
 # Registry
 # --------------------------------------------------------------------------- #
+def _growing_cnn() -> Spec:
+    """Stage 34 — an encoder, a growing network and a classifier in one graph: a small CNN turns a digit into 32
+    numbers, a growing network puts the nearest of the prototypes it grows in their place (the gradient straight through),
+    a Linear reads it. On MNIST the prototype trains to ~92 % in 4 epochs; a soft assignment, grown while the encoder
+    learns, stays far below."""
+    return {
+        "nodes": [
+            {"id": "in", "type": "Input", "params": {"shape": [1, 28, 28]}},
+            {"id": "conv1", "type": "Conv2d", "params": {"out_channels": 16, "kernel_size": 3, "stride": 1, "padding": 1}},
+            {"id": "act1", "type": "ReLU", "params": {}},
+            {"id": "pool1", "type": "MaxPool2d", "params": {"kernel_size": 2, "stride": 2}},
+            {"id": "conv2", "type": "Conv2d", "params": {"out_channels": 32, "kernel_size": 3, "stride": 1, "padding": 1}},
+            {"id": "act2", "type": "ReLU", "params": {}},
+            {"id": "pool2", "type": "MaxPool2d", "params": {"kernel_size": 2, "stride": 2}},
+            {"id": "flat", "type": "Flatten", "params": {}},
+            {"id": "enc", "type": "Linear", "params": {"out_features": 32, "bias": True}},
+            {"id": "grow", "type": "GrowingNet", "params": {"algorithm": "gng", "max_nodes": 64, "output": "prototype",
+                                                            "schedule": "joint"}},
+            {"id": "head", "type": "Linear", "params": {"out_features": 10, "bias": True}},
+            {"id": "out", "type": "Output", "params": {}},
+        ],
+        "edges": [
+            ["in", "conv1"], ["conv1", "act1"], ["act1", "pool1"], ["pool1", "conv2"], ["conv2", "act2"], ["act2", "pool2"],
+            ["pool2", "flat"], ["flat", "enc"], ["enc", "grow"], ["grow", "head"], ["head", "out"],
+        ],
+        "train": {"dataset": "mnist", "epochs": 4, "lr": 0.003, "batch_size": 64, "samples": 4000, "seed": 0},
+    }
+
+
 @dataclass(frozen=True)
 class _Arch:
     id: str
@@ -308,6 +337,11 @@ _ARCHITECTURES: list[_Arch] = [
     _Arch("digit_vae", "Digit VAE (draws digits)", "A small VAE that learns MNIST digits by giving them back through a "
           "code of 16 numbers; then random codes become new digits. Train, then Draw.", "generation",
           ("vae", "autoencoder", "generate", "mnist"), _digit_vae),
+    _Arch("growing_cnn", "Encoder + growing network", "A small CNN turns each digit into 32 numbers, a growing network "
+          "(GNG) grows prototypes among them and puts the nearest prototype in each one's place (the gradient goes straight "
+          "through to the CNN), a Linear reads it — trained end to end on MNIST; the inspector tells what the network grew.",
+          "growing",
+          ("growing", "gng", "encoder", "mnist", "classifier"), _growing_cnn),
     _Arch("digit_diffusion", "Digit diffusion (draws digits)", "A small diffusion model: a U-Net learns to see the noise "
           "in noisy MNIST digits; then it turns pure noise into the digit you ask for. Train, then Draw.", "generation",
           ("diffusion", "u-net", "generate", "mnist", "guidance"), _digit_diffusion),

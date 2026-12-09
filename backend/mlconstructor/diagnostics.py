@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import json
 from collections import deque
-from itertools import permutations
+from itertools import permutations, product
 from math import prod
 
 from . import fixes as fx
@@ -43,6 +43,7 @@ _BUILD_CODES = {"tie_no_embedding", "tie_size"}
 from .formula import (FormulaError, check_messages, checks as formula_checks, is_elementwise, parse as parse_formula,  # noqa: E402
                       parse_grad, probe as formula_probe, read_coeffs, read_weights)
 from .layers.formula import DEFAULT_COEFFS as FORMULA_COEFFS, DEFAULT_FORMULA as FORMULA_DEFAULT  # noqa: E402
+from .layers.growing import GRADIENT_OUTPUTS, LEARNING_FAMILIES, OUTPUT_LABELS  # noqa: E402  (Stage 34)
 #: problems that concern the whole graph, not one node (a fix may move where they show)
 _GLOBAL_CODES = {"no_input", "several_outputs", "cycle", "duplicate_id"}
 #: what training on the chosen data would say
@@ -290,23 +291,119 @@ def _fix_merge_needs_two(exc, c: _Ctx) -> list[dict]:
     return out
 
 
+def _port_tries(c: _Ctx, x: str, index: int) -> list[tuple]:
+    """Shapes to try on the ``index``-th input of ``x``: the layer's own examples (they follow its settings), then
+    the usual ones — each once."""
+    node = c.plan.nodes[x]
+    first = c.plan.out_shapes.get(c.preds(x)[0]) if c.preds(x) else None
+    tries = [tuple(s) for s in node.port_examples(index)]
+    tries += [(1,)] + [tuple(c.plan.out_shapes[i]) for i in c.inputs() if i in c.plan.out_shapes]
+    if first is not None:
+        tries.append(tuple(first))
+    tries += [(77, 768), (16, 64), (1, 64), (64,)]
+    out: list[tuple] = []
+    for t in tries:
+        t = tuple(int(d) for d in t)
+        if t not in out:
+            out.append(t)
+    return out
+
+
 def _port_shape(c: _Ctx, x: str, index: int) -> list[int] | None:
     """A shape the ``index``-th input of ``x`` takes: tried on the layer itself."""
     if c.plan is None or x not in c.plan.nodes:
         return None
     node = c.plan.nodes[x]
-    first = c.plan.out_shapes.get(c.preds(x)[0]) if c.preds(x) else None
-    tries = [(1,)] + [c.plan.out_shapes[i] for i in c.inputs() if i in c.plan.out_shapes]
-    if first is not None:
-        tries.append(tuple(first))
-    tries += [(77, 768), (16, 64), (1, 64), (64,)]
-    for shape in tries:
+    for shape in _port_tries(c, x, index):
         try:
             node.check_port(index, tuple(shape))
             return [int(d) for d in shape]
         except (GraphError, IndexError, ValueError, TypeError):
             continue
     return None
+
+
+def _ports_fitted(c: _Ctx, x: str, ports: list[str], ps: list[str]) -> list[dict]:
+    """The missing inputs of a several-input layer, connected so that the layer builds (08.12 fix-up): the
+    connections it has keep the inputs their shapes fit as they are (a lone condition stays the condition), a loose
+    Input or a new one takes each free input, and the new Input's shape is one the whole layer takes with its
+    settings (a FLUX block wants more tokens than its text ones). The connections are put in the inputs' order."""
+    if c.plan is None or x not in c.plan.nodes or len(ports) > 4 or any(p not in c.plan.out_shapes for p in ps):
+        return []
+    from .builder import PortTarget
+
+    node = c.plan.nodes[x]
+    n = len(ports)
+    settings = {(s.source, s.target): (s.transform, dict(s.params or {})) for s in c.spec.edge_settings}
+    below = c.descendants(x) | {x}
+    loose = [i for i in c.inputs() if not c.succs(i) and i not in below and i in c.plan.out_shapes]
+
+    def direct(i: int, shape) -> bool:  # fits the input as it is, no transform
+        try:
+            node.check_port(i, tuple(shape))
+            return True
+        except (GraphError, ValueError, TypeError, IndexError):
+            return False
+
+    def arrives(i: int, p: str):  # what p's output becomes at input i (its connection's transform), or None
+        kind, params = settings.get((p, x), (AUTO, {}))
+        try:
+            return tuple(resolve_single(kind, params, tuple(c.plan.out_shapes[p]), PortTarget(node, i), (p, x)).out_shape)
+        except (GraphError, ValueError, TypeError, IndexError):
+            return None
+
+    placements = []
+    for slots in permutations(range(n), len(ps)):
+        shapes = [arrives(i, p) for i, p in zip(slots, ps)]
+        if any(s is None for s in shapes):
+            continue
+        fit = sum(direct(i, c.plan.out_shapes[p]) for i, p in zip(slots, ps))
+        placements.append((-fit, list(slots) != sorted(slots), list(slots), shapes))
+    placements.sort(key=lambda t: (t[0], t[1], t[2]))
+    for _, _, slots, shapes in placements:
+        free = [i for i in range(n) if i not in slots]
+        options = []
+        for i in free:
+            opts: list[tuple[str | None, tuple]] = [(src, tuple(c.plan.out_shapes[src])) for src in loose
+                                                    if direct(i, c.plan.out_shapes[src])]
+            opts += [(None, sh) for sh in _port_tries(c, x, i) if direct(i, sh)]
+            options.append(opts[:6])
+        for combo in product(*options):
+            used = [src for src, _ in combo if src]
+            if len(used) != len(set(used)):
+                continue
+            full: list = [None] * n
+            for i, sh in zip(slots, shapes):
+                full[i] = sh
+            for i, (_, sh) in zip(free, combo):
+                full[i] = sh
+            try:
+                node.out_shape_ports(full)
+            except (GraphError, ValueError, TypeError, IndexError, ZeroDivisionError):
+                continue
+            ops: list[dict] = []
+            names: list[str] = []
+            taken: set[str] = set()
+            source = [""] * n
+            for i, p in zip(slots, ps):
+                source[i] = p
+            for i, (src, sh) in zip(free, combo):
+                if src is None:
+                    src = c.new_id("Input", taken)
+                    taken.add(src)
+                    ops.append(fx.op_add_node(src, "Input", {"shape": [int(d) for d in sh], "name": ports[i]}, near=x))
+                    names.append(tr("a new Input for “{port}” ({shape})", port=ports[i], shape=fmt(list(sh))))
+                else:
+                    names.append(tr("“{src}” as “{port}”", src=src, port=ports[i]))
+                ops.append(fx.op_add_edge(src, x))
+                source[i] = src
+            label = tr("Connect ") + ", ".join(names)
+            if source != ps + [s for s in source if s not in ps]:  # the connections it has move to other inputs
+                ops.append(fx.op_reorder_inputs(x, source))
+                label += "".join(tr(" (“{src}” stays on “{port}”)", src=p, port=ports[i])
+                                 for i, p in sorted(zip(slots, ps)) if i != ps.index(p))
+            return [fx.fix(label, *ops)]
+    return []
 
 
 def _fix_ports(exc, c: _Ctx) -> list[dict]:
@@ -320,6 +417,9 @@ def _fix_ports(exc, c: _Ctx) -> list[dict]:
     if len(ps) > len(ports):
         extra = ps[len(ports):]
         return [fx.fix((tr("Remove the extra connections from ") if len(extra) > 1 else tr("Remove the extra connection from ")) + ", ".join(f"“{e}”" for e in extra), *[fx.op_remove_edge(e, x) for e in extra])]
+    fitted = _ports_fitted(c, x, ports, ps)
+    if fitted:
+        return fitted
     below = c.descendants(x) | {x}
     loose = [i for i in c.inputs() if not c.succs(i) and i not in below]
     ops: list[dict] = []
@@ -711,7 +811,15 @@ def _checked(problem: GraphError, fixes: list[dict], spec: GraphSpec | None, war
             continue
         if key in left:
             continue
-        ranked.append((0 if not left else 1, i, f))
+        # 08.12: a fix after which this very layer still has a problem looks like no fix at all — it goes last,
+        # and only shows (saying so) when nothing better does
+        here = problem.node_id is not None and any(len(k) > 1 and k[1] == problem.node_id for k in left)
+        ranked.append((0 if not left else 2 if here else 1, i, f))
+    if any(r[0] < 2 for r in ranked):
+        ranked = [r for r in ranked if r[0] != 2]
+    else:
+        ranked = [(r[0], r[1], {**r[2], "label": r[2]["label"] + tr(" — then this layer still has one problem to fix")})
+                  if r[0] == 2 else r for r in ranked]
     ranked.sort(key=lambda r: (r[0], r[1]))
     return [f for _, _, f in ranked][:MAX_FIXES]
 
@@ -889,6 +997,40 @@ def _lint(spec: GraphSpec, plan=None, build=None, task: str | None = None) -> li
             continue  # told as an error by the build
         for code, message in check_messages(found):
             warn(code, f"“{n.id}”: " + message, n.id, [fx.ui("edit_formula", tr("Open the formula editor"))], "formula")
+
+    # Stage 34 — a growing network: an output no gradient flows back through, and «grow first» longer than training
+    learns_by_build = {s.id: (getattr(s, "num_params", 0) or 0) > 0 for s in (build.layers if build is not None else [])}
+
+    def learns(nid: str) -> bool:
+        if nid in learns_by_build:
+            return learns_by_build[nid]
+        cls = c.cls(nid)
+        return cls is not None and getattr(cls, "category", "") in LEARNING_FAMILIES
+
+    for n in spec.nodes:
+        if n.type != "GrowingNet":
+            continue
+        output = str(n.params.get("output", "soft"))
+        if output in OUTPUT_LABELS and output not in GRADIENT_OUTPUTS:
+            before = sorted(a for a in c._walk(n.id, c.preds) if learns(a))
+            if before:
+                warn("growing_no_gradient",
+                     tr("No gradient flows back through the output «{output}» of growing network “{id}”: the layers before it "
+                        "({layers}) learn nothing from the loss", output=tr(OUTPUT_LABELS[output]), id=n.id,
+                        layers=", ".join(f"“{b}”" for b in before[:3]) + ("…" if len(before) > 3 else "")),
+                     n.id, [fx.set_param(n.id, "output", "soft", tr("Make its output a soft assignment")),
+                            fx.set_param(n.id, "output", "prototype", tr("Give the winner's prototype (the gradient goes straight through)"))],
+                     "output")
+        grow = n.params.get("grow_epochs", 1)
+        if str(n.params.get("schedule", "joint")) == "grow_first" and isinstance(grow, int) and not isinstance(grow, bool):
+            epochs = int(spec.train.epochs)
+            if grow >= epochs:
+                warn("growing_order",
+                     tr("Growing network “{id}” grows for its first {grow} epochs, and training has {epochs}: no epoch is left "
+                        "for the gradient steps", id=n.id, grow=grow, epochs=epochs),
+                     n.id, [fx.set_param(n.id, "grow_epochs", max(1, epochs // 3), tr("Give growth {n} of the {epochs} epochs", n=max(1, epochs // 3), epochs=epochs)),
+                            fx.set_param(n.id, "schedule", "joint", tr("Grow and learn together"))],
+                     "grow_epochs")
 
     out_id = c.output_node()
     classes = None

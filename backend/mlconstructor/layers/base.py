@@ -77,6 +77,11 @@ class LayerNode(ABC):
         """Check what arrives at one input; raise :class:`ShapeError` when it cannot be used."""
         return tuple(shape)
 
+    def port_examples(self, index: int) -> list[Shape]:
+        """Shapes the ``index``-th input takes with this layer's settings — what a fix gives a new Input
+        for it (tried before the usual ones). Empty: the usual ones do."""
+        return []
+
     def out_shape_ports(self, shapes: list[Shape]) -> Shape:  # pragma: no cover - overridden
         raise NotImplementedError
 

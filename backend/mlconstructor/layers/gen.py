@@ -488,6 +488,11 @@ class _FluxNode(_CondBlock):
         self._geom(shapes)
         return tuple(int(d) for d in shapes[0])
 
+    def port_examples(self, index: int) -> list[Shape]:
+        if index == 0:  # more tokens than the text ones in front: the text, then a 4×4 image
+            return [(self._int("txt_len", 512, low=0) + 16, 64)]
+        return []
+
 
 @register("DoubleStreamBlock")
 class DoubleStreamBlockNode(_FluxNode):

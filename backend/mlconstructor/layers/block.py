@@ -154,6 +154,21 @@ class RepeatNode(LayerNode):
                     raise self._rehome(exc, i) from None
         return tuple(shape)
 
+    def port_examples(self, index: int) -> list[Shape]:
+        """The examples of the first layer inside that reads this input."""
+        try:
+            name = self.input_ports()[index]
+            nodes = self._make_inner_nodes()
+        except (ShapeError, IndexError):
+            return []
+        for node in nodes:
+            ports = node.input_ports()
+            if index == 0 and ports:
+                return node.port_examples(0)
+            if index > 0 and name in ports[1:]:
+                return node.port_examples(ports.index(name))
+        return []
+
     def out_shape_ports(self, shapes: list[Shape]) -> Shape:
         extra = dict(zip(self.input_ports()[1:], shapes[1:]))
         sh = self._require_shape(shapes[0])

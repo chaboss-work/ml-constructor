@@ -12,6 +12,7 @@ from . import (  # noqa: F401
     conv,
     formula,
     gen,
+    growing,
     io,
     linear,
     llm,
@@ -24,6 +25,7 @@ from . import (  # noqa: F401
 )
 
 __all__ = [
+    "growing",
     "activation",
     "attention",
     "block",

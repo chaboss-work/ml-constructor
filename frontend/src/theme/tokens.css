@@ -118,6 +118,7 @@
   --fam-vision: #4d7c0f;
   --fam-3d: #1d4ed8;
   --fam-other: #64748b;
+  --fam-growing: #15803d;
 }
 
 /* ------------------------------------------------------------------- dark */
@@ -182,6 +183,7 @@
   --fam-vision: #a3e635;
   --fam-3d: #60a5fa;
   --fam-other: #94a3b8;
+  --fam-growing: #4ade80;
 }
 
 /* ------------------------------------------- derived (both themes, no literals) */

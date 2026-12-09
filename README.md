@@ -205,7 +205,7 @@ A model is a JSON graph of `nodes` + directed `edges` + a `train` block:
   probably wrong — each with a stable `code`, a title in plain words, why it happens (with
   a small glossary), what to do, where it is (`node_id` / `edge`) and one-click `fixes`:
   short lists of graph edits, each tried on a copy of the graph before it is offered.
-  `GET /errors` lists all 105 codes and the glossary; every 422 (and the 404 of weights
+  `GET /errors` lists all 107 codes and the glossary; every 422 (and the 404 of weights
   that are gone) carries the same explanation in `error`.
 * Live training on the canvas: the stream's first event says how many steps the run takes
   (`total_steps`, `epochs`), and every training result says how long it took on the server

@@ -3530,6 +3530,20 @@ BROKEN_GRAPHS = {
                       train={"lr": 5.0}), "lr_extreme", None, None),
     "batch_too_big": (_g([_I784, ("fc", "Linear", {"out_features": 10}), _OUT], [["in", "fc"], ["fc", "out"]],
                          train={"batch_size": 2048, "samples": 512}), "batch_too_big", None, None),
+    # Stage 34 — a growing network: no gradient through its output to the layers before; growth taking every epoch
+    "growing_no_gradient": (_g([_I784, ("fc", "Linear", {"out_features": 32}), ("act", "ReLU", {}),
+                                ("grow", "GrowingNet", {"output": "onehot", "max_nodes": 16}), ("head", "Linear", {"out_features": 10}), _OUT],
+                               [["in", "fc"], ["fc", "act"], ["act", "grow"], ["grow", "head"], ["head", "out"]]),
+                            "growing_no_gradient", "grow", None),
+    "growing_order": (_g([_I784, ("grow", "GrowingNet", {"schedule": "grow_first", "grow_epochs": 5, "max_nodes": 16}),
+                          ("head", "Linear", {"out_features": 10}), _OUT], [["in", "grow"], ["grow", "head"], ["head", "out"]],
+                         train={"epochs": 3}), "growing_order", "grow", None),
+    # 08.12 fix-up — a several-input layer whose one connection is its second input (a lone condition): the fix
+    # connects the free Input first and keeps the condition where it fits
+    "ports_lone_condition": (_g([("tok", "Input", {"shape": [16, 32], "name": "tokens"}),
+                                 ("c", "Input", {"shape": [1], "name": "condition"}),
+                                 ("dit", "DiTBlock", {"heads": 4}), ("out", "Output", {"any_shape": True})],
+                                [["c", "dit"], ["dit", "out"]]), "ports_count", "dit", None),
 }
 
 
@@ -6753,6 +6767,297 @@ def test_growing_on_project_data():
           f"{r['summary']['accuracy']:.0%} of the validation rows right; kept in the project")
 
 
+# --------------------------------------------------------------------------- #
+# Stage 34 — growing networks in the graph: inputs and outputs, wired to layers
+# --------------------------------------------------------------------------- #
+from mlconstructor.layers.growing import GRADIENT_OUTPUTS, GrowingModule, GrowingNode, growth_phase  # noqa: E402
+
+
+def _grow_graph(output="soft", schedule="joint", grow_epochs=1, algorithm="gng", K=32, epochs=6, before=True):
+    nodes, edges, last = [("in", "Input", {"shape": [8]})], [], "in"
+    if before:
+        nodes += [("enc", "Linear", {"out_features": 16}), ("act", "ReLU", {})]
+        edges += [["in", "enc"], ["enc", "act"]]
+        last = "act"
+    nodes += [("grow", "GrowingNet", {"algorithm": algorithm, "max_nodes": K, "output": output, "schedule": schedule,
+                                      "grow_epochs": grow_epochs}), ("head", "Linear", {"out_features": 4}), _OUT]
+    edges += [[last, "grow"], ["grow", "head"], ["head", "out"]]
+    return _g(nodes, edges, train={"dataset": "blobs", "epochs": epochs, "lr": 0.01, "samples": 800, "num_classes": 4,
+                                   "seed": 0, "batch_size": 64})
+
+
+def test_growing_node_outputs():
+    """Stage 34 — every output of a growing network node: the shape inferred before building is the shape it gives; its
+    numbers — a soft or one-hot assignment summing to one (a node not grown yet answers 0), RBF units in (0, 1], the
+    distances to the nearest sorted, the winner's prototype, its cluster, its number; and a gradient flows back to its
+    input through a soft assignment, RBF units, distances and the prototype, not through a winner, a cluster, a number."""
+    torch.manual_seed(0)
+    data = torch.randn(400, 6)
+    for output in ("soft", "onehot", "rbf", "distances", "prototype", "cluster", "winner"):
+        node = GrowingNode("g", {"output": output, "max_nodes": 16, "k": 3})
+        shape = node.out_shape((6,))
+        m = node.build((6,))
+        assert float(m(torch.randn(2, 6)).abs().sum()) == 0  # nothing grown yet: it answers 0
+        m.train()
+        m.grow_now = True
+        for i in range(0, 400, 50):
+            m(data[i:i + 50])
+        m.eval()
+        x = torch.randn(5, 6, requires_grad=True)
+        y = m(x)
+        n = int(m.alive.sum())
+        W = m.prototypes[:n]
+        win = torch.cdist(x.detach(), W).argmin(1)
+        assert tuple(y.shape[1:]) == tuple(shape) and n >= 3, (output, tuple(y.shape), shape, n)
+        if output in ("soft", "onehot"):
+            assert torch.allclose(y.sum(1), torch.ones(5), atol=1e-5) and float(y[:, n:].abs().sum()) == 0, output
+        if output == "onehot":
+            assert torch.equal(y.argmax(1), win)
+        if output == "rbf":
+            assert float(y.max()) <= 1.0 and float(y[:, :n].min()) > 0 and float(y[:, n:].abs().sum()) == 0
+        if output == "distances":
+            assert bool(torch.all(y[:, 1:] >= y[:, :-1])) and torch.allclose(y[:, 0], torch.cdist(x.detach(), W).min(1).values, atol=1e-4)
+        if output == "prototype":
+            assert torch.allclose(y, W[win], atol=1e-5)
+        if output == "cluster":
+            assert torch.equal(y.argmax(1), m.cluster[win])
+        if output == "winner":
+            assert torch.equal(y[:, 0].long(), win)
+        if output in GRADIENT_OUTPUTS:
+            y.sum().backward()
+            assert x.grad is not None and float(x.grad.abs().sum()) > 0, output
+            if output == "prototype":
+                assert torch.allclose(x.grad, torch.ones_like(x))  # straight through
+        else:
+            assert not y.requires_grad, output
+    for bad, words in (({"algorithm": "ga"}, "genetic algorithm"), ({"output": "teleport"}, "no output"),
+                       ({"rules": {"teleport": 1}}, "no growth rule")):
+        try:
+            GrowingNode("g", bad).out_shape((6,))
+            raise AssertionError(bad)
+        except GraphError as exc:
+            assert exc.code == "param_choice" and words in str(exc), (bad, str(exc))
+    try:
+        GrowingNode("g", {}).out_shape((1, 28, 28))
+        raise AssertionError("an image went in")
+    except ShapeError as exc:
+        assert exc.code == "wrong_rank" and "Flatten" in str(exc), str(exc)
+    print("[stage34] 7 outputs: shapes, numbers and gradients as they should be; wrong settings and a picture in told")
+
+
+def test_growing_node_phases():
+    """Stage 34 — the training order made explicit: «grow first» only grows in its first epochs (the weights stay as they
+    are) and is frozen after (its nodes stay, the weights learn); «take turns» grows every other epoch; «together»
+    grows and learns on every batch; the result tells how far it grew and what its rules did."""
+    for schedule, grow_ep, want in (("grow_first", 2, [(True, False), (True, False), (False, True), (False, True)]),
+                                    ("alternate", 1, [(True, False), (False, True), (True, False), (False, True)]),
+                                    ("joint", 1, [(True, True)] * 4)):
+        assert [GrowingModule(4, schedule=schedule, grow_epochs=grow_ep).phase(e, 4) for e in range(4)] == want, schedule
+    spec = _grow_graph(schedule="grow_first", grow_epochs=2, epochs=5)
+    model, _ = mlc.build_model(spec, seed=0)
+    grow = next(m for m in model.modules() if isinstance(m, GrowingModule))
+    enc0 = model._mods["n_enc"].weight.detach().clone()
+    nodes, weights, result = [], [], None
+    for ev in mlc.train_iter(model, (8,), spec.train):
+        if ev["type"] == "epoch":
+            nodes.append(grow.prototypes.clone())
+            weights.append(model._mods["n_enc"].weight.detach().clone())
+        elif ev["type"] == "done":
+            result = ev["result"]
+    assert torch.equal(weights[0], enc0) and torch.equal(weights[1], enc0) and not torch.equal(weights[4], enc0)
+    assert not torch.equal(nodes[0], nodes[1]) and torch.equal(nodes[2], nodes[3]) and torch.equal(nodes[3], nodes[4])
+    g = result.growing[0]
+    assert g["id"] == "grow" and g["rows"] == 2 * 560 and g["nodes"] == 13 and g["rules"]["edge_new"] > 0, g
+    assert len(result.loss_curve) == 5 * 9 and result.final_val_accuracy > 0.85, (len(result.loss_curve), result.final_val_accuracy)
+    spec = _grow_graph(schedule="alternate", epochs=5)
+    model, _ = mlc.build_model(spec, seed=0)
+    assert mlc.train_model(model, (8,), spec.train).growing[0]["rows"] == 3 * 560  # epochs 1, 3 and 5
+    spec = _grow_graph(schedule="joint", epochs=3)
+    model, _ = mlc.build_model(spec, seed=0)
+    assert mlc.train_model(model, (8,), spec.train).growing[0]["rows"] == 3 * 560
+    print(f"[stage34] grow first, take turns, together: grows when it should, learns when it should; {g['nodes']} nodes after 2 epochs")
+
+
+def test_a_missing_input_goes_where_it_fits():
+    """08.12 fix-up (the user's graph): a FLUX block whose only connection was an Input "condition" got, from
+    "Connect a new Input for condition", a second condition — and stayed broken. Now the connections it has keep
+    the inputs their shapes fit, the new Input takes the free one (the connections reordered), and its shape is one
+    the whole block takes with its settings (more tokens than the text ones)."""
+    small = {"heads": 2, "head_dim": 16, "axes": [4, 6, 6], "txt_len": 8}
+    for params, tokens in ((small, "24×64"), ({}, "528×64")):
+        for wired in (True, False):
+            edges = ([["c", "flux"]] if wired else []) + [["flux", "out"]]
+            spec = _g([("c", "Input", {"shape": [1], "name": "condition"}), ("flux", "DoubleStreamBlock", params),
+                       ("out", "Output", {"any_shape": True})], edges)
+            p = next(p for p in mlc.diagnose(spec).problems if p.code == "ports_count")
+            f = p.fixes[0].model_dump()
+            assert f"a new Input for “tokens” ({tokens})" in f["label"], f["label"]
+            assert ("“c” stays on “condition”" in f["label"]) == wired, f["label"]
+            after = mlc.apply_fix(spec, f)
+            ins = [s for s, t in after.edges if t == "flux"]
+            assert len(ins) == 2 and ins[1] == "c", after.edges
+            left = mlc.diagnose(after)
+            assert not [q for q in left.problems if q.node_id == "flux"], [(q.code, q.message) for q in left.problems]
+    # a condition that fits its input as it is stays there, though a transform could make tokens of it: DiT with a
+    # condition vector of 64 numbers — the new Input takes "tokens", "c" is not turned into tokens
+    spec = _g([("c", "Input", {"shape": [64], "name": "condition"}), ("dit", "DiTBlock", {}), ("out", "Output", {"any_shape": True})],
+              [["c", "dit"], ["dit", "out"]])
+    f = next(p for p in mlc.diagnose(spec).problems if p.code == "ports_count").fixes[0].model_dump()
+    assert "a new Input for “tokens”" in f["label"] and "“c” stays on “condition”" in f["label"], f["label"]
+    after = mlc.apply_fix(spec, f)
+    assert [s for s, t in after.edges if t == "dit"][1] == "c" and mlc.diagnose(after).ok, after.edges
+    # a loose Input of the right shape is connected (no new one), the lone condition kept second
+    spec = _broken("ports_lone_condition")
+    f = next(p for p in mlc.diagnose(spec).problems if p.code == "ports_count").fixes[0].model_dump()
+    assert [o["op"] for o in f["ops"]] == ["add_edge", "reorder_inputs"], f["ops"]
+    after = mlc.apply_fix(spec, f)
+    assert [s for s, t in after.edges if t == "dit"] == ["tok", "c"] and mlc.diagnose(after).ok
+    # in Russian too
+    with language("ru"):
+        f = next(p for p in mlc.diagnose(_broken("ports_lone_condition")).problems if p.code == "ports_count").fixes[0]
+    assert "остаётся на «condition»" in f.label, f.label
+
+
+def test_a_built_in_dataset_copied_as_your_table_and_grown_on_chosen_columns():
+    """08.12 fix-ups — "Edit as my dataset": a built-in dataset copied as a table of your own (the rows training sees,
+    the very numbers it sees — pictures as their 0…1 brightness —, the label a category of the class names, wired as
+    the dataset was), as many rows as a table holds or as asked, and the network trains on the copy exactly as on the
+    dataset (a scale column by column made a copy of MNIST learn worse: 47.6 % instead of 63.0 %, found live); nothing
+    wider than a table is copied, your own table is not copied again. The growing window's inputs and target: your table's
+    columns as chosen (a category labels the nodes by its classes, a number by four ranges of it, none — no labels),
+    another dataset's features by number, mistakes in words. A project keeps the windows' settings."""
+    from mlconstructor.schema import ProjectFile
+
+    st, c = _post("/data/copy", {"spec": _blobs(classes=3, samples=120)})
+    assert st == 200 and c["copied"] == c["total"] == 120 == len(c["table"]["rows"]) and c["note"] is None, (st, c)
+    names = [x["name"] for x in c["table"]["columns"]]
+    assert names == ["x1", "x2", "x3", "x4", "x5", "x6", "label"] and c["table"]["columns"][-1]["type"] == "category", names
+    assert c["mapping"]["target"] == "label" and [m["column"] for m in c["mapping"]["inputs"]] == names[:-1]
+    assert c["name"] == "Gaussian blobs — my copy" and {r[-1] for r in c["table"]["rows"]} == {"0", "1", "2"}
+    own = {**_blobs(classes=3), "train": {"dataset": "custom", "table": c["table"], "mapping": c["mapping"], "epochs": 8,
+                                          "lr": 0.05, "seed": 3}}
+    st, run = _post("/train", own)
+    assert st == 200 and run["final_accuracy"] > 0.7, (st, run.get("final_accuracy"), run.get("detail"))
+    # MNIST: the numbers training sees, as many rows as asked
+    st, m = _post("/data/copy", {"spec": _library("cnn", "mnist", samples=200), "rows": 40})
+    pixels = [v for r in m["table"]["rows"] for v in r[:-1]]
+    assert st == 200 and (m["copied"], m["total"], len(m["table"]["columns"])) == (40, 200, 785), (st, m.get("detail"))
+    assert (min(pixels), max(pixels), m["note"]) == (0, 1, "40 of the 200 rows, as asked")
+    assert {i["scale"] for i in m["mapping"]["inputs"]} == {"none"} and m["table"]["rows"][0][-1] in [str(d) for d in range(10)]
+    # ... and the network learns on the copy exactly as on MNIST itself: the same numbers, the same split
+    lib = _library("cnn", "mnist", samples=512, epochs=4)  # trained enough to tell inputs apart
+    st, whole = _post("/data/copy", {"spec": lib})
+    st1, r1 = _post("/train", lib)
+    st2, r2 = _post("/train", {**lib, "train": {**lib["train"], "dataset": "custom", "table": whole["table"], "mapping": whole["mapping"]}})
+    assert st == st1 == st2 == 200, (st, st1, st2, r2.get("detail"))
+    assert (r2["acc_curve"], r2["val_acc_curve"]) == (r1["acc_curve"], r1["val_acc_curve"]), (r1["val_acc_curve"], r2["val_acc_curve"])
+    assert r1["final_val_accuracy"] > 0.3, r1["val_acc_curve"]  # it did learn: the same curves are no coincidence
+    # a row wider than a table, a table bigger than a table holds, your own table
+    st, err = _post("/data/copy", {"spec": _blobs(k=1001)})
+    assert st == 422 and err["detail"] == ("Gaussian blobs has 1,001 numbers in a row, and a table of your own takes at most 1,000 "
+                                           "columns: it cannot be copied into one"), err
+    big = mlc.dataset_copy(GraphSpec.model_validate(_blobs(k=2, samples=12000)))
+    assert big["copied"] == 10000 and big["note"] == "10,000 of the 12,000 rows: a table of your own holds at most 10,000 rows", big["note"]
+    wide = mlc.dataset_copy(GraphSpec.model_validate(_blobs(k=900, samples=1200)))
+    assert wide["copied"] == 1109 and "holds at most 1,000,000 cells, and a row here has 901" in wide["note"], wide["note"]
+    st, err = _post("/data/copy", {"spec": own})
+    assert st == 422 and err["detail"] == "Your data is yours already: change it right in its table", err
+    with language("ru"):
+        assert mlc.dataset_copy(GraphSpec.model_validate(_blobs(samples=120)), 30)["note"] == "30 из 120 строк, как просили"
+    # the growing window on your table: the columns chosen, the target chosen (or none)
+    table = {"columns": [{"name": "a", "type": "number"}, {"name": "note", "type": "text"}, {"name": "b", "type": "number"},
+                         {"name": "size", "type": "number"}, {"name": "kind", "type": "category"}],
+             "rows": [[float(i % 7), "x", float(i % 5) * (1 if i % 2 else -1), float(i), "pq"[i % 2]] for i in range(200)]}
+    mine = {**_blobs(k=2, classes=2), "train": {"dataset": "custom", "table": table, "seed": 0}}
+
+    def prep(**extra):
+        return GR.prepare(GrowRequest.model_validate({"algorithm": "gng", "source": "project", "project": mine,
+                                                      "limits": {"steps": 2000}, **extra}))
+
+    p = prep(columns={"inputs": ["a", "b"], "target": "kind"})
+    assert p.X.shape[1] == 2 and p.classes == ["p", "q"] and set(p.y.tolist()) == {0, 1}, (p.X.shape, p.classes)
+    p = prep(columns={"inputs": ["a", "b"], "target": None})
+    assert p.y is None and p.classes is None
+    p = prep(columns={"inputs": ["a"], "target": "size"})
+    assert len(p.classes) == 4 and p.classes[0].startswith("≤ ") and p.classes[-1].startswith("> "), p.classes
+    for cols, words in (({"inputs": ["note"]}, "the column 'note' holds free text"),
+                        ({"inputs": ["a"], "target": "a"}, "the column 'a' cannot both grow the network and label its nodes"),
+                        ({"inputs": ["zzz"]}, "the column 'zzz' is not in your table")):
+        st, err = _post("/grow", {"algorithm": "gng", "source": "project", "project": mine, "columns": cols})
+        assert st == 422 and words in err["detail"], (st, err)
+    r = _grow({"algorithm": "gng", "source": "project", "project": mine, "columns": {"inputs": ["a", "b"], "target": "kind"},
+               "limits": {"steps": 3000}})
+    assert r["meta"]["dim"] == 2 and r["meta"]["classes"] == ["p", "q"] and r["network"]["dim"] == 2, r["meta"]
+    st, ex = _post("/grow/export", {"algorithm": "gng", "source": "project", "project": mine,
+                                    "columns": {"inputs": ["a", "b"], "target": None}, "limits": {"steps": 1000}})
+    assert st == 200 and ex["filename"].endswith(".py"), (st, ex.get("detail"))
+    # another dataset: its features by number (from 0 here; the window counts from 1)
+    p = GR.prepare(GrowRequest.model_validate({"algorithm": "gng", "source": "project", "project": _blobs(k=6), "features": [4, 1]}))
+    assert p.X.shape[1] == 2
+    st, err = _post("/grow", {"algorithm": "gng", "source": "project", "project": _blobs(k=6), "features": [9]})
+    assert st == 422 and err["detail"] == "the rows have 6 features; there is no feature 10", err
+    st, err = _post("/grow", {"algorithm": "gng", "source": "project", "project": _blobs(k=6), "columns": {"inputs": ["x1"]}})
+    assert st == 422 and err["detail"] == "choosing columns needs your own table as the project's data", err
+    # the windows' settings stay with the project (the backend keeps them as they are)
+    project = _project_from(CNN_MLP, name="settings")
+    project["editor"] = {"view": {"pan_x": 0, "pan_y": 0, "zoom": 1},
+                         "settings": {"grow": {"algorithm": "soinn", "params": {"lam": 50}}, "gen": {"prompt": "Once", "top_k": 40}}}
+    st, res = _asgi("POST", "/projects/normalize", json.dumps(project).encode())
+    assert st == 200 and res["project"]["editor"]["settings"] == project["editor"]["settings"], res
+    assert ProjectFile.model_validate(project).editor.settings["gen"]["top_k"] == 40
+    print(f"[08.12] blobs copied whole and trained on ({run['final_accuracy']:.2f}); MNIST copied as the numbers training sees and "
+          f"learnt on exactly as MNIST (validation {r2['val_acc_curve'][-1]:.3f} both); wide and big copies capped or refused; "
+          f"the window's columns, targets and features; settings kept")
+
+
+def test_an_encoder_a_growing_network_and_a_classifier_train_and_export():
+    """Stage 34 — an encoder → a growing network → a classifier trains end to end: through a soft assignment, RBF units
+    and the winner's prototype the encoder learns too; what the network grew is in the weights — the exported model.py
+    with the run's weights gives the very same outputs, and growth goes on from them; SOINN and ESOINN grow in a graph
+    too; a growing network the gradient cannot pass is told, and so is growth that takes every epoch."""
+    accs = {}
+    for output in ("soft", "rbf", "prototype"):
+        spec = _grow_graph(output)
+        model, _ = mlc.build_model(spec, seed=0)
+        enc0 = model._mods["n_enc"].weight.detach().clone()
+        res = mlc.train_model(model, (8,), spec.train)
+        accs[output] = res.final_val_accuracy
+        assert res.final_val_accuracy > 0.9 and not torch.equal(model._mods["n_enc"].weight.detach(), enc0), (output, res.final_val_accuracy)
+    exported, ns = _same_as_exported(spec, model)
+    x = torch.randn(7, 8)
+    assert torch.allclose(model(x), exported(x), atol=1e-5)
+    code = mlc.generate_pytorch(spec, include_training=True)
+    assert "class GrowingModule" in code and "gradient = growth_phase(model, epoch, EPOCHS)" in code and code.lstrip().startswith('"""')
+    assert "Depends on torch and NumPy" in code and "nothing but torch" not in code
+    grow2 = next(m for m in exported.modules() if isinstance(m, ns["GrowingModule"]))
+    n = int(grow2.alive.sum())
+    grow2.train()
+    grow2.grow_now = True
+    grow2(torch.randn(300, 16))
+    assert int(grow2.alive.sum()) >= n and grow2.summary()["rows"] == 300  # growth goes on from the weights
+    for algorithm in ("soinn", "esoinn"):
+        spec = _grow_graph("soft", algorithm=algorithm)
+        model, _ = mlc.build_model(spec, seed=0)
+        res = mlc.train_model(model, (8,), spec.train)
+        assert res.growing[0]["algorithm"] == algorithm and res.growing[0]["nodes"] >= 4 and res.final_val_accuracy > 0.85, res.growing[0]
+    d = mlc.diagnose(_broken("growing_no_gradient"))
+    w = next(p for p in d.warnings if p.code == "growing_no_gradient")
+    assert w.node_id == "grow" and "“fc”" in w.message and [f.label for f in w.fixes][0] == "Make its output a soft assignment", w
+    d = mlc.diagnose(_broken("growing_order"))
+    w = next(p for p in d.warnings if p.code == "growing_order")
+    assert "first 5 epochs" in w.message and "has 3" in w.message, w.message
+    with language("ru"):
+        info = {l.type: l for l in mlc.catalog()}["GrowingNet"]
+        out = next(p for p in info.params if p.name == "output")
+        assert info.label == "Растущая сеть" and out.choice_labels[0] == "Мягкое назначение" and out.choices[0] == "soft", out
+    spec = get_architecture("growing_cnn")  # the library's encoder + growing network + classifier
+    model, b = mlc.build_model(spec)
+    out = {s.id: s.out_shape for s in b.layers}
+    assert out["enc"] == [32] and out["grow"] == [32] and out["head"] == [10] and not mlc.diagnose(spec).warnings, out
+    assert "class GrowingModule" in mlc.generate_pytorch(spec, include_training=True)
+    print(f"[stage34] encoder → growing network → classifier: {accs} on the validation rows; exported alike; told when the gradient cannot pass")
+
+
 if __name__ == "__main__":
     test_layer_catalog()
     test_build_summary_shapes()
@@ -6951,8 +7256,13 @@ if __name__ == "__main__":
     test_growth_limits_are_told()
     test_growth_replays_streams_and_exports()
     test_growing_on_project_data()
+    test_growing_node_outputs()
+    test_growing_node_phases()
+    test_an_encoder_a_growing_network_and_a_classifier_train_and_export()
+    test_a_missing_input_goes_where_it_fits()
+    test_a_built_in_dataset_copied_as_your_table_and_grown_on_chosen_columns()
     print(
         "\nALL CHECKS PASSED (v1 + Stage 1 + Stage 2 + Stage 3 + Stage 4 + Stage 5 + Stage 6 "
         "+ Stage 7 + Stage 8 + Stage 9 + Stage 10 offline + Stage 11 + Stage 12 + Stage 13 + Stage 14 "
-        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22 + Stage 23 + Stage 24 + Stage 25 + Stage 26 + Stage 27 + Stage 28 + Stage 29 + Stage 30 + Stage 31 + Stage 32 + Stage 33)"
+        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22 + Stage 23 + Stage 24 + Stage 25 + Stage 26 + Stage 27 + Stage 28 + Stage 29 + Stage 30 + Stage 31 + Stage 32 + Stage 33 + Stage 34)"
     )

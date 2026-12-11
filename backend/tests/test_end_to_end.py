@@ -7058,6 +7058,48 @@ def test_an_encoder_a_growing_network_and_a_classifier_train_and_export():
     print(f"[stage34] encoder → growing network → classifier: {accs} on the validation rows; exported alike; told when the gradient cannot pass")
 
 
+def test_measuring_reads_the_rows_in_slices():
+    """Measuring a network (no gradients) reads at most max(batch, EVAL_MIN_ROWS) rows at once — one pass
+    over a whole set made the memory grow with the data — and a set measured in slices scores as in one pass."""
+    from mlconstructor.trainer import EVAL_MIN_ROWS, _measure_labels, _outputs
+
+    torch.manual_seed(0)
+    ce = torch.nn.CrossEntropyLoss()
+    lm = torch.nn.Sequential(torch.nn.Embedding(7, 8), torch.nn.Linear(8, 7)).eval()  # scores every position
+    X, y = torch.randint(0, 7, (1300, 5)), torch.randint(0, 7, (1300, 5))
+    clf = torch.nn.Linear(5, 3).eval()  # a class per row
+    Xf, yc = torch.randn(1300, 5), torch.randint(0, 3, (1300,))
+    with torch.no_grad():
+        for net, xs, ys, rows in ((lm, X, y, 128), (clf, Xf, yc, 100)):
+            one, sliced = _measure_labels(net, xs, ys, ce, 10**9), _measure_labels(net, xs, ys, ce, rows)
+            assert abs(one[0] - sliced[0]) < 1e-5 and abs(one[1] - sliced[1]) < 1e-6, (one, sliced)
+        assert torch.allclose(_outputs(clf, Xf, 10**9), _outputs(clf, Xf, 100), atol=1e-6)  # a number per row alike
+    # training: between epochs and at the end the network is measured slice by slice, never on the whole set
+    spec = GraphSpec.model_validate({**CKPT_MLP, "train": {**CKPT_MLP["train"], "samples": 3000, "epochs": 2}})
+    model, build = mlc.build_model(spec)
+    seen: list[tuple[int, bool]] = []
+    model.register_forward_pre_hook(lambda _m, a: seen.append((int(a[0].shape[0]), torch.is_grad_enabled())))
+    res = mlc.train_model(model, tuple(build.layers[0].out_shape), spec.train)
+    measured = [n for n, grad in seen if not grad and n > 2]  # (2 rows: the probe for the class count)
+    assert res.train_samples > EVAL_MIN_ROWS and max(measured) == EVAL_MIN_ROWS, (res.train_samples, sorted(set(measured)))
+    assert sum(measured) == 3 * (res.train_samples + res.val_samples), (sum(measured), res.train_samples, res.val_samples)
+    # the exported training script measures the same way
+    code = mlc.generate_pytorch(spec, include_training=True)
+    assert "def _accuracy" in code and "_fit(model(X), y)" not in code
+    ns = _exec_exported(code)
+    net = ns["Model"]().eval()
+    Xe, ye = torch.randn(1500, 12), torch.randint(0, 6, (1500,))
+    sizes: list[int] = []
+    hook = net.register_forward_pre_hook(lambda _m, a: sizes.append(int(a[0].shape[0])))
+    with torch.no_grad():
+        acc = ns["_accuracy"](net, Xe, ye)
+        hook.remove()
+        whole = float((net(Xe).argmax(-1) == ye).float().mean())
+    assert abs(acc - whole) < 1e-6 and max(sizes) == 512, (acc, whole, sizes)
+    print(f"[measuring] slices of at most {EVAL_MIN_ROWS} rows score as one pass: {res.train_samples} training rows "
+          f"read {max(measured)} at a time; the export alike")
+
+
 if __name__ == "__main__":
     test_layer_catalog()
     test_build_summary_shapes()
@@ -7261,6 +7303,7 @@ if __name__ == "__main__":
     test_an_encoder_a_growing_network_and_a_classifier_train_and_export()
     test_a_missing_input_goes_where_it_fits()
     test_a_built_in_dataset_copied_as_your_table_and_grown_on_chosen_columns()
+    test_measuring_reads_the_rows_in_slices()
     print(
         "\nALL CHECKS PASSED (v1 + Stage 1 + Stage 2 + Stage 3 + Stage 4 + Stage 5 + Stage 6 "
         "+ Stage 7 + Stage 8 + Stage 9 + Stage 10 offline + Stage 11 + Stage 12 + Stage 13 + Stage 14 "

@@ -297,6 +297,46 @@ def _fit_labels(out: torch.Tensor, y: torch.Tensor) -> tuple[torch.Tensor, torch
     return out, (y[:, -1] if y.dim() == 2 else y)
 
 
+#: Measuring a network (no gradients) reads its rows at most this many at a time — or its
+#: training batch, if larger, which already fits (with gradients). Reading a whole set in one
+#: pass made the memory grow with the data: a GPT graph on Your text with 100 000 windows took
+#: gigabytes between epochs. A set that fits in one slice is still measured in one pass, as before.
+EVAL_MIN_ROWS = 512
+
+
+def _eval_rows(t: TrainSpec) -> int:
+    """How many rows a network reads at once when it is only measured."""
+    return max(int(t.batch_size or 1), EVAL_MIN_ROWS)
+
+
+def _outputs(model: nn.Module, X: torch.Tensor, rows: int) -> torch.Tensor:
+    """The network's outputs for every row of X, `rows` rows at a time (call it under
+    no_grad, in eval mode: then every row is read on its own, so slicing changes nothing)."""
+    n = int(X.shape[0])
+    if n <= rows:
+        return model(X)
+    return torch.cat([model(X[i:i + rows]) for i in range(0, n, rows)])
+
+
+def _measure_labels(model: nn.Module, X: torch.Tensor, y: torch.Tensor, loss_fn: nn.Module, rows: int) -> tuple[float, float]:
+    """Loss and share of right classes over every row of X (a class per row, or per position
+    for a language model), `rows` rows at a time (call it under no_grad, in eval mode): each
+    slice's mean loss weighted by its labels, the right answers counted — the scores of every
+    position of every row are never all kept at once."""
+    n = int(X.shape[0])
+    if n <= rows:
+        logits, target = _fit_labels(model(X), y)
+        return float(loss_fn(logits, target)), float((logits.argmax(-1) == target).float().mean())
+    loss_sum, right, count = 0.0, 0, 0
+    for i in range(0, n, rows):
+        logits, target = _fit_labels(model(X[i:i + rows]), y[i:i + rows])
+        k = int(target.numel())
+        loss_sum += float(loss_fn(logits, target)) * k
+        right += int((logits.argmax(-1) == target).sum())
+        count += k
+    return loss_sum / max(count, 1), right / max(count, 1)
+
+
 def _input_shape(build) -> Shape:
     """The graph's per-sample input shape. The sole source (Input) has in-degree
     0, so the topological order lists it first."""
@@ -448,16 +488,20 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[d
         "total_steps": total_steps, "epochs": spec.epochs,
     }
 
+    eval_rows = _eval_rows(spec)
+
     def _evaluate(Xs: torch.Tensor, ys: torch.Tensor) -> tuple[float, float]:
         """Loss and accuracy on a set in eval mode (no RNG, no grads), so measuring
-        between epochs leaves the training trajectory exactly as it was."""
+        between epochs leaves the training trajectory exactly as it was — `eval_rows`
+        rows at a time, so the memory does not grow with the set."""
         was_training = model.training
         model.eval()
         with torch.no_grad():
-            out, target = fit_rows(model(Xs), ys)
-            loss_v = float(loss_fn(out, target))
-            # Stage 28: R² for a number to predict, else the share of right classes
-            acc_v = _r2(out, target) if regression else float((out.argmax(-1) == target).float().mean())
+            if regression:  # Stage 28: R² for a number to predict (a number per row: all kept, small)
+                out, target = fit_rows(_outputs(model, Xs, eval_rows), ys)
+                loss_v, acc_v = float(loss_fn(out, target)), _r2(out, target)
+            else:  # the share of right classes
+                loss_v, acc_v = _measure_labels(model, Xs, ys, loss_fn, eval_rows)
         if was_training:
             model.train()
         return loss_v, acc_v
@@ -469,7 +513,7 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[d
         was_training = model.training
         model.eval()
         with torch.no_grad():
-            out, target = fit_rows(model(Xs), ys)
+            out, target = fit_rows(_outputs(model, Xs, eval_rows), ys)
             v = float((out - target).abs().mean()) * y_std
         if was_training:
             model.train()
@@ -794,7 +838,7 @@ def candle_predict(spec: GraphSpec, run_id: str) -> CandlePredictions:
     if int(idx.numel()) < _SMALL_VAL:
         warnings.append(tr("Only {plural} in the held-out period: too few for a reliable reading. Open more candles.", plural=_plural(int(idx.numel()), 'window')))
     with torch.no_grad():
-        out = model(X[idx])
+        out = _outputs(model, X[idx], _eval_rows(t))
     if model.task_plan.task == "regression":
         yt = y[tr_rows].double()
         y_mean, y_std = float(yt.mean()), float(yt.std(unbiased=False)) or 1.0
@@ -957,10 +1001,11 @@ def test_run(spec: GraphSpec, run_id: str) -> TestResult:
         return _regression_test(spec, run_id, payload, model, X, y, tr_rows, va, te, in_shape, num_classes)
     loss_fn = nn.CrossEntropyLoss()
 
+    rows = _eval_rows(t)
+
     def evaluate(idx: torch.Tensor) -> tuple[float, float]:
         with torch.no_grad():
-            logits, target = _fit_labels(model(X[idx]), y[idx])
-            return float(loss_fn(logits, target)), float((logits.argmax(-1) == target).float().mean())
+            return _measure_labels(model, X[idx], y[idx], loss_fn, rows)
 
     test_loss, test_acc = evaluate(te)
     val_acc = evaluate(va)[1] if va.numel() else None
@@ -993,9 +1038,11 @@ def _regression_test(spec: GraphSpec, run_id: str, payload: dict, model: nn.Modu
     y_mean, y_std = float(yt.mean()), float(yt.std(unbiased=False)) or 1.0
     loss_fn = nn.L1Loss() if _loss_name(t) == "mae" else nn.MSELoss()
 
+    rows = _eval_rows(t)
+
     def evaluate(idx: torch.Tensor) -> tuple[float, float, float]:
         with torch.no_grad():
-            out, target = _fit_values(model(X[idx]), ((y[idx].double() - y_mean) / y_std).float())
+            out, target = _fit_values(_outputs(model, X[idx], rows), ((y[idx].double() - y_mean) / y_std).float())
             return float(loss_fn(out, target)), _r2(out, target), float((out - target).abs().mean()) * y_std
 
     test_loss, test_r2, test_mae = evaluate(te)

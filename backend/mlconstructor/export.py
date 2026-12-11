@@ -462,6 +462,18 @@ def _fit(out, target):
     return out, (target[:, -1] if target.dim() == 2 else target)
 
 
+def _accuracy(model, X, y):
+    \"\"\"The share of right answers over every row (call it under no_grad, in eval mode), a slice
+    of rows at a time -- as the app measures -- so the memory does not grow with the data.\"\"\"
+    rows = max(BATCH_SIZE, 512)
+    right = count = 0
+    for i in range(0, X.shape[0], rows):
+        o, t = _fit(model(X[i : i + rows]), y[i : i + rows])
+        right += int((o.argmax(-1) == t).sum())
+        count += t.numel()
+    return right / max(count, 1)
+
+
 def main():
     torch.manual_seed(SEED)
     model = Model()
@@ -493,20 +505,14 @@ def main():
             loss = opt.step(closure)
         model.eval()
         with torch.no_grad():
-            o, t = _fit(model(X), y)
-            acc = (o.argmax(-1) == t).float().mean().item()
-            if len(yv):
-                o, t = _fit(model(Xv), yv)
-                val = f"  val_acc {(o.argmax(-1) == t).float().mean().item():.3f}"
-            else:
-                val = ""
+            acc = _accuracy(model, X, y)
+            val = f"  val_acc {_accuracy(model, Xv, yv):.3f}" if len(yv) else ""
         model.train()
         print(f"epoch {epoch + 1}/{EPOCHS}  loss {loss.item():.3f}  train_acc {acc:.3f}{val}")
     if len(yt):
         model.eval()
         with torch.no_grad():
-            o, t = _fit(model(Xt), yt)
-            test_acc = (o.argmax(-1) == t).float().mean().item()
+            test_acc = _accuracy(model, Xt, yt)
         print(f"final test on {len(yt)} rows used for nothing else: test_acc {test_acc:.3f}")
     return model
 

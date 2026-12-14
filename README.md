@@ -369,7 +369,7 @@ A non-commercial source-available license — **PolyForm Noncommercial 1.0.0**
 not OSI-"open source".
 
 **Commercial use?** A commercial license for one organization is available:
-https://whop.com/chaboss/ml-constructor-commercial-license
+https://3d-room.exz.info/p/ml-constructor-commercial-license
 
 ## Links
 

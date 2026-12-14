@@ -379,7 +379,7 @@ npx http-server dist/mlconstructor/browser -p 4200
 *source-available*, а не строго OSI-«open source».
 
 **Нужно коммерческое использование?** Доступна коммерческая лицензия для одной организации:
-https://whop.com/chaboss/ml-constructor-commercial-license
+https://3d-room.exz.info/p/ml-constructor-commercial-license
 
 ## Ссылки
 

@@ -7100,6 +7100,486 @@ def test_measuring_reads_the_rows_in_slices():
           f"read {max(measured)} at a time; the export alike")
 
 
+from mlconstructor.schema import EvolveRequest  # noqa: E402
+
+
+def _hybrid_project(**train) -> dict:
+    """Stage 35 — a small classifier with a Dropout node, on blobs."""
+    ids = ["in", "fc1", "act", "drop", "fc2", "out"]
+    return {"nodes": [{"id": "in", "type": "Input", "params": {"shape": [6]}},
+                      {"id": "fc1", "type": "Linear", "params": {"out_features": 16}},
+                      {"id": "act", "type": "ReLU", "params": {}},
+                      {"id": "drop", "type": "Dropout", "params": {"p": 0.3}},
+                      {"id": "fc2", "type": "Linear", "params": {"out_features": 4}},
+                      {"id": "out", "type": "Output", "params": {}}],
+            "edges": [[a, b] for a, b in zip(ids, ids[1:])],
+            "train": {"dataset": "blobs", "samples": 400, "seed": 3, "epochs": 2, "lr": 0.01, **train}}
+
+
+def _journal(res: dict) -> list:
+    """A search's journal to compare: every copy, all but the seconds it took."""
+    return [{k: v for k, v in c.items() if k != "seconds"} for c in res["copies"]]
+
+
+def test_hybrids_knobs_and_their_changes():
+    """Stage 35 — the knobs come from the project: four settings of training and the share of every Dropout node
+    (the network itself is never a knob). A draw stays in the range; a mutation is the small step of the design
+    note (a number ×0.5…2, the next power of two, another optimizer, a decay switched off now and then, a share
+    ±0.1); a copy is the project with its settings; a range set in the window is checked, in words."""
+    import random as _rnd
+
+    from mlconstructor import evolve
+    from mlconstructor.schema import EvolveKnob
+
+    spec = GraphSpec.model_validate(_hybrid_project())
+    knobs = {k.key: k for k in evolve.knobs_of(spec)}
+    assert list(knobs) == ["lr", "batch_size", "optimizer", "weight_decay", "dropout:drop"], list(knobs)
+    assert (knobs["lr"].start, knobs["batch_size"].start, knobs["optimizer"].start, knobs["weight_decay"].start,
+            knobs["dropout:drop"].start, knobs["dropout:drop"].node) == (0.01, 64, "adam", 0.0, 0.3, "drop")
+    assert knobs["batch_size"].options == (16, 32, 64, 128, 256, 512)
+    assert {"lbfgs", "rprop"}.isdisjoint(evolve.SEARCHABLE) and set(evolve.OPTIMIZERS) <= set(evolve.SEARCHABLE)
+    # 35.2: the window hears how far it may move a range (none for the optimizer)
+    assert [(k["min"], k["max"]) for k in (knobs[x].info(True) for x in knobs)] == [
+        (1e-6, 10.0), (1, 4096), (None, None), (1e-8, 1.0), (0.0, 0.9)]
+    rng = _rnd.Random(5)
+    zero_draws = zero_steps = 0
+    for _ in range(500):
+        lr, b, o = knobs["lr"].sample(rng), knobs["batch_size"].sample(rng), knobs["optimizer"].sample(rng)
+        d, s = knobs["weight_decay"].sample(rng), knobs["dropout:drop"].sample(rng)
+        assert 1e-4 <= lr <= 0.1 and b in knobs["batch_size"].options and o in evolve.OPTIMIZERS
+        assert (d == 0 or 1e-6 <= d <= 1e-2) and 0 <= s <= 0.5 and s == round(s, 2)
+        zero_draws += d == 0
+        m = knobs["lr"].mutate(rng, lr)
+        assert 1e-4 <= m <= 0.1 and (0.495 * lr <= m <= 2.01 * lr), (lr, m)
+        assert abs(math.log2(knobs["batch_size"].mutate(rng, b)) - math.log2(b)) == 1
+        assert knobs["optimizer"].mutate(rng, o) in set(evolve.OPTIMIZERS) - {o}
+        md = knobs["weight_decay"].mutate(rng, d)
+        assert (1e-6 <= md <= 1e-2) if d == 0 else (md == 0 or 0.495 * d <= md <= 2.01 * d), (d, md)
+        zero_steps += d > 0 and md == 0
+        ms = knobs["dropout:drop"].mutate(rng, s)
+        assert 0 <= ms <= 0.5 and abs(ms - s) <= 0.1 + 1e-9
+        for k, a, c in (("lr", lr, m), ("batch_size", b, 512), ("optimizer", o, "sgd"), ("weight_decay", d, md), ("dropout:drop", s, ms)):
+            dist = knobs[k].distance(a, c)
+            assert 0 <= dist <= 1 and (dist == 0) == (a == c), (k, a, c, dist)
+    assert 50 < zero_draws < 150 and zero_steps > 20, (zero_draws, zero_steps)
+    assert knobs["batch_size"].mutate(rng, 100) == 128 and knobs["batch_size"].mutate(rng, 16) == 32  # off the list; at an end
+    # a copy is the project with its settings: the same layers and connections, the project's checkpoint untouched
+    genome = {"lr": 0.003, "batch_size": 32, "optimizer": "nadam", "weight_decay": 1e-4, "dropout:drop": 0.12}
+    copy = evolve.apply_genome(spec.model_copy(update={"train": spec.train.model_copy(update={"checkpoint": True})}),
+                               genome, epochs=1)
+    t = copy.train
+    assert (t.lr, t.batch_size, t.optimizer, t.weight_decay, t.epochs, t.checkpoint, t.resume, t.seed) == \
+        (0.003, 32, "nadam", 1e-4, 1, False, False, 3), t
+    assert copy.edges == spec.edges and [n.type for n in copy.nodes] == [n.type for n in spec.nodes]
+    assert [n.params for n in copy.nodes if n.id != "drop"] == [n.params for n in spec.nodes if n.id != "drop"]
+    assert next(n for n in copy.nodes if n.id == "drop").params["p"] == 0.12 and spec.nodes[3].params["p"] == 0.3
+    # ranges set in the window
+    on, off = evolve.choose(evolve.knobs_of(spec), [EvolveKnob(key="lr", lo=0.001, hi=0.01),
+                                                   EvolveKnob(key="batch_size", lo=32, hi=128),
+                                                   EvolveKnob(key="optimizer", options=["adam", "sgd"]),
+                                                   EvolveKnob(key="weight_decay", on=False)])
+    got = {k.key: k for k in on}
+    assert [k.key for k in off] == ["weight_decay"] and set(got) == {"lr", "batch_size", "optimizer", "dropout:drop"}
+    assert (got["lr"].lo, got["lr"].hi, got["batch_size"].options, got["optimizer"].options) == (0.001, 0.01, (32, 64, 128), ("adam", "sgd"))
+    for chosen, words in (
+            ([EvolveKnob(key="width")], "this project has no knob 'width' to tune"),
+            ([EvolveKnob(key="lr"), EvolveKnob(key="lr", on=False)], "the knob 'lr' is given twice"),
+            ([EvolveKnob(key=k.key, on=False) for k in evolve.knobs_of(spec)], "tick at least one knob for the search to change"),
+            ([EvolveKnob(key="lr", lo=0.1, hi=0.01)], "Learning rate: the lower bound (0.1) must be below the upper one (0.01)"),
+            ([EvolveKnob(key="lr", lo=0.0, hi=0.01)], "Learning rate: the range must stay within 0.000001 … 10"),
+            ([EvolveKnob(key="dropout:drop", hi=0.95)], "Dropout: drop probability: the range must stay within 0 … 0.9"),
+            ([EvolveKnob(key="batch_size", lo=33, hi=60)], "Batch size: from 33 to 60 there is no power of two to try"),
+            ([EvolveKnob(key="optimizer", options=["adam", "bogus"])], "Optimizer: there is no optimizer 'bogus'"),
+            ([EvolveKnob(key="optimizer", options=["adam", "lbfgs"])], "Optimizer: L-BFGS takes every row at once, so the search leaves it out"),
+            ([EvolveKnob(key="optimizer", options=["adam", "adam"])], "Optimizer: an option is given twice")):
+        try:
+            evolve.choose(evolve.knobs_of(spec), chosen)
+        except ValueError as exc:
+            assert str(exc) == words, (str(exc), words)
+        else:
+            raise AssertionError(f"not refused: {words}")
+    print("[stage35] knobs from the project (no layer among them), draws and mutations as the note says, copies keep the "
+          "network, every wrong range told")
+
+
+def test_hybrids_search_journal_lineage_and_repeat():
+    """Stage 35 — the search: the project's copy first, shared by the evolution and the random search (it scores what
+    the project itself scores with the same budget); each generation keeps the best unchanged and makes the rest
+    children of the one before; the random search trains as many copies; every setting says the copy it came from;
+    the curves never fall; the same seed gives the same journal to the last digit, another seed another one."""
+    req = EvolveRequest(project=_hybrid_project(), population=4, generations=3, seed=7)
+    events: list = []
+    res = mlc.evolve_run(mlc.evolve_prepare(req), on_event=events.append)
+    copies = {c["id"]: c for c in res["copies"]}
+    ev = [c for c in res["copies"] if c["search"] in ("evolution", "both")]
+    rs = [c for c in res["copies"] if c["search"] in ("random", "both")]
+    assert res["planned"] == {"evolution": 8, "random": 8, "total": 15} and len(ev) == len(rs) == 8 and len(copies) == 15
+    first = res["copies"][0]
+    assert first["id"] == res["project"] == 1 and first["search"] == "both" and first["op"] == "project"
+    assert first["genome"] == {"lr": 0.01, "batch_size": 64, "optimizer": "adam", "weight_decay": 0.0, "dropout:drop": 0.3}
+    spec = GraphSpec.model_validate(_hybrid_project())
+    model, built = mlc.build_model(spec, seed=spec.train.seed)
+    plain = mlc.train_model(model, tuple(built.layers[0].out_shape), spec.train)
+    assert first["score"] == plain.final_val_accuracy and first["steps"] == plain.steps, (first["score"], plain.final_val_accuracy)
+    assert res["split"] == {"train": plain.train_samples, "validation": plain.val_samples, "test": plain.test_samples}
+    assert all(c["status"] == "trained" and c["score"] is not None for c in res["copies"]), [c["status"] for c in res["copies"]]
+    gens = res["generations"]
+    assert [g["generation"] for g in gens] == [0, 1, 2] and [g["trained"] for g in gens] == [3, 2, 2] == [g["random_trained"] for g in gens]
+    for prev, cur in zip(gens, gens[1:]):
+        elite = sorted((copies[i] for i in prev["population"]), key=lambda c: (-c["score"], c["id"]))[:2]
+        assert cur["population"][:2] == [c["id"] for c in elite], (prev, cur)
+        for i in cur["population"][2:]:
+            assert copies[i]["op"] == "child" and set(copies[i]["parents"]) <= set(prev["population"]), copies[i]
+    for c in res["copies"]:
+        for k, v in c["genome"].items():
+            o = copies[c["origin"][k]]
+            assert o["genome"][k] == v and (o["op"] in ("project", "random") or k in o["changed"]), (c, k)
+        assert all(c["origin"][k] == c["id"] for k in c["changed"]) and (c["op"] == "child") == bool(c["parents"])
+    best = min(ev, key=lambda c: (-c["score"], c["id"]))
+    lin = res["lineage"]
+    assert res["winner"] == best["id"] == lin["copy"] and [x["key"] for x in lin["knobs"]] == list(first["genome"])
+    assert all(x["how"] in ("project", "drawn", "mutated") for x in lin["knobs"]) and set(lin["ancestors"]) <= set(copies)
+    for name, own in (("evolution", ev), ("random", rs)):
+        cv = res["curves"][name]
+        assert len(cv) == 8 and cv[0] == first["score"] and all(b >= a for a, b in zip(cv, cv[1:])) and cv[-1] == max(c["score"] for c in own)
+    kinds = [e["type"] for e in events]
+    assert kinds[0] == "start" and kinds.count("copy") == kinds.count("training") == 15 and kinds.count("generation") == 3
+    assert kinds.index("estimate") == kinds.index("copy") + 1 and events[0]["planned"] == res["planned"]
+    # 35.2: the estimate tells the split at once; a copy's training tells where each of its settings came from
+    assert next(e for e in events if e["type"] == "estimate")["split"] == res["split"]
+    told = {e["copy"]: e for e in events if e["type"] == "training"}
+    assert all((told[c["id"]]["origin"], told[c["id"]]["changed"], told[c["id"]]["genome"]) ==
+               (c["origin"], c["changed"], c["genome"]) for c in res["copies"])
+    again = mlc.evolve_run(mlc.evolve_prepare(req))
+    assert _journal(again) == _journal(res) and again["generations"] == res["generations"] and again["lineage"] == res["lineage"]
+    assert _journal(mlc.evolve_run(mlc.evolve_prepare(req.model_copy(update={"seed": 8})))) != _journal(res)
+    # a knob left off keeps the project's value in every copy
+    off = mlc.evolve_run(mlc.evolve_prepare(EvolveRequest(project=_hybrid_project(), population=3, generations=2, seed=1,
+                                                          knobs=[{"key": "optimizer", "on": False}])))
+    assert all("optimizer" not in c["genome"] for c in off["copies"])
+    assert [(k["key"], k["on"]) for k in off["knobs"]][-1] == ("optimizer", False)
+    print(f"[stage35] {len(copies)} copies: the project's first and shared, elites kept, children of the generation "
+          f"before, the random search as big; winner {res['winner']} ({best['score']:.3f} vs the project's "
+          f"{first['score']:.3f}); the same seed, the same journal")
+
+
+def test_hybrids_never_read_the_test_rows():
+    """Stage 35 — the search never reads a test row: with every test row turned into NaN, the journal is the very
+    same to the last digit. The check catches a planted leak — the test rows given to training — at once."""
+    from mlconstructor import trainer
+
+    req = EvolveRequest(project=_hybrid_project(), population=3, generations=2, seed=1)
+    clean = mlc.evolve_run(mlc.evolve_prepare(req))
+    made: dict = {}
+    real_rows, real_split = trainer.make_rows, trainer.split_for
+
+    def rows(*a, **kw):
+        X, y, groups = real_rows(*a, **kw)
+        made["X"] = X = X.clone()  # poison a copy: nothing shared is touched
+        return X, y, groups
+
+    def poisoned(spec, y, groups):
+        tr_rows, va, te = real_split(spec, y, groups)
+        made["X"][te] = float("nan")  # a test row read anywhere turns a number into NaN
+        made["test"] = int(te.numel())
+        return tr_rows, va, te
+
+    def leak(spec, y, groups):  # the planted breakage: the test rows go to training too
+        tr_rows, va, te = poisoned(spec, y, groups)
+        return torch.cat([tr_rows, te]), va, te
+
+    trainer.make_rows, trainer.split_for = rows, poisoned
+    try:
+        safe = mlc.evolve_run(mlc.evolve_prepare(req))
+        trainer.split_for = leak
+        leaked = mlc.evolve_run(mlc.evolve_prepare(req))
+    finally:
+        trainer.make_rows, trainer.split_for = real_rows, real_split
+    assert made["test"] > 0 and _journal(safe) == _journal(clean)
+    assert _journal(leaked) != _journal(clean) and any(c["status"] == "broke_down" for c in leaked["copies"])
+    print(f"[stage35] {made['test']} test rows turned to NaN change nothing in the search; a leak of them is caught")
+
+
+def test_hybrids_http_stream_stop_and_mistakes():
+    """Stage 35 — over HTTP: the plan (every knob, the copies it will train, what is worth knowing; R² for a network
+    that predicts a number), the live search (the stream = one call), a reader that goes away stops it, and the
+    mistakes in words (in Russian too)."""
+    from mlconstructor import evolve
+
+    st, plan = _post("/evolve/plan", {"project": _hybrid_project()})
+    assert st == 200 and [k["key"] for k in plan["knobs"]] == ["lr", "batch_size", "optimizer", "weight_decay", "dropout:drop"], plan
+    assert plan["planned"] == {"evolution": 38, "random": 38, "total": 75} and plan["budget"]["population"] == 8
+    assert plan["metric"] == "accuracy" and plan["warnings"] == [] and "lbfgs" not in plan["optimizers"]
+    st, plan0 = _post("/evolve/plan", {"project": _hybrid_project(test_fraction=0)})
+    assert st == 200 and plan0["warnings"] and "Final test" in plan0["warnings"][0], plan0["warnings"]
+    st, reg = _post("/evolve/plan", {"project": _wired(_prices(), _PRICE_WIRING, 5, 1, epochs=2), "population": 2, "elite": 1, "generations": 1})
+    assert st == 200 and (reg["task"], reg["metric"]) == ("regression", "r2"), reg
+    body = {"project": _hybrid_project(), "population": 3, "generations": 2, "seed": 4}
+    st, text = _post_raw_stream("/evolve/stream", body)
+    events = [json.loads(line) for line in text.splitlines() if line.strip()]
+    assert st == 200 and events[0]["type"] == "start" and events[-1]["type"] == "done", [e["type"] for e in events][:4]
+    one = mlc.evolve_run(mlc.evolve_prepare(EvolveRequest.model_validate(body)))
+    assert _journal(events[-1]["result"]) == _journal(one)
+    assert [e["copy"]["id"] for e in events if e["type"] == "copy"] == [c["id"] for c in one["copies"]]
+    # 35.2: the project keeps the journal of its last search (the editor writes it, the backend keeps it as it is)
+    project = _project_from(_hybrid_project(), name="Гибриды")
+    project["hybrids"] = {"copies": one["copies"], "generations": one["generations"], "seed": 4, "finished": True}
+    st, norm = _post("/projects/normalize", project)
+    assert st == 200 and norm["project"]["hybrids"] == json.loads(json.dumps(project["hybrids"])), st
+    st, bare = _post("/projects/normalize", _project_from(_hybrid_project()))
+    assert st == 200 and bare["project"]["hybrids"] is None
+    # a reader that goes away stops the search in the middle of a copy
+    started: list = []
+    real = evolve.train_iter
+
+    def counted(*a, **kw):
+        started.append(1)
+        return real(*a, **kw)
+
+    evolve.train_iter = counted
+    try:
+        prep = mlc.evolve_prepare(EvolveRequest(project=_hybrid_project(epochs=6, samples=1200), population=6, generations=6, seed=2))
+        gen = mlc.evolve_stream(prep)
+        for e in gen:
+            if e["type"] == "copy":
+                break
+        gen.close()
+        time.sleep(2.0)
+        n = len(started)
+        time.sleep(2.0)
+    finally:
+        evolve.train_iter = real
+    assert n == len(started) and n < prep.planned()["total"], (n, len(started), prep.planned())
+    for change, words in (
+            ({"population": 4, "elite": 4}, "the elite (4) must be smaller than the population (4): some of each generation have to be new"),
+            ({"project": _hybrid_project(val_fraction=0)}, "the search compares the copies on rows they never trained on: set «Check on new data» above 0 % and start again"),
+            ({"knobs": [{"key": "fc1"}]}, "this project has no knob 'fc1' to tune"),
+            ({"project": _tiny_vae()}, "Hybrids tune a network that answers with a class or a number; a network that makes pictures (an autoencoder, diffusion) is not supported yet")):
+        for path in ("/evolve/plan", "/evolve/stream"):
+            st, err = _post(path, {"project": _hybrid_project(), **change})
+            assert st == 422 and err["detail"] == words, (path, st, err)
+    st, err = _asgi("POST", "/evolve/plan", json.dumps({"project": _hybrid_project(), "population": 3, "elite": 3}).encode(),
+                    extra_headers=[(b"accept-language", b"ru")])
+    assert st == 422 and err["detail"] == "элита (3) должна быть меньше популяции (3): в каждом поколении нужны новые копии", err
+    print(f"[stage35] the plan, the live search (= one call, {len(one['copies'])} copies), stopped after {n} copies when the "
+          f"reader left; mistakes told, in Russian too")
+
+
+_FINAL_EVO = {"lr": 0.05, "batch_size": 16, "optimizer": "sgd", "weight_decay": 0.0, "dropout:drop": 0.1}
+_FINAL_RND = {"lr": 0.003, "batch_size": 64, "optimizer": "adamw", "weight_decay": 0.0001, "dropout:drop": 0.4}
+
+
+def _final_numbers(res: dict) -> list:
+    """A final check's numbers to compare: every network, all but the seconds it took."""
+    return [{k: v for k, v in r.items() if k != "seconds"} for c in res["contenders"] for r in c["results"]]
+
+
+def test_hybrids_final_check_trains_anew_on_new_seeds():
+    """Stage 35 — the final check: each contestant trains anew with the project's full budget (not the search's
+    shorter one) on new seeds, which change the starting weights and the order of the batches — never the rows or
+    the split, so the test rows stay unseen. The project's settings come first on every seed; a contestant with the
+    very settings of another trains nothing; the same search seed gives the same seeds and the same numbers. After
+    «Apply» the project's own settings are the winner's: the journal's copy of the project still trains as the
+    project's settings."""
+    from mlconstructor import evolve, trainer
+    from mlconstructor.schema import EvolveFinalRequest
+
+    project = _hybrid_project()
+    res = mlc.evolve_run(mlc.evolve_prepare(EvolveRequest(project=project, population=3, generations=2, epochs=1, seed=1)))
+    assert res["data"] and res["budget"]["epochs"] == 1 and _hybrid_project()["train"]["epochs"] == 2
+    splits: list = []
+    shuffles: list = []
+    built: list = []
+    real_split, real_train, real_build = trainer.split_for, evolve.train_iter, evolve.build_model
+
+    def recorded(spec, y, groups):
+        out = real_split(spec, y, groups)
+        splits.append((int(spec.seed), [t.tolist() for t in out]))
+        return out
+
+    def counted(*a, **kw):
+        shuffles.append(kw.get("shuffle_seed"))
+        return real_train(*a, **kw)
+
+    def weights(*a, **kw):  # the seed of the starting weights
+        built.append(kw.get("seed"))
+        return real_build(*a, **kw)
+
+    trainer.split_for, evolve.train_iter, evolve.build_model = recorded, counted, weights
+    try:
+        req = EvolveFinalRequest(project=project, evolution=_FINAL_EVO, random=_FINAL_RND, seed=1, data=res["data"])
+        events: list = []
+        fin = mlc.evolve_final_run(mlc.evolve_final_prepare(req), events.append)
+        same = mlc.evolve_final_run(mlc.evolve_final_prepare(req))
+        other = mlc.evolve_final_run(mlc.evolve_final_prepare(req.model_copy(update={"seed": 2})))
+        twin = mlc.evolve_final_run(mlc.evolve_final_prepare(req.model_copy(update={"evolution": {"lr": 0.01}})))
+        # «Apply» put the evolution's settings into the project; the search started from the journal's copy of it
+        applied = _hybrid_project(lr=0.05, batch_size=16, optimizer="sgd", weight_decay=0.0)
+        applied["nodes"][3]["params"]["p"] = 0.1
+        after = mlc.evolve_final_run(mlc.evolve_final_prepare(req.model_copy(update={
+            "project": GraphSpec.model_validate(applied), "baseline": res["copies"][0]["genome"]})))
+    finally:
+        trainer.split_for, evolve.train_iter, evolve.build_model = real_split, real_train, real_build
+    seeds = fin["seeds"]
+    assert len(set(seeds)) == 3 and 3 not in seeds and same["seeds"] == seeds and other["seeds"] != seeds, (seeds, other["seeds"])
+    # seed by seed, the project's settings first: a check stopped halfway still compares on the same seeds
+    assert [(e["contender"], e["seed"]) for e in events if e["type"] == "result"] == \
+        [(n, s) for s in seeds for n in ("project", "evolution", "random")]
+    assert events[0]["type"] == "start" and events[0]["planned"] == 9 and events[0]["epochs"] == 2
+    # the full budget: the project's two epochs, twice the steps of the search's one-epoch copy
+    proj = fin["contenders"][0]
+    assert proj["name"] == "project" and all(r["steps"] == 2 * res["copies"][0]["steps"] for r in proj["results"])
+    # the new seeds change the network, never the rows or the split: the search's very split, every time
+    assert {sd for sd, _ in splits} == {3} and all(sp == splits[0][1] for _, sp in splits), {sd for sd, _ in splits}
+    assert fin["rows"] == res["split"] and fin["rows"]["test"] > 0
+    assert len({(r["test"], r["validation"], r["train"]) for r in proj["results"]}) > 1
+    assert all(r["status"] == "trained" and None not in (r["test"], r["validation"], r["train"])
+               for c in fin["contenders"] for r in c["results"])
+    for c in fin["contenders"]:
+        tests = [r["test"] for r in c["results"]]
+        assert abs(c["mean"] - sum(tests) / 3) < 1e-12 and abs(c["spread"] - (max(tests) - min(tests))) < 1e-12
+    assert _final_numbers(same) == _final_numbers(fin) and _final_numbers(other) != _final_numbers(fin)
+    assert [(v["a"], v["b"]) for v in fin["verdicts"]] == [("evolution", "project"), ("random", "project"), ("evolution", "random")]
+    # the evolution kept the project's settings (its lr is the project's): its numbers are the project's, nothing trains
+    by = {c["name"]: c for c in twin["contenders"]}
+    assert by["evolution"]["same_as"] == "project" and twin["verdicts"][0]["verdict"] == "same"
+    assert [r["test"] for r in by["evolution"]["results"]] == [r["test"] for r in by["project"]["results"]]
+    a = {c["name"]: c for c in after["contenders"]}
+    assert [c["same_as"] for c in after["contenders"]] == [None, None, None], after["contenders"]
+    assert _final_numbers({"contenders": [a["project"]]}) == _final_numbers({"contenders": [proj]})
+    assert _final_numbers({"contenders": [a["evolution"]]}) == _final_numbers({"contenders": [fin["contenders"][1]]})
+    assert len(shuffles) == 9 + 9 + 9 + 6 + 9 and None not in shuffles and set(shuffles[:9]) == set(seeds)
+    # the starting weights come from the new seeds too (each check builds the project once to check it, on its seed 3)
+    assert built.count(3) == 5 and set(built) - {3} == set(seeds) | set(other["seeds"]), sorted(set(built))
+    assert built[1:10] == shuffles[:9], (built[:10], shuffles[:9])
+    # the test score is read on the test rows, and only it: with every test row turned into NaN, validation and
+    # training come out the very same, the test score does not
+    made: dict = {}
+    real_rows = trainer.make_rows
+
+    def rows(*a, **kw):
+        X, y, groups = real_rows(*a, **kw)
+        made["X"] = X = X.clone()
+        return X, y, groups
+
+    def poisoned(spec, y, groups):
+        tr_rows, va, te = real_split(spec, y, groups)
+        made["X"][te] = float("nan")
+        return tr_rows, va, te
+
+    trainer.make_rows, trainer.split_for = rows, poisoned
+    try:
+        blind = mlc.evolve_final_run(mlc.evolve_final_prepare(req))
+    finally:
+        trainer.make_rows, trainer.split_for = real_rows, real_split
+    clean = [r for c in fin["contenders"] for r in c["results"]]
+    dark = [r for c in blind["contenders"] for r in c["results"]]
+    assert [(r["validation"], r["train"], r["steps"]) for r in dark] == [(r["validation"], r["train"], r["steps"]) for r in clean]
+    assert all(d["test"] != c["test"] for d, c in zip(dark, clean)), [(d["test"], c["test"]) for d, c in zip(dark, clean)]
+    print(f"[stage35] final: seeds {seeds}, {fin['rows']['test']} test rows, the project "
+          f"{[round(r['test'], 3) for r in proj['results']]}; full budget, the search's split, the same numbers again")
+
+
+def test_hybrids_final_verdicts():
+    """Stage 35 — when one contestant is better than another on the test rows: only when the means (over the seeds
+    both finished) differ by more than the spread between the seeds; two seeds at least; the same settings are «the
+    same»; a network that failed has no score."""
+    from mlconstructor.evolve import final_verdict
+
+    def c(name, tests, same_as=None):
+        return {"name": name, "same_as": same_as, "results": [{"seed": s, "test": t} for s, t in tests]}
+
+    p = c("project", [(1, 0.80), (2, 0.82), (3, 0.81)])
+    assert final_verdict(c("evolution", [(1, 0.86), (2, 0.87), (3, 0.85)]), p)["verdict"] == "better"
+    v = final_verdict(c("evolution", [(1, 0.82), (2, 0.84), (3, 0.80)]), p)
+    assert v["verdict"] == "within" and abs(v["gap"] - 0.01) < 1e-9 and abs(v["margin"] - 0.04) < 1e-9, v
+    assert final_verdict(c("random", [(1, 0.70), (2, 0.72), (3, 0.71)]), p)["verdict"] == "worse"
+    # the wider of the two spreads: a steady contestant against a shaky one is no better by a gap the shaky one's spread covers
+    shaky = c("project", [(1, 0.78), (2, 0.84), (3, 0.81)])
+    v = final_verdict(c("evolution", [(1, 0.85), (2, 0.85), (3, 0.85)]), shaky)
+    assert v["verdict"] == "within" and abs(v["margin"] - 0.06) < 1e-9, v
+    v = final_verdict(c("evolution", [(1, 0.90), (2, 0.91)]), p)  # stopped after two seeds: those two compare
+    assert (v["verdict"], v["seeds"]) == ("better", 2), v
+    assert final_verdict(c("evolution", [(1, 0.95)]), p)["verdict"] == "few_seeds"
+    assert final_verdict(c("evolution", [(1, None), (2, 0.9), (3, 0.9)]), p)["seeds"] == 2
+    assert final_verdict(c("evolution", [(1, 0.80)], same_as="project"), p)["verdict"] == "same"
+    assert final_verdict(c("evolution", [], same_as="project"), c("random", [], same_as="project"))["verdict"] == "same"
+    print("[stage35] verdicts: better / within the spread / worse, on the seeds both finished, two at least")
+
+
+def test_hybrids_final_http_stop_and_mistakes():
+    """Stage 35 — the final check over HTTP: the stream (= one call), a reader that goes away stops it, and the
+    mistakes in words before a network trains (in Russian too): no test part, another split than the search's, a
+    knob the project has not, a value the search could not have tried, a network that makes pictures."""
+    from mlconstructor import evolve
+    from mlconstructor.schema import EvolveFinalRequest
+
+    search = mlc.evolve_prepare(EvolveRequest(project=_hybrid_project(), population=2, generations=1, elite=1))
+    body = {"project": _hybrid_project(), "evolution": _FINAL_EVO, "random": {"lr": 0.003}, "seed": 5, "data": search.data}
+    st, text = _post_raw_stream("/evolve/final", body)
+    events = [json.loads(line) for line in text.splitlines() if line.strip()]
+    assert st == 200 and events[0]["type"] == "start" and events[-1]["type"] == "done", [e["type"] for e in events][:4]
+    assert [c["name"] for c in events[0]["contenders"]] == ["project", "evolution", "random"] and events[0]["planned"] == 9
+    one = mlc.evolve_final_run(mlc.evolve_final_prepare(EvolveFinalRequest.model_validate(body)))
+    assert _final_numbers(events[-1]["result"]) == _final_numbers(one)
+    st, plan = _post("/evolve/plan", {"project": _hybrid_project()})
+    assert st == 200 and plan["data"] == search.data
+    st, health = _asgi("GET", "/health")
+    assert st == 200 and health["api"] == mlc.API_LEVEL >= 35, health
+    # a reader that goes away stops it in the middle of a network
+    started: list = []
+    real = evolve.train_iter
+
+    def counted(*a, **kw):
+        started.append(1)
+        return real(*a, **kw)
+
+    evolve.train_iter = counted
+    try:
+        prep = mlc.evolve_final_prepare(EvolveFinalRequest(project=_hybrid_project(epochs=6, samples=1200),
+                                                           evolution=_FINAL_EVO, seeds=5))
+        gen = mlc.evolve_final_stream(prep)
+        for e in gen:
+            if e["type"] == "result":
+                break
+        gen.close()
+        time.sleep(2.0)
+        n = len(started)
+        time.sleep(2.0)
+    finally:
+        evolve.train_iter = real
+    assert n == len(started) and n < prep.planned(), (n, len(started), prep.planned())
+    for change, words in (
+            ({"project": _hybrid_project(test_fraction=0)}, "there is no test part to check on: set «Final test» to 10 % or "
+             "more and search again (the search's copies must not have trained on the test rows)"),
+            ({"project": _hybrid_project(samples=500)}, "the data or its split changed since the search (the dataset, the "
+             "rows, «Check on new data», «Final test» or the seed), so the test rows may have been among the rows the "
+             "search chose on: search again, then check"),
+            ({"evolution": {"fc1": 3}}, "the evolution's best: this project has no knob 'fc1' to tune"),
+            ({"random": {"optimizer": "lbfgs"}}, "the random search's best: Optimizer cannot be 'lbfgs'"),
+            ({"evolution": {"batch_size": 48}}, "the evolution's best: Batch size cannot be 48"),
+            ({"evolution": {"lr": 50}}, "the evolution's best: Learning rate cannot be 50"),
+            ({"random": {"dropout:drop": 0.95}}, "the random search's best: Dropout: drop probability cannot be 0.95"),
+            ({"baseline": {"lr": -1}}, "the project's settings: Learning rate cannot be -1"),
+            ({"baseline": {"optimizer": "lbfgs"}, "random": {"optimizer": "rprop"}}, "the random search's best: Optimizer cannot be 'rprop'"),
+            ({"project": _tiny_vae(), "data": None}, "Hybrids tune a network that answers with a class or a number; a network "
+             "that makes pictures (an autoencoder, diffusion) is not supported yet")):
+        st, err = _post("/evolve/final", {**body, **change})
+        assert st == 422 and err["detail"] == words, (change, st, err)
+    # the project's own settings may be any that training takes, and a copy may keep them (it is the project's copy)
+    ok = mlc.evolve_final_prepare(EvolveFinalRequest.model_validate(
+        {**body, "baseline": {"optimizer": "lbfgs", "lr": 20.0}, "evolution": {"optimizer": "lbfgs"}}))
+    assert [c["same_as"] for c in ok.contenders] == [None, "project", None]
+    assert ok.contenders[2]["genome"] == {"optimizer": "lbfgs", "lr": 0.003}, ok.contenders[2]
+    st, err = _post("/evolve/final", {**body, "project": _hybrid_project(test_fraction=0)})
+    assert err["error"]["code"] == "no_test_part", err["error"]
+    st, err = _asgi("POST", "/evolve/final", json.dumps({**body, "evolution": {"fc1": 3}}).encode(),
+                    extra_headers=[(b"accept-language", b"ru")])
+    assert st == 422 and err["detail"] == "лучшая копия эволюции: в этом проекте нет настройки 'fc1'", err
+    print(f"[stage35] the final check over HTTP (= one call, {len(one['contenders'])} contestants × 3 seeds), stopped "
+          f"after {n} networks when the reader left; mistakes told before training, in Russian too")
+
+
 if __name__ == "__main__":
     test_layer_catalog()
     test_build_summary_shapes()
@@ -7304,8 +7784,15 @@ if __name__ == "__main__":
     test_a_missing_input_goes_where_it_fits()
     test_a_built_in_dataset_copied_as_your_table_and_grown_on_chosen_columns()
     test_measuring_reads_the_rows_in_slices()
+    test_hybrids_knobs_and_their_changes()
+    test_hybrids_search_journal_lineage_and_repeat()
+    test_hybrids_never_read_the_test_rows()
+    test_hybrids_http_stream_stop_and_mistakes()
+    test_hybrids_final_check_trains_anew_on_new_seeds()
+    test_hybrids_final_verdicts()
+    test_hybrids_final_http_stop_and_mistakes()
     print(
         "\nALL CHECKS PASSED (v1 + Stage 1 + Stage 2 + Stage 3 + Stage 4 + Stage 5 + Stage 6 "
         "+ Stage 7 + Stage 8 + Stage 9 + Stage 10 offline + Stage 11 + Stage 12 + Stage 13 + Stage 14 "
-        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22 + Stage 23 + Stage 24 + Stage 25 + Stage 26 + Stage 27 + Stage 28 + Stage 29 + Stage 30 + Stage 31 + Stage 32 + Stage 33 + Stage 34)"
+        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22 + Stage 23 + Stage 24 + Stage 25 + Stage 26 + Stage 27 + Stage 28 + Stage 29 + Stage 30 + Stage 31 + Stage 32 + Stage 33 + Stage 34 + Stage 35)"
     )

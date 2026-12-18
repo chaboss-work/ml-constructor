@@ -60,6 +60,8 @@ from mlconstructor.schema import (
     DrawRequest,
     DrawResult,
     ErrorCatalog,
+    EvolveFinalRequest,
+    EvolveRequest,
     ExportResult,
     FormulaCheckRequest,
     FormulaCheckResult,
@@ -482,6 +484,67 @@ def grow_stream(req: GrowRequest) -> StreamingResponse:
     def events():
         try:
             for event in mlc.grow_stream(prep):
+                yield json.dumps(_json_safe(event)) + "\n"
+        except _USER_ERRORS as exc:
+            yield json.dumps({"type": "error", "detail": str(exc), "error": _error_info(exc, req.project)}) + "\n"
+
+    return StreamingResponse(events(), media_type="application/x-ndjson")
+
+
+@app.post("/evolve/plan")
+def evolve_plan(req: EvolveRequest):
+    """Stage 35 — Hybrids, before the search: every knob of the project (the learning rate, the batch size,
+    the optimizer, the weight decay, every Dropout node's share; on or off, its range), the settings of the
+    search, how many copies it trains and what is worth knowing. The network itself is never changed."""
+    try:
+        return JSONResponse(content=_json_safe(mlc.evolve_plan(req)))
+    except mlc.RunNotFound as exc:
+        return _not_found(exc)
+    except _USER_ERRORS as exc:
+        return _unprocessable(exc, req.project)
+
+
+@app.post("/evolve/stream")
+def evolve_stream(req: EvolveRequest) -> StreamingResponse:
+    """Stage 35 — the search live, as newline-delimited JSON: ``start``, then for every copy ``training``,
+    ``tick`` while it trains and ``copy`` with its score on the validation rows; ``estimate`` after the
+    first copy, ``generation`` after each generation (the evolution's and the random search's beside it),
+    then ``done`` with the journal. The test rows are never read. Bad settings fail fast (422)."""
+    try:
+        prep = mlc.evolve_prepare(req)
+    except mlc.RunNotFound as exc:
+        return _not_found(exc)
+    except _USER_ERRORS as exc:
+        return _unprocessable(exc, req.project)
+
+    def events():
+        try:
+            for event in mlc.evolve_stream(prep):
+                yield json.dumps(_json_safe(event)) + "\n"
+        except _USER_ERRORS as exc:
+            yield json.dumps({"type": "error", "detail": str(exc), "error": _error_info(exc, req.project)}) + "\n"
+
+    return StreamingResponse(events(), media_type="application/x-ndjson")
+
+
+@app.post("/evolve/final")
+def evolve_final(req: EvolveFinalRequest) -> StreamingResponse:
+    """Stage 35 — the final check, once, after the search, as newline-delimited JSON: ``start`` (the
+    contestants — the project's settings, the evolution's best, the random search's best — and the new
+    seeds), then for every network ``training``, ``tick`` while it trains and ``result`` with its score on
+    the test rows (validation and training beside it), then ``done`` with the means, the spreads between the
+    seeds and the verdicts. Each trains anew with the project's full budget; the rows and the split stay the
+    search's. Bad settings fail fast (422)."""
+    try:
+        prep = mlc.evolve_final_prepare(req)
+    except mlc.RunNotFound as exc:
+        return _not_found(exc)
+    except _USER_ERRORS as exc:
+        return _unprocessable(exc, req.project)
+
+    def events():
+        try:
+            for event in mlc.evolve_final_stream(prep):
                 yield json.dumps(_json_safe(event)) + "\n"
         except _USER_ERRORS as exc:
             yield json.dumps({"type": "error", "detail": str(exc), "error": _error_info(exc, req.project)}) + "\n"

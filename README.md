@@ -314,6 +314,18 @@ A model is a JSON graph of `nodes` + directed `edges` + a `train` block:
   order (`schedule`: `joint`, `grow_first` with `grow_epochs`, `alternate`). The run's result tells
   what grew (`growing`: nodes, edges, clusters, rows, what every rule did, the limits reached); the
   export writes the growing code into the script. In the library: «Encoder + growing network».
+* Hybrids: evolution tunes how the project's network is trained — the learning rate, the batch
+  size, the optimizer, weight decay and each Dropout's share; the network itself stays as it is.
+  `POST /evolve/plan` tells what can be tuned (`knobs`: the project's value and the range of each),
+  how the rows are split, how many copies the budget trains and the key of the rows (`data`);
+  `POST /evolve/stream` runs the search live — a genetic algorithm (`population` × `generations`,
+  `elite`, `tournament`, `crossover`, `mutation`) and, as its control, a random search of the same
+  size; every copy trains with the project's seed and is scored on the validation part, never on
+  the test part, with its lineage; the same `seed` gives the same journal. `POST /evolve/final` is
+  the one look at the test part: the project's settings, the evolution's best and the random
+  search's best trained anew with the project's full budget on three new seeds — the mean and the
+  spread on the test rows, and a verdict for each pair, better or worse only by more than the
+  spread. A project keeps its last search and its final check (`hybrids`).
 * Every answer comes in the language the request asks for: `Accept-Language: ru` gives
   Russian (layer descriptions, errors and fixes, the library, datasets, training notes),
   anything else English; codes (`code`, `type`, `id`) stay the same in both. The Russian
@@ -337,7 +349,7 @@ and a format version — older files, and a bare graph spec like the one above, 
 upgraded when opened. A switched-off layer keeps `"disabled": true` in the file (the
 backend builds the graph without it); a file with every layer on is written as before.
 The editor's windows keep their settings in the project as they change (`editor.settings`:
-the growing network's window, text generation), written only when there are some.
+the growing network's window, text generation, Hybrids), written only when there are some.
 
 * `POST /projects/normalize` → any supported file version → the current format + warnings.
 * `GET /projects`, `POST /projects`, `GET | PUT | DELETE /projects/{name}` → the optional

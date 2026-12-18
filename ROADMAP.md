@@ -203,8 +203,9 @@ user's request):
   layers, saved under your own names.
 - **G · Growing networks** (33–35) — networks that grow from the data themselves (GNG,
   SOINN, ESOINN, evolution) with their growth rules, limits and metrics in plain sight;
-  then as nodes of the graph, wired to ordinary layers; then hybrids where one kind of
-  network tunes the other — a collaboration for research and for viewers alike.
+  then as nodes of the graph, wired to ordinary layers; then hybrids: evolution tunes how
+  an ordinary network is trained, against a random search of the same size — a
+  collaboration for research and for viewers alike.
 
 | Stage | Block | In one line | Video |
 |---|---|---|---|
@@ -230,7 +231,7 @@ user's request):
 | 32 | F | Your own gradients and weighted layers — **done** | A layer from scratch |
 | 33 | G | Growing networks: GNG, SOINN, ESOINN, evolution — growth rules and limits exposed — **done** | Networks that grow themselves |
 | 34 | G | Growing networks in the graph: inputs and outputs, wired to layers — **done** | An encoder, a growing network, a classifier |
-| 35 | G | Hybrids: one kind of network tunes the other (research) | Evolution designs a neural network |
+| 35 | G | Hybrids: evolution tunes how a network is trained — built; the acceptance not met | Evolution tunes a neural network |
 
 Cross-cutting rules for Phase 2: user formulas are read by a **safe math parser** and
 are never executed as code; file parsers have size limits; project files carry a format
@@ -1279,24 +1280,53 @@ first, with every rule of their growth in plain sight.
   «Defaults» and Ctrl+Z (9 epochs back); a layer's «Defaults» (a Linear 128 → 64, the shapes after it redrawn) and
   Ctrl+Z; in Russian.
 
-### Stage 35 — Hybrids: one kind of network tunes the other · *research*
-The "mutants" — ML networks and growing networks crossed. A research stage: it is
-thought through and agreed before it is built.
-- **The first step: one tunes the other's parameters** — e.g. a genetic algorithm
-  searches an ML network's settings (widths, learning rate, dropout) or its architecture;
-  a growing network's structure sets an ML layer (its prototypes as RBF centres or first
-  weights, the nodes found as a width); an ML model suggests growth parameters for a
-  dataset.
-- **An experiment journal:** every candidate with its parameters, its honest score on
-  held-out data (never the test part), its cost; the best kept with its lineage;
-  reproducible seeds.
-- **Open questions, settled in a design note first:** what is mutated and how; what is
-  measured, and how leakage is ruled out; budgets (time, memory, the GPU only through the
-  coordinator); how to show it to viewers.
-- *Done when:* the design note is agreed, and the first hybrid — evolution tuning an ML
-  network on a real dataset — beats the default settings on held-out data in the live app,
-  with its search replayable.
-- *Video:* evolution designs a neural network.
+### Stage 35 — Hybrids: evolution tunes how a network is trained · *research* · built 2026-12-18, the acceptance not met
+A research stage: thought through and agreed in a design note before it was built.
+- **The hybrid: evolution tunes the training of the project's network** — a genetic
+  algorithm searches the learning rate, the batch size, the optimizer, weight decay and
+  each Dropout's share; the network itself — its layers and their widths — stays as it is.
+- **A control of the same size:** a random search with as many copies, shown beside the
+  evolution whatever it finds.
+- **An experiment journal:** every copy with its settings, its honest score on the
+  validation part (never the test part), its cost and its lineage — where each setting
+  came from; the same seed gives the same journal, and the search can be replayed.
+- **The final check, once, at the end:** the project's settings, the evolution's best and
+  the random search's best trained anew on three new seeds with the project's full
+  budget and measured on the test part the search never read — the mean, the spread, and
+  «better» only when the gap is wider than the spread.
+- *Done when:* the evolution beats the project's settings on the test part, on average
+  over three seeds and by more than the spread (MNIST, 4,000 rows), in the live app; the
+  comparison with the random search is shown whatever it is; the search replays.
+- *Video:* evolution tunes a neural network.
+- **Built:** the Hybrids window (a button on the top bar, beside «Growing network») and `evolve.py` on the
+  server. What evolution may change is what the project's training already has — the learning rate (on a log
+  scale), the batch size (powers of two), the optimizer (eight by default; any that trains in batches can be
+  ticked), weight decay and the share of every Dropout — each shown with the project's value and its range; the
+  network itself is never changed. A genetic algorithm — the project's own settings as the first copy, tournament
+  selection, crossover and mutation, the best copies carried over (8 × 6 by default: 38 copies trained) — and a
+  random search of the same size run side by side: every copy trains on the project's rows with the project's
+  seed and is scored on the validation part; the test rows are never read during the search (a test turns them
+  into NaN and the search's numbers stay the same). The journal keeps every copy with its settings, score, time
+  and lineage — where each setting came from; the same seed gives the same journal, «Replay the search» plays it
+  copy by copy, «Apply» puts a copy's settings into the project (Ctrl+Z takes them back). The final check, once,
+  at the end: the project's settings as the search found them, the evolution's best and the random search's best,
+  each trained anew with the project's full budget on three new seeds (new starting weights and a new order of
+  batches; the same rows and the same split) and measured on the test part — a table with the mean and the spread,
+  and verdicts in words, «better» only by more than the spread between the seeds. It refuses in words when there is
+  no test part, when the rows or their split changed since the search, for a knob the project has not or a value
+  the search could not have tried. «Export .py» writes the network with a copy's settings. **The acceptance** (a separate stand of the live app, Chrome,
+  2026-12-18, on the CPU): MNIST, 4,000 rows (2,800 training, 800 validation, 400 test) with the settings a new project
+  starts with (3 epochs, learning rate 0.01, batch 64, Adam, Dropout 0.5). The search 8 × 6 — 75 networks trained in
+  43 s (50 s on a repeat), the backend's peak memory 626 MB; on validation the project 90.5 %, the evolution's best
+  (#64: 0.0125 · batch 32 · RAdam · decay 0.00109 · Dropout 0.4) 91.9 %, the random search's best (#11) 92.1 %. The
+  final check — 9 networks in 8.7 s — on the test: the project 90.8 % (the spread between the seeds 0.5 points), the
+  evolution's best 90.0 % (1.2), the random search's best 90.4 % (3.0); every gap within the spread: here the evolution
+  does **not** beat the defaults — the 1.4 points it gained on validation did not carry over to the test (the winner's
+  curse the final check is there for). The same seed gave the same journal, all 75 copies, and the same final check to
+  the last digit; «Replay the search» plays it. With weaker settings — 1 epoch, learning rate 0.001, Dropout 0.3 (the
+  project of the video): the search 26 s, the final check 5 s; on the test the project 78.4 % (spread 1.3), the
+  evolution's best 85.1 % (+6.7 points, more than its spread of 5.8), the random search's best 86.7 % (+8.3, more than
+  3.2); the evolution and the random search within the spread of each other.
 
 ---
 
@@ -1413,8 +1443,9 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
   своими названиями.
 - **G · Растущие сети** (33–35) — сети, которые сами растут из данных (GNG, SOINN,
   ESOINN, эволюция), с правилами роста, лимитами и метриками на виду; затем — как ноды
-  графа, соединённые с обычными слоями; затем — гибриды, где сеть одного вида настраивает
-  другую: коллаборация и для исследования, и для зрителей.
+  графа, соединённые с обычными слоями; затем — гибриды: эволюция настраивает обучение
+  обычной сети, рядом — случайный перебор того же размера; коллаборация и для
+  исследования, и для зрителей.
 
 | Этап | Блок | Коротко | Ролик |
 |---|---|---|---|
@@ -1440,7 +1471,7 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
 | 32 | F | Свои градиенты и слои с весами — **готово** | Слой с нуля |
 | 33 | G | Растущие сети: GNG, SOINN, ESOINN, эволюция — правила роста и лимиты на виду — **готово** | Сети, которые растут сами |
 | 34 | G | Растущие сети в графе: входы и выходы, связь со слоями — **готово** | Энкодер, растущая сеть и классификатор |
-| 35 | G | Гибриды: сеть одного вида настраивает другую (исследование) | Эволюция проектирует нейросеть |
+| 35 | G | Гибриды: эволюция настраивает обучение сети — построен; приёмка не пройдена | Эволюция настраивает нейросеть |
 
 Сквозные правила фазы 2: пользовательские формулы разбирает **безопасный математический
 парсер** — они никогда не исполняются как код; у парсеров файлов есть лимиты размера; у
@@ -2488,20 +2519,48 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
   колонки, λ = 250), «По умолчанию» и «Вернуть как было»; «По умолчанию» у обучения и Ctrl+Z (вернулись 9 эпох);
   «По умолчанию» у слоя (Linear 128 → 64, формы ниже перерисованы) и Ctrl+Z; по-русски.
 
-#### Этап 35 — Гибриды: сеть одного вида настраивает другую (исследование)
-«Мутанты» — скрещивание ML-сетей и растущих сетей. Этап-исследование: сначала
-продумывается и согласуется, потом строится.
-- **Первый шаг — одна настраивает параметры другой:** например, генетический алгоритм
-  подбирает настройки ML-сети (ширины, скорость обучения, dropout) или её архитектуру;
-  структура растущей сети задаёт ML-слой (прототипы — центры RBF или первые веса, число
-  найденных узлов — ширина); ML-модель предлагает параметры роста под датасет.
-- **Журнал эксперимента:** каждый кандидат с параметрами, честной оценкой на отложенных
-  данных (никогда не на тестовой части) и ценой; лучший хранится вместе с родословной;
-  повторяемые seed.
-- **Открытые вопросы — сперва в проектной записке:** что и как мутирует; что меряется и
-  как исключается утечка; бюджеты (время, память, GPU — только через координатора); как
-  показать это зрителям.
-- *Готово, когда:* записка согласована, и первый гибрид — эволюция, настраивающая
-  ML-сеть на настоящем датасете, — обходит настройки по умолчанию на отложенных данных в
-  живом приложении, а её поиск можно проиграть заново.
-- *Ролик:* эволюция проектирует нейросеть.
+#### Этап 35 — Гибриды: эволюция настраивает обучение сети (исследование) · построен 2026-12-18, приёмка не пройдена
+Этап-исследование: сначала продуман и согласован в проектной записке, потом построен.
+- **Гибрид: эволюция настраивает обучение сети проекта** — генетический алгоритм
+  подбирает скорость обучения, размер батча, оптимизатор, затухание весов и долю
+  каждого Dropout; сама сеть — её слои и их ширины — остаётся как есть.
+- **Контроль того же размера:** случайный перебор с тем же числом копий — показывается
+  рядом с эволюцией, что бы он ни нашёл.
+- **Журнал эксперимента:** каждая копия с настройками, честной оценкой на проверочной
+  части (никогда не на тестовой), ценой и родословной — откуда взялась каждая
+  настройка; то же зерно — тот же журнал, поиск можно проиграть заново.
+- **Финальная проверка — один раз, в конце:** настройки проекта, лучшая копия эволюции и
+  лучшая копия перебора учатся заново на трёх новых зёрнах с полным бюджетом проекта и
+  меряются на тестовой части, которую поиск не читал: среднее, разброс и «лучше» — только
+  когда разница больше разброса.
+- *Готово, когда:* эволюция обходит настройки проекта на тестовой части — в среднем по
+  трём зёрнам и больше разброса (MNIST, 4 000 строк) — в живом приложении; сравнение со
+  случайным перебором показано, каким бы ни вышло; поиск проигрывается заново.
+- *Ролик:* эволюция настраивает нейросеть.
+- **Построено:** окно «Гибриды» (кнопка в верхней панели, рядом с «Растущей сетью») и `evolve.py` на сервере.
+  Эволюция меняет только то, что уже есть в обучении проекта, — скорость обучения (в логарифмической шкале), размер
+  батча (степени двойки), оптимизатор (восемь по умолчанию; можно отметить любой, что учится батчами), затухание
+  весов и долю каждого Dropout — у каждой настройки видны значение в проекте и пределы; сама сеть не меняется
+  никогда. Генетический алгоритм — первая копия с настройками проекта, турнирный отбор, скрещивание и мутации,
+  лучшие копии переходят дальше (8 × 6 по умолчанию: обучаются 38 копий) — и случайный перебор того же размера
+  идут рядом: каждая копия учится на строках проекта с его зерном и оценивается на проверочной части; тестовые
+  строки за весь поиск не читаются (тест превращает их в NaN, а числа поиска не меняются). Журнал хранит каждую
+  копию с настройками, оценкой, временем и родословной — откуда взялась каждая настройка; то же зерно даёт тот же
+  журнал, «Проиграть поиск» показывает его копия за копией, «Применить» переносит настройки копии в проект (Ctrl+Z
+  возвращает). Финальная проверка — один раз, в конце: настройки проекта на момент поиска, лучшая копия эволюции и
+  лучшая копия перебора учатся заново с полным бюджетом проекта на трёх новых зёрнах (новые начальные веса и
+  порядок батчей; строки и деление те же) и меряются на тестовой части — таблица со средним и разбросом и выводы
+  словами, «лучше» — только когда разница больше разброса между зёрнами. Отказ — словами: нет тестовой части,
+  строки или их деление изменились после поиска, настройка, которой нет в проекте, значение, которое поиск не мог
+  попробовать. «Экспорт .py» пишет сеть с настройками копии. **Приёмка** (отдельный стенд живого приложения, Chrome, 2026-12-18,
+  на процессоре): MNIST, 4 000 строк (обучение 2 800, проверка 800, тест 400) с настройками нового проекта (3 эпохи,
+  скорость 0,01, батч 64, Adam, Dropout 0,5). Поиск 8 × 6 — 75 обучений за 43 с (50 с при повторе), пик памяти бэкенда
+  626 МБ; на проверочной части проект 90,5 %, лучшая копия эволюции (№64: 0,0125 · батч 32 · RAdam · затухание 0,00109 ·
+  Dropout 0,4) 91,9 %, лучшая копия перебора (№11) 92,1 %. Финальная проверка — 9 сетей за 8,7 с — на тесте: проект
+  90,8 % (разброс между зёрнами 0,5 пункта), эволюция 90,0 % (1,2), перебор 90,4 % (3,0); все разницы в пределах
+  разброса: здесь эволюция настройки по умолчанию **не** обходит — 1,4 пункта, выигранные на проверочной части, до теста
+  не дошли («проклятие победителя», ради которого и нужна финальная проверка). То же зерно дало тот же журнал — все 75
+  копий — и ту же финальную проверку до последней цифры; «Проиграть поиск» работает. С настройками слабее — 1 эпоха,
+  скорость 0,001, Dropout 0,3 (проект ролика): поиск 26 с, проверка 5 с; на тесте проект 78,4 % (разброс 1,3), эволюция
+  85,1 % (+6,7 пункта, больше её разброса 5,8), перебор 86,7 % (+8,3, больше 3,2); эволюция и перебор — в пределах
+  разброса друг от друга.

@@ -420,6 +420,54 @@ class GrowRequest(BaseModel):
     snapshots: int = Field(default=60, ge=2, le=200)
 
 
+class EvolveKnob(BaseModel):
+    """Stage 35 — one setting the search may change (a knob): on or off, and its range — ``lo`` and
+    ``hi`` for a number, ``options`` for the optimizer (None: the default range)."""
+
+    key: str = Field(min_length=1, max_length=200)
+    on: bool = True
+    lo: float | None = None
+    hi: float | None = None
+    options: list[str] | None = Field(default=None, min_length=1, max_length=32)
+
+
+class EvolveRequest(BaseModel):
+    """Stage 35 — Hybrids: evolution tunes the training settings of the project's network (the network
+    itself stays as it is). The knobs the window names (the rest are on, with their default ranges), the
+    settings of the search, the budget of a copy (None: the project's epochs and cap on steps) and the
+    seed of the search (the copies train with the project's seed)."""
+
+    project: GraphSpec
+    knobs: list[EvolveKnob] = Field(default_factory=list, max_length=256)
+    population: int = Field(default=8, ge=2, le=32)
+    generations: int = Field(default=6, ge=1, le=30)
+    elite: int = Field(default=2, ge=0, le=31)
+    tournament: int = Field(default=3, ge=1, le=32)
+    crossover: float = Field(default=0.7, ge=0.0, le=1.0)
+    mutation: float = Field(default=0.3, ge=0.0, le=1.0)
+    epochs: int | None = Field(default=None, ge=1, le=100)
+    steps: int | None = Field(default=None, ge=1, le=10_000_000)
+    seed: int = Field(default=0, ge=0, le=2**31 - 1)
+
+
+class EvolveFinalRequest(BaseModel):
+    """Stage 35 — the final check of Hybrids, once, at the end: the project's network trained anew with
+    the project's own settings, the evolution's best and the random search's best (their settings as the
+    journal keeps them: knob → value; a knob left out keeps the project's value), each on ``seeds`` new
+    seeds drawn from the search's ``seed``, with the project's full budget, and measured on the test rows
+    the search never read. ``baseline``: the project's settings the search started from (its journal's
+    copy of the project) — after «Apply» the project's own are the winner's; None: the project's own."""
+
+    project: GraphSpec
+    baseline: dict[str, int | float | str] | None = Field(default=None, max_length=256)
+    evolution: dict[str, int | float | str] | None = Field(default=None, max_length=256)
+    random: dict[str, int | float | str] | None = Field(default=None, max_length=256)
+    seeds: int = Field(default=3, ge=1, le=10)
+    seed: int = Field(default=0, ge=0, le=2**31 - 1)
+    #: the key of the rows and their split the search ran on (its journal's ``data``): another split is refused
+    data: str | None = Field(default=None, max_length=64)
+
+
 class FormulaCheckResult(BaseModel):
     """The formula read (or why not), the coefficients it uses and leaves unused, f and f' (autograd)
     over the grid — None where not a number — and what is worth knowing."""
@@ -1520,6 +1568,8 @@ class ProjectFile(BaseModel):
     layers: list[CustomLayer] = Field(default_factory=list, max_length=200)
     #: Stage 33 — the growing network kept with the project: its settings, the network grown and its summary
     growing: dict[str, Any] | None = None
+    #: Stage 35 — the journal of the project's last search in «Hybrids» (the editor reads it, the backend keeps it)
+    hybrids: dict[str, Any] | None = None
 
 
 class ProjectWarning(BaseModel):

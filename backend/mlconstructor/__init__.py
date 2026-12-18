@@ -31,6 +31,13 @@ from .growing import export_python as grow_export
 from .growing import prepare as grow_prepare
 from .growing import run as grow_run
 from .growing import stream as grow_stream
+from .evolve import plan as evolve_plan  # Stage 35: Hybrids — evolution tunes the training settings
+from .evolve import prepare as evolve_prepare
+from .evolve import run as evolve_run
+from .evolve import stream as evolve_stream
+from .evolve import final_prepare as evolve_final_prepare  # Stage 35: the final check on the test rows
+from .evolve import final_run as evolve_final_run
+from .evolve import final_stream as evolve_final_stream
 from .optimizers import catalog as optimizer_catalog  # Stage 31 (addition)
 from .projects import (
     create_project,
@@ -68,7 +75,7 @@ from .weights import MAX_WEIGHTS_BYTES, RunNotFound, read_weights, run_path, wei
 __version__ = "0.1.0"
 #: The latest stage whose HTTP contract this backend serves (``GET /health`` reports
 #: it), so the editor can tell when the server runs an older backend than the page.
-API_LEVEL = 34
+API_LEVEL = 35
 
 __all__ = [
     "extract_text",

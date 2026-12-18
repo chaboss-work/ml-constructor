@@ -411,7 +411,7 @@ def growth_summary(model: nn.Module, grown: list | None = None) -> list[dict]:
     return out
 
 
-def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[dict]:
+def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec, shuffle_seed: int | None = None) -> Iterator[dict]:
     """Train, yielding progress as it happens (Stage 11 live streaming).
 
     Events: ``{"type":"start", …}`` once; ``{"type":"step", step, loss}`` per
@@ -420,14 +420,19 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[d
     None); and finally ``{"type":"done", "result": TrainResult}``. :func:`train_model`
     just drains this, so the streaming and plain ``/train`` paths share one loop
     (hence one trajectory — with ``checkpoint``/``resume`` off and ``val_fraction = 0``
-    it is the original loop, byte for byte)."""
+    it is the original loop, byte for byte).
+
+    ``shuffle_seed`` (Stage 35, the final check of Hybrids): another seed for the order of the batches and
+    the masks of Dropout, while the rows and the split still follow ``spec.seed`` — so a network trained on
+    a new seed still never sees the test rows the search kept out. None: ``spec.seed``, as before. A
+    network that makes pictures ignores it."""
     plan = getattr(model, "task_plan", None)
     if plan is not None and plan.task in ("reconstruction", "diffusion"):  # Stage 20
         yield from _generative_iter(model, plan, spec)
         return
     t0 = time.perf_counter()  # Stage 22: the result says how long training took on the server
     regression = plan is not None and plan.task == "regression"  # Stage 28: a number per row
-    torch.manual_seed(spec.seed)
+    torch.manual_seed(spec.seed if shuffle_seed is None else int(shuffle_seed))
     device = _device(spec.device)
     model = model.to(device)
 
@@ -682,6 +687,41 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> Iterator[d
         growing=growing_summary,
     )
     yield {"type": "done", "result": result}
+
+
+def score_parts(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> dict:
+    """Stage 35 — a network trained here, measured on the parts of its own split without saving a run (the
+    final check of Hybrids trains several: saving each would push the user's own runs out). ``test`` — the
+    share of right classes (R² for a network that answers with a number) on the test rows, with validation
+    and training beside it; None for a part without rows. The rows and the split follow ``spec.seed``, as
+    in :func:`train_iter`."""
+    model = model.to(torch.device("cpu"))
+    model.eval()
+    plan = getattr(model, "task_plan", None)
+    regression = plan is not None and plan.task == "regression"
+    in_shape = tuple(int(d) for d in in_shape)
+    num_classes = _infer_num_classes(model, in_shape)
+    X, y, groups = make_rows(spec.dataset, in_shape, num_classes, spec, torch.device("cpu"))
+    tr_rows, va, te = split_for(spec, y, groups)
+    rows = _eval_rows(spec)
+    if regression:  # the target in the training rows' units, as the network learned it
+        yt = y[tr_rows].double()
+        y_mean, y_std = float(yt.mean()), float(yt.std(unbiased=False)) or 1.0
+
+        def measure(idx: torch.Tensor) -> float:
+            out, target = _fit_values(_outputs(model, X[idx], rows), ((y[idx].double() - y_mean) / y_std).float())
+            return _r2(out, target)
+    else:
+        loss_fn = nn.CrossEntropyLoss()
+
+        def measure(idx: torch.Tensor) -> float:
+            return _measure_labels(model, X[idx], y[idx], loss_fn, rows)[1]
+
+    with torch.no_grad():
+        parts = {name: (_num(float(measure(idx))) if idx.numel() else None)
+                 for name, idx in (("test", te), ("validation", va), ("train", tr_rows))}
+    return {**parts, "metric": "r2" if regression else "accuracy",
+            "rows": {"train": int(tr_rows.numel()), "validation": int(va.numel()), "test": int(te.numel())}}
 
 
 def train_model(model: nn.Module, in_shape: Shape, spec: TrainSpec) -> TrainResult:

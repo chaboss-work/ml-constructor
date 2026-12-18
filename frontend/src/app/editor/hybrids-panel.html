@@ -1,0 +1,473 @@
+<!-- Stage 35 — Hybrids: what is tuned and in what range, the budget, how the data is split; the search live — the best
+     so far of the evolution and of the random search, the generation as cards, the lineage, the journal; "Apply",
+     "Replay", the journal as JSON and CSV, a copy's network as .py; the final check on the test rows -->
+@let H = this.H();
+<div class="hp">
+  <aside class="hp-side">
+    <!-- the settings are kept with the project as they change; Defaults brings back how the window opens -->
+    <div class="hp-side-tools">
+      <span class="f-help hp-autosaved">{{ H.autoSaved }}</span>
+      <button type="button" class="btn ghost sm hp-reset" [disabled]="running() || atDefaults()" [title]="H.resetTitle" (click)="resetSettings()">
+        <svg class="ico"><use href="#i-undo"></use></svg>{{ H.reset }}
+      </button>
+      @if (beforeReset()) {
+        <button type="button" class="btn ghost sm hp-undo-reset" [disabled]="running()" (click)="undoReset()">{{ H.undoReset }}</button>
+      }
+    </div>
+
+    <section class="hp-sec hp-knobs">
+      <div class="hp-h">{{ H.knobs }}</div>
+      <p class="f-help">{{ H.knobsHelp }}</p>
+      @if (!project()) {
+        <div class="callout info hp-no-project">{{ H.noProject }}</div>
+      } @else if (planError(); as e) {
+        <div class="callout err hp-plan-error">{{ e }}</div>
+      } @else if (!plan()) {
+        <p class="f-help hp-loading">{{ H.loading }}</p>
+      }
+      @for (k of knobs(); track k.key) {
+        @let v = knobOf(k);
+        <div class="hp-knob" [attr.data-key]="k.key" [class.off]="!v.on">
+          <label class="hp-knob-h">
+            <input type="checkbox" class="hp-on" [checked]="v.on" [disabled]="running()" (change)="setOn(k, $event)" />
+            <span class="hp-lab">{{ k.label }}</span>
+            @if (k.node) {
+              <span class="hp-node mono">{{ k.node }}</span>
+            }
+          </label>
+          <div class="f-help hp-in-project">{{ H.inProject(valueText(k, k.start)) }}</div>
+          @if (v.on) {
+            @if (k.kind === 'choice') {
+              <div class="hp-opts">
+                @for (o of plan()?.optimizers ?? []; track o) {
+                  <label class="hp-opt">
+                    <input type="checkbox" [attr.data-opt]="o" [checked]="v.options.includes(o)" [disabled]="running()" (change)="setOption(k, o, $event)" />
+                    <span>{{ optimizerName(o) }}</span>
+                  </label>
+                }
+              </div>
+              <p class="f-help">{{ H.optimizersHelp }}</p>
+            } @else {
+              <div class="hp-range">
+                <label class="hp-field">
+                  <span class="f-label">{{ H.from }}</span>
+                  <input class="input mono hp-lo" type="text" inputmode="decimal" [value]="boundOf(k, 'lo')" [disabled]="running()"
+                    (change)="setBound(k, 'lo', $event)" />
+                </label>
+                <label class="hp-field">
+                  <span class="f-label">{{ H.to }}</span>
+                  <input class="input mono hp-hi" type="text" inputmode="decimal" [value]="boundOf(k, 'hi')" [disabled]="running()"
+                    (change)="setBound(k, 'hi', $event)" />
+                </label>
+              </div>
+              @if (k.kind === 'pow2') {
+                <p class="f-help hp-powers">{{ powersText(k) }}</p>
+              }
+              <p class="f-help hp-limits">{{ limitsText(k) }}</p>
+              @if (rangeProblems()[k.key]; as bad) {
+                <p class="hp-bad">{{ bad }}</p>
+              }
+            }
+          }
+        </div>
+      }
+    </section>
+
+    <section class="hp-sec hp-budget">
+      <div class="hp-h">{{ H.budget }}</div>
+      <div class="hp-grid">
+        <label class="hp-field">
+          <span class="f-label">{{ H.population }}</span>
+          <input class="input mono hp-population" type="number" min="2" max="32" step="1" [value]="settings().population" [disabled]="running()"
+            (change)="setBudget('population', $event)" />
+        </label>
+        <label class="hp-field">
+          <span class="f-label">{{ H.generations }}</span>
+          <input class="input mono hp-generations" type="number" min="1" max="30" step="1" [value]="settings().generations" [disabled]="running()"
+            (change)="setBudget('generations', $event)" />
+        </label>
+        <label class="hp-field">
+          <span class="f-label">{{ H.elite }}</span>
+          <input class="input mono hp-elite" type="number" min="0" [max]="settings().population - 1" step="1" [value]="settings().elite"
+            [disabled]="running()" (change)="setBudget('elite', $event)" />
+        </label>
+        <label class="hp-field">
+          <span class="f-label">{{ H.epochs }}</span>
+          <input class="input mono hp-epochs" type="number" min="1" max="100" step="1" [value]="settings().epochs ?? ''"
+            [placeholder]="H.asInProject" [disabled]="running()" (change)="setBudget('epochs', $event)" />
+        </label>
+        <label class="hp-field">
+          <span class="f-label">{{ H.steps }}</span>
+          <input class="input mono hp-steps" type="number" min="1" step="1" [value]="settings().steps ?? ''" [placeholder]="H.asInProject"
+            [disabled]="running()" (change)="setBudget('steps', $event)" />
+        </label>
+        <label class="hp-field">
+          <span class="f-label">{{ H.seed }}</span>
+          <input class="input mono hp-seed" type="number" min="0" step="1" [value]="settings().seed" [disabled]="running()"
+            (change)="setBudget('seed', $event)" />
+        </label>
+      </div>
+      <p class="hp-planned">{{ H.plannedLine(count(planned().evolution), count(planned().random), count(planned().total)) }}</p>
+      <p class="f-help">{{ H.budgetHelp }}</p>
+      <details class="hp-fine">
+        <summary>{{ H.fine }}</summary>
+        <div class="hp-grid">
+          <label class="hp-field">
+            <span class="f-label">{{ H.tournament }}</span>
+            <input class="input mono hp-tournament" type="number" min="1" [max]="settings().population" step="1" [value]="settings().tournament"
+              [disabled]="running()" (change)="setBudget('tournament', $event)" />
+          </label>
+          <label class="hp-field">
+            <span class="f-label">{{ H.crossover }}</span>
+            <input class="input mono hp-crossover" type="number" min="0" max="100" step="5" [value]="pct(settings().crossover)" [disabled]="running()"
+              (change)="setBudget('crossover', $event)" />
+          </label>
+          <label class="hp-field">
+            <span class="f-label">{{ H.mutation }}</span>
+            <input class="input mono hp-mutation" type="number" min="0" max="100" step="5" [value]="pct(settings().mutation)" [disabled]="running()"
+              (change)="setBudget('mutation', $event)" />
+          </label>
+        </div>
+        <p class="f-help">{{ H.fineHelp }}</p>
+      </details>
+    </section>
+
+    <section class="hp-sec hp-honesty">
+      <div class="hp-h">{{ H.honesty }}</div>
+      @if (plan(); as p) {
+        <p class="hp-split-plan">{{ H.splitPlan(fraction(p.fractions.validation), fraction(p.fractions.test)) }}</p>
+        <p class="f-help hp-score-by">{{ H.scoreBy(metricName()) }}</p>
+      }
+      @if (journal()?.split; as sp) {
+        <p class="hp-split-rows">{{ H.splitRows(count(sp.train), count(sp.validation), count(sp.test)) }}</p>
+      }
+      <p class="f-help hp-random-always">{{ H.randomAlways }}</p>
+      @for (w of plan()?.warnings ?? []; track w) {
+        <div class="callout warn hp-warn">{{ w }}</div>
+      }
+    </section>
+  </aside>
+
+  <div class="hp-main">
+    <div class="hp-bar">
+      @if (running()) {
+        <button type="button" class="btn danger hp-stop" [title]="H.stopTitle" (click)="stop()">
+          <svg class="ico"><use href="#i-x"></use></svg>{{ H.stop }}
+        </button>
+      } @else {
+        <button type="button" class="btn primary hp-start" [disabled]="!searchable()" [title]="H.startTitle" (click)="start()">
+          <svg class="ico"><use href="#i-play"></use></svg>{{ H.start }}
+        </button>
+      }
+      @let tg = target();
+      <button type="button" class="btn sm hp-apply" [disabled]="!canApply()" [title]="H.applyTitle" (click)="applyTarget()">
+        <svg class="ico"><use href="#i-check"></use></svg>{{ !tg || tg.op === 'project' ? H.apply : applied() === tg.id ? H.applied : H.applyCopy(count(tg.id)) }}
+      </button>
+      @if (applied() != null) {
+        <button type="button" class="btn ghost sm hp-undo-apply" (click)="undoApplied()">
+          <svg class="ico"><use href="#i-undo"></use></svg>{{ H.undoApply }}
+        </button>
+      }
+      @if (finalRunning()) {
+        <button type="button" class="btn danger sm hp-final-stop" [title]="H.finalStopTitle" (click)="stopFinal()">
+          <svg class="ico"><use href="#i-x"></use></svg>{{ H.finalStop }}
+        </button>
+      } @else {
+        <button type="button" class="btn sm hp-final" [disabled]="!canFinal()" [title]="H.finalBtnTitle" (click)="runFinal()">
+          <svg class="ico"><use href="#i-target"></use></svg>{{ final() ? H.finalBtnAgain : H.finalBtn }}
+        </button>
+      }
+      <button type="button" class="btn sm hp-py" [disabled]="running() || !tg" [title]="tg ? H.exportPyTitle(count(tg.id)) : ''" (click)="exportPy()">
+        <svg class="ico"><use href="#i-code"></use></svg>{{ H.exportPy }}
+      </button>
+      <button type="button" class="btn sm hp-json" [disabled]="running() || !journal()" [title]="H.exportTitle" (click)="exportJson()">
+        <svg class="ico"><use href="#i-code"></use></svg>{{ H.exportJson }}
+      </button>
+      <button type="button" class="btn sm hp-csv" [disabled]="running() || !journal()" [title]="H.exportTitle" (click)="exportCsv()">
+        <svg class="ico"><use href="#i-data"></use></svg>{{ H.exportCsv }}
+      </button>
+      <span class="hp-status">
+        @if (running()) {
+          <span class="hp-live"></span>
+        }
+        {{ statusText() }}
+      </span>
+    </div>
+    @if (error(); as e) {
+      <div class="callout err hp-error">{{ e }}</div>
+    }
+    @if (finalError(); as e) {
+      <div class="callout err hp-final-error">{{ e }}</div>
+    }
+    @if (exportError(); as e) {
+      <div class="callout err hp-export-error">{{ e }}</div>
+    }
+    @if (journal() && !running() && graphChanged(); as g) {
+      <div class="callout warn hp-graph-changed">{{ H.finalGraphChanged(count(g.then), count(g.now)) }}</div>
+    }
+    @if (fromProject() && journal()) {
+      <div class="callout info hp-saved-note">{{ H.savedNote }}</div>
+    }
+    @if (applied(); as a) {
+      <div class="callout info hp-applied-note">{{ H.appliedNote(count(a)) }}</div>
+    } @else if (!running() && journal()?.finished && winner()?.op === 'project' && selected() == null) {
+      @if (betterRandom(); as r) {
+        <div class="callout info hp-project-best">
+          {{ H.projectBestRandom(count(r.id), scoreText(r.score)) }}
+          <button type="button" class="btn ghost sm hp-pick" (click)="select(r.id)">{{ H.pickCopy(count(r.id)) }}</button>
+        </div>
+      } @else {
+        <div class="callout info hp-project-best">{{ H.projectBest }}</div>
+      }
+    }
+    @if (running() && journal()?.estimate != null) {
+      <p class="f-help hp-estimate">{{ H.estimate(timeText(perCopy()), timeText(wholeTime())) }}</p>
+    }
+
+    @if (final(); as f) {
+      <section class="hp-final-sec">
+        <div class="hp-final-h">
+          <span class="hp-h">{{ H.finalHead }}</span>
+          <span class="hp-final-status">
+            @if (finalRunning()) {
+              <span class="hp-live"></span>
+            }
+            {{ finalStatus() }}
+          </span>
+        </div>
+        <p class="f-help hp-final-how">{{ H.finalHow(count(f.seeds.length), count(f.epochs), count(f.rows?.test ?? journal()?.split?.test)) }}</p>
+        <div class="hp-table-wrap">
+          <table class="hp-final-table">
+            <thead>
+              <tr>
+                <th></th>
+                @for (s of f.seeds; track s; let i = $index) {
+                  <th [title]="H.seedTitle(seedText(s))">{{ H.seedN(count(i + 1)) }}</th>
+                }
+                <th>{{ H.mean }}</th>
+                <th [title]="H.spreadTitle">{{ H.spread }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of finalRows(); track r.name) {
+                <tr [attr.data-contender]="r.name">
+                  <td class="hp-final-who">
+                    {{ r.label }}
+                    @if (r.same) {
+                      <span class="f-help hp-final-same">{{ r.same }}</span>
+                    }
+                  </td>
+                  @for (c of r.cells; track c.seed) {
+                    <td class="mono hp-final-cell" [class.training]="c.training" [attr.title]="c.note">{{ c.text }}</td>
+                  }
+                  <td class="mono hp-final-mean">{{ r.mean }}</td>
+                  <td class="mono hp-final-spread">{{ r.spread }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @for (v of finalVerdicts(); track v.key) {
+          <p class="hp-verdict" [attr.data-verdict]="v.verdict">{{ v.text }}</p>
+        }
+        <p class="f-help hp-final-once">{{ H.finalOnce }}</p>
+      </section>
+    }
+
+    @if (journal(); as j) {
+      <div class="hp-replay">
+        @if (playing()) {
+          <button type="button" class="btn sm hp-pause" (click)="pause()">{{ H.pause }}</button>
+        } @else {
+          <button type="button" class="btn sm hp-play" [disabled]="running() || total() < 2" [title]="H.replayTitle" (click)="play()">
+            <svg class="ico"><use href="#i-play"></use></svg>{{ H.replay }}
+          </button>
+        }
+        <input type="range" class="hp-slider" min="0" [max]="total()" step="1" [value]="shown()" [disabled]="running() || total() < 2"
+          [attr.aria-label]="H.replay" (input)="seek($event)" />
+        <span class="hp-pos mono">{{ H.position(count(shown()), count(total())) }}</span>
+      </div>
+
+      <div class="hp-summary">
+        @if (best(); as b) {
+          <span class="hp-sum-evo">{{ H.bestLine(count(b.id), scoreText(b.score)) }}</span>
+        }
+        @if (randomBest(); as r) {
+          <span class="hp-sum-random">{{ H.randomBestLine(count(r.id), scoreText(r.score)) }}</span>
+        }
+        @if (projectCopy(); as p) {
+          <span class="hp-sum-project">{{ H.projectLine(scoreText(p.score)) }}</span>
+        }
+      </div>
+
+      <div class="hp-charts">
+        <figure class="hp-chart hp-chart-best">
+          <figcaption>{{ H.chartBest(metricName()) }}</figcaption>
+          <div class="hp-plot">
+            <div class="hp-y mono">
+              <span>{{ axis().hi }}</span>
+              <span>{{ axis().lo }}</span>
+            </div>
+            <svg [attr.viewBox]="'0 0 ' + CW + ' ' + CH" preserveAspectRatio="none" role="img" [attr.aria-label]="H.chartBest(metricName())">
+              @if (curves(); as c) {
+                <polyline class="l-random" [attr.points]="c.random" />
+                <polyline class="l-evo" [attr.points]="c.evolution" />
+              }
+            </svg>
+          </div>
+          <div class="hp-legend">
+            <span class="k k-evo">{{ H.legendEvolution }}</span>
+            <span class="k k-random">{{ H.legendRandom }}</span>
+            @if (curves(); as c) {
+              <span class="hp-x">{{ H.axisCopies(count(c.done.evolution), count(c.done.of)) }}</span>
+            }
+          </div>
+        </figure>
+        <figure class="hp-chart hp-chart-gens">
+          <figcaption>{{ H.chartGens }}</figcaption>
+          <svg [attr.viewBox]="'0 0 ' + CW + ' ' + GH" preserveAspectRatio="none" role="img" [attr.aria-label]="H.chartGens">
+            @if (genCurves(); as g) {
+              <polyline class="l-random" [attr.points]="g.random" />
+              <polyline class="l-mean" [attr.points]="g.mean" />
+              <polyline class="l-evo" [attr.points]="g.best" />
+            }
+          </svg>
+          <div class="hp-legend">
+            <span class="k k-evo">{{ H.legendBest }}</span>
+            <span class="k k-mean">{{ H.legendMean }}</span>
+            <span class="k k-random">{{ H.legendRandom }}</span>
+            @if (genCurves(); as g) {
+              <span class="hp-x">{{ H.axisGens(count(g.count), count(j.budget.generations)) }}</span>
+            }
+          </div>
+        </figure>
+      </div>
+
+      <section class="hp-gen">
+        <div class="hp-h">{{ H.generation(count(view().generation + 1), count(j.budget.generations)) }}</div>
+        <div class="hp-cards">
+          @for (c of cards(); track c.id) {
+            <button type="button" class="hp-card" [attr.data-copy]="c.id" [class.best]="c.best" [class.elite]="c.elite" [class.training]="c.training"
+              [class.sel]="lineage()?.copy === c.id" [class.bad]="c.status === 'failed' || c.status === 'broke_down'" [disabled]="c.training"
+              (click)="select(c.id)">
+              <span class="hp-card-h">
+                <b>{{ H.copyN(count(c.id)) }}</b>
+                <span class="hp-op">{{ opText(c.op, c.parents) }}</span>
+                @if (c.best) {
+                  <span class="hp-badge best">{{ H.bestBadge }}</span>
+                }
+                @if (c.elite) {
+                  <span class="hp-badge">{{ H.eliteBadge }}</span>
+                }
+              </span>
+              <span class="hp-vals">
+                @for (v of c.values; track v.key) {
+                  <span class="hp-val" [class.mut]="v.changed"><i>{{ v.label }}</i> {{ v.text }}</span>
+                }
+              </span>
+              <span class="hp-score">
+                @if (c.training) {
+                  <span class="hp-prog"><span [style.width.%]="(c.progress ?? 0) * 100"></span></span>
+                  <span class="hp-st">{{ H.training }}</span>
+                } @else {
+                  <b class="mono">{{ c.score }}</b>
+                  <span class="hp-scorebar"><span [style.width.%]="c.bar * 100"></span></span>
+                  @if (c.status && c.status !== 'trained') {
+                    <span class="hp-st">{{ H.status[c.status] }}</span>
+                  }
+                }
+              </span>
+            </button>
+          }
+        </div>
+        @if (randomLine(); as r) {
+          <p class="f-help hp-random-line">
+            {{ H.randomTrained(count(r.trained), r.of == null ? '…' : count(r.of)) }}
+            @if (r.training) {
+              · {{ H.randomTraining }}
+            }
+            @if (r.best != null) {
+              · {{ H.randomBestLine(count(r.best), r.score) }}
+            }
+          </p>
+        }
+      </section>
+
+      @if (lineage(); as L) {
+        <section class="hp-lineage">
+          <div class="hp-h">{{ H.lineage(count(L.copy)) }}</div>
+          <p class="f-help">{{ H.lineageHelp }}</p>
+          <table class="hp-lin-table">
+            <tbody>
+              @for (x of L.knobs; track x.key) {
+                <tr [attr.data-key]="x.key">
+                  <td>{{ kindLabel(x.key) }}</td>
+                  <td class="mono">{{ valueOfKey(x.key, x.value) }}</td>
+                  <td class="hp-how">{{ howText(x.how, x.from) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          <div class="hp-anc">
+            <span class="f-label">{{ H.ancestors }}</span>
+            @if (!L.ancestors.length) {
+              <span class="f-help hp-no-anc">{{ H.noAncestors }}</span>
+            }
+            @for (g of L.ancestors; track g.generation) {
+              <div class="hp-anc-row">
+                <span class="hp-anc-g">{{ H.genShort(count(g.generation + 1)) }}</span>
+                @for (id of g.ids; track id) {
+                  <button type="button" class="hp-chip" (click)="select(id)">{{ H.copyN(count(id)) }}</button>
+                }
+              </div>
+            }
+          </div>
+        </section>
+      }
+
+      <section class="hp-journal">
+        <div class="hp-h">{{ H.journal }}</div>
+        <div class="hp-table-wrap">
+          <table class="hp-table">
+            <thead>
+              <tr>
+                <th>{{ H.head.id }}</th>
+                <th>{{ H.head.search }}</th>
+                <th>{{ H.head.generation }}</th>
+                <th>{{ H.head.op }}</th>
+                @for (k of columns(); track k.key) {
+                  <th>{{ shortOf(k.key) }}</th>
+                }
+                <th>{{ H.head.score }}</th>
+                <th>{{ H.head.train }}</th>
+                <th>{{ H.head.seconds }}</th>
+                <th>{{ H.head.status }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (c of rows(); track c.id) {
+                <tr [attr.data-copy]="c.id" [class.sel]="lineage()?.copy === c.id" [class.best]="c.id === best()?.id" (click)="select(c.id)">
+                  <td class="mono">{{ c.id }}</td>
+                  <td>{{ H.search[c.search] }}</td>
+                  <td class="mono">{{ c.generation + 1 }}</td>
+                  <td>{{ opText(c.op, c.parents) }}</td>
+                  @for (k of columns(); track k.key) {
+                    <td class="mono" [class.mut]="c.changed.includes(k.key)">{{ cellOf(c, k.key) }}</td>
+                  }
+                  <td class="mono">{{ scoreText(c.score) }}</td>
+                  <td class="mono">{{ scoreText(c.train_score) }}</td>
+                  <td class="mono">{{ secText(c.seconds) }}</td>
+                  <td>{{ H.status[c.status] }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    } @else {
+      <div class="hp-empty">
+        <p>{{ H.empty }}</p>
+      </div>
+    }
+  </div>
+</div>

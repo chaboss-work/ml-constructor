@@ -71,6 +71,7 @@
   <!-- Stage 25: Try it -->
   <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="4" /><circle cx="12" cy="12" r="0.8" /></symbol>
   <symbol id="i-grow" viewBox="0 0 24 24"><path d="M12 14l-6-5M12 14l6-4M12 14l-1 6M6 9l-2-4M18 10l3-3" /><circle cx="12" cy="14" r="2.2" /><circle cx="6" cy="9" r="1.7" /><circle cx="18" cy="10" r="1.7" /><circle cx="11" cy="20.5" r="1.5" /><circle cx="4" cy="4.6" r="1.1" /><circle cx="21" cy="6.6" r="1.1" /></symbol>
+  <symbol id="i-dna" viewBox="0 0 24 24"><path d="M7 3c0 5 10 4 10 9s-10 4-10 9M17 3c0 5-10 4-10 9s10 4 10 9" /><path d="M8.6 6.5h6.8M9.4 9.4h5.2M9.4 14.6h5.2M8.6 17.5h6.8" /></symbol>
 </svg>
 
 <!-- ====================================================== the top bar -->
@@ -143,6 +144,9 @@
   <div class="tb-grow">
     <button type="button" class="btn grow-btn" [class.on]="growOpen()" (click)="openGrowing()" [title]="T().grow.openTitle">
       <svg class="ico"><use href="#i-grow"></use></svg><span class="lbl">{{ T().grow.open }}</span>
+    </button>
+    <button type="button" class="btn hy-btn" [class.on]="hybridsOpen()" (click)="openHybrids()" [title]="T().hybrids.openTitle">
+      <svg class="ico"><use href="#i-dna"></use></svg><span class="lbl">{{ T().hybrids.open }}</span>
     </button>
   </div>
   <div class="tb-run">
@@ -1104,7 +1108,7 @@
                     [title]="v === optimizerInfo()?.decay ? T().train.decayOwn(numText(v)) : numText(v)" (click)="setWeightDecay(v)">{{ v | number: '1.0-4' : loc() }}</button>
                 }
                 @if (!DECAY_CHOICES.includes(weightDecay())) {
-                  <button type="button" class="on">{{ weightDecay() | number: '1.0-4' : loc() }}</button>
+                  <button type="button" class="on decay-own" [title]="decayText(weightDecay())">{{ decayText(weightDecay()) }}</button>
                 }
               </div>
               <span class="f-help">{{ T().train.decayHelp }}</span>
@@ -2119,6 +2123,23 @@
         <mlc-growing-panel [T]="T()" [lang]="lang()" [catalog]="growCatalog()" [saved]="projectGrowing()" [project]="growSpec()"
           [datasetName]="growDataset()" [imageData]="growImages()" [savedSettings]="projectGrowSettings()"
           (settingsChange)="projectGrowSettings.set($event)" (kept)="keepGrowing($event)" (closed)="closeGrowing()" />
+      </div>
+    </div>
+  </div>
+}
+
+<!-- ============ Stage 35: Hybrids — evolution tunes how the network trains ============ -->
+@if (hybridsOpen()) {
+  <div class="overlay" (click)="closeHybrids()">
+    <div class="sheet sheet-hybrids" (click)="$event.stopPropagation()">
+      <div class="sheet-h">
+        <span><svg class="ico"><use href="#i-dna"></use></svg>{{ T().hybrids.title }}</span>
+        <button type="button" class="btn ghost sm icon hy-close" [title]="T().hybrids.close" (click)="closeHybrids()"><svg class="ico"><use href="#i-x"></use></svg></button>
+      </div>
+      <div class="sheet-body">
+        <mlc-hybrids-panel [T]="T()" [lang]="lang()" [project]="hybridsSpec()" [optimizers]="optimizers()" [savedSettings]="projectHybridSettings()"
+          [savedJournal]="projectHybrids()" (settingsChange)="projectHybridSettings.set($event)" (journalChange)="keepHybrids($event)"
+          (apply)="applyHybrid($event)" (undoApply)="undo()" (closed)="closeHybrids()" />
       </div>
     </div>
   </div>

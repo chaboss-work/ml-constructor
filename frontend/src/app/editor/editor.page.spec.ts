@@ -5,7 +5,7 @@
 // Run:  node node_modules/@angular/cli/bin/ng.js test --watch=false
 import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { HttpRequest, HttpResponse } from '@angular/common/http';
 
@@ -16,6 +16,10 @@ import { copyFragment, snap } from '../core/graph-edit';
 import { GraphSpec, LayerInfo, OptimizerInfo, ParamDef } from '../core/graph.models';
 import { fromProjectFile, toProjectFile, type EditorSnapshot } from '../core/project';
 import type { GrowCatalog, GrowEvent, GrowMeta, GrowRequestBody, GrowResult, GrowSaved, GrowSetting, GrowSettings, GrowSnap } from '../core/growing';
+import {
+  applyEvent, applyFinalEvent, type EvolveEvent, type EvolveRequestBody, type FinalEvent, type FinalRequestBody, type FinalState, type HybridState,
+} from '../core/hybrids';
+import { T_COPIES, T_DATA, T_PLAN, finalEvents, searchEvents } from '../core/hybrids.testing';
 import { EditorPage } from './editor.page';
 
 const P = (name: string, type: ParamDef['type'], dflt: unknown, extra: Partial<ParamDef> = {}): ParamDef => ({
@@ -152,6 +156,64 @@ class FakeApi {
   growExport(req: GrowRequestBody) {
     this.growExported.push(structuredClone(req));
     return of({ ok: true, language: 'python', filename: 'growing_gng_ring.py', code: 'print("grown")\n' });
+  }
+
+  /** Stage 35 — what POST /evolve/plan and /evolve/stream were sent; a plan refused; a search that waits to be
+   * stopped (after the sixth copy starts training, or between two copies: after the first generation); a search
+   * that breaks off (after the third copy) */
+  evolvePlanned: EvolveRequestBody[] = [];
+  evolved: EvolveRequestBody[] = [];
+  evolveRefusal: string | null = null;
+  evolveHold = false;
+  evolveGap = false;
+  evolveBreak: string | null = null;
+  /** the project keeps no test part */
+  planNoTest = false;
+  evolvePlan(req: EvolveRequestBody) {
+    this.evolvePlanned.push(structuredClone(req));
+    if (this.evolveRefusal) return throwError(() => ({ status: 422, error: { detail: this.evolveRefusal } }));
+    const drops = req.project.nodes.filter((n) => n.type === 'Dropout').map((n) => n.id);
+    const fc1 = req.project.nodes.find((n) => n.id === 'fc1')?.params['out_features'];
+    const width = typeof fc1 === 'number' ? fc1 : 16; // a wider network has more parameters
+    return of({
+      ...structuredClone(T_PLAN), total_params: T_PLAN.total_params + (width - 16) * 10, knobs: T_PLAN.knobs.filter((k) => !k.node || drops.includes(k.node)),
+      fractions: { ...T_PLAN.fractions, test: this.planNoTest ? 0 : T_PLAN.fractions.test },
+    });
+  }
+  async evolveStream(req: EvolveRequestBody, onEvent: (e: EvolveEvent) => void, signal?: AbortSignal): Promise<void> {
+    this.evolved.push(structuredClone(req));
+    let events = searchEvents(this.evolveHold ? 5 : null);
+    if (this.evolveBreak) events = events.slice(0, events.findIndex((x) => x.type === 'copy' && x.copy.id === 2) + 1);
+    if (this.evolveGap) events = events.slice(0, events.findIndex((x) => x.type === 'generation') + 1);
+    for (const e of events) onEvent(structuredClone(e));
+    if (this.evolveBreak) onEvent({ type: 'error', detail: this.evolveBreak });
+    else if (this.evolveHold || this.evolveGap) {
+      await new Promise<void>((_, reject) => signal?.addEventListener('abort', () => reject(new DOMException('stopped', 'AbortError'))));
+    }
+  }
+
+  /** Stage 35 — the final check: what POST /evolve/final was sent; a check refused; one that waits to be stopped (the
+   * fifth network training); one that breaks off (after the third network) */
+  finals: FinalRequestBody[] = [];
+  finalRefusal: string | null = null;
+  finalHold = false;
+  finalBreak: string | null = null;
+  async evolveFinal(req: FinalRequestBody, onEvent: (e: FinalEvent) => void, signal?: AbortSignal): Promise<void> {
+    this.finals.push(structuredClone(req));
+    if (this.finalRefusal) throw { status: 422, detail: this.finalRefusal };
+    let events = finalEvents(this.finalHold ? 4 : null);
+    if (this.finalBreak) events = events.slice(0, events.findIndex((x) => x.type === 'result' && x.contender === 'random') + 1);
+    for (const e of events) onEvent(structuredClone(e));
+    if (this.finalBreak) onEvent({ type: 'error', detail: this.finalBreak });
+    else if (this.finalHold) {
+      await new Promise<void>((_, reject) => signal?.addEventListener('abort', () => reject(new DOMException('stopped', 'AbortError'))));
+    }
+  }
+  /** what "Export .py" was sent */
+  exportedPy: GraphSpec[] = [];
+  exportPytorch(spec: GraphSpec) {
+    this.exportedPy.push(structuredClone(spec));
+    return of({ ok: true, language: 'python', filename: 'model.py', code: '# the network\n' });
   }
 
   diagnosed: GraphSpec[] = [];
@@ -2351,8 +2413,12 @@ describe('optimizers and hint cards (Stage 31 addition)', () => {
     button('0.1', decay()).click();
     await settle();
     expect(page().toSpec().train.weight_decay).toBe(0.1);
+    ed.setWeightDecay(0.0000217); // a value outside the choices (one the Hybrids search found): every digit, not a rounded 0
+    await settle();
+    expect([text('.seg button.on', decay()), host.querySelector('.decay-own')?.getAttribute('title')]).toEqual(['0.0000217', '0.0000217']);
     button('0', decay()).click();
     await settle();
+    expect(host.querySelector('.decay-own')).toBeNull();
     expect(page().toSpec().train.weight_decay).toBe(0); // a 0 is said, AdamW would take 0.01 otherwise
     const file = toProjectFile(page().snapshot());
     expect([file.train.optimizer, file.train.weight_decay]).toEqual(['adamw', 0]);
@@ -3171,5 +3237,470 @@ describe('the fix-ups of 08.12: the inputs of a growing network, settings kept a
     }
     expect(asked).toContain('Replace your table with a copy of');
     expect(api.copied.length).toBe(1); // not asked again: you said no
+  });
+});
+
+describe('Hybrids: evolution tunes how the network trains (Stage 35)', () => {
+  type Snap = { snapshot(): EditorSnapshot; applySnapshot(s: EditorSnapshot): void };
+  const page = () => ed as unknown as Snap;
+  const text = (sel: string, scope: ParentNode = host) => (scope.querySelector(sel)?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const texts = (sel: string, scope: ParentNode = host) =>
+    [...scope.querySelectorAll(sel)].map((e) => (e.textContent ?? '').replace(/\s+/g, ' ').trim());
+  const btn = (sel: string) => host.querySelector(sel) as HTMLButtonElement;
+  const cards = () => [...host.querySelectorAll('.hp-card')].map((c) => c.getAttribute('data-copy'));
+  const rows = () => host.querySelectorAll('.hp-table tbody tr').length;
+  function change(sel: string, v: string): HTMLInputElement {
+    const el = host.querySelector(sel) as HTMLInputElement;
+    el.value = v;
+    el.dispatchEvent(new Event('change'));
+    return el;
+  }
+  function tick(sel: string, on: boolean): void {
+    const el = host.querySelector(sel) as HTMLInputElement;
+    el.checked = on;
+    el.dispatchEvent(new Event('change'));
+  }
+  /** a small network with a Dropout: what the search can tune */
+  async function withDropout(): Promise<void> {
+    const s = page().snapshot();
+    page().applySnapshot({
+      ...s,
+      nodes: [
+        { id: 'in', type: 'Input', x: 40, y: 20, params: { shape: [8] } },
+        { id: 'fc1', type: 'Linear', x: 40, y: 120, params: { out_features: 16, bias: true } },
+        { id: 'act', type: 'ReLU', x: 40, y: 220, params: {} },
+        { id: 'drop', type: 'Dropout', x: 40, y: 320, params: { p: 0.3 } },
+        { id: 'fc2', type: 'Linear', x: 40, y: 420, params: { out_features: 4, bias: true } },
+        { id: 'out', type: 'Output', x: 40, y: 520, params: {} },
+      ],
+      edges: [
+        { source: 'in', target: 'fc1' },
+        { source: 'fc1', target: 'act' },
+        { source: 'act', target: 'drop' },
+        { source: 'drop', target: 'fc2' },
+        { source: 'fc2', target: 'out' },
+      ],
+    });
+    await settle();
+  }
+  async function open(): Promise<void> {
+    btn('.hy-btn').click();
+    await settle();
+    await settle();
+  }
+  async function small(): Promise<void> {
+    change('.hp-population', '3');
+    change('.hp-generations', '2');
+    change('.hp-elite', '1');
+    await settle();
+  }
+
+  it('opens from the top bar: what is tuned (a Dropout too), the budget, the honesty; the search; Apply is one undo step', async () => {
+    await withDropout();
+    await open();
+    expect(text('.sheet-hybrids .sheet-h')).toBe('Hybrids: evolution tunes the training');
+    expect(api.evolvePlanned.map((r) => r.knobs)).toEqual([[]]); // the plan: every knob as the backend has it
+    expect(texts('.hp-knob .hp-lab')).toEqual(['Learning rate', 'Batch size', 'Optimizer', 'Weight decay', 'Dropout: drop probability']);
+    expect(text('.hp-knob[data-key="dropout:drop"] .hp-node')).toBe('drop');
+    expect(text('.hp-knob[data-key="lr"] .hp-in-project')).toBe('In the project: 0.01');
+    expect(text('.hp-knob[data-key="weight_decay"] .hp-in-project')).toBe('In the project: none');
+    expect(text('.hp-knob[data-key="batch_size"] .hp-powers')).toBe('Tried: 16, 32, 64, 128, 256, 512');
+    expect(text('.hp-knob[data-key="lr"] .hp-limits')).toBe('Can be set from 0.000001 to 10');
+    expect(texts('.hp-knob[data-key="optimizer"] .hp-opt').slice(0, 4)).toEqual(['SGD', 'momentum', 'nesterov', 'Adam']);
+    expect(text('.hp-planned')).toBe('Copies to train: the evolution 38, the random search 38, in all 75 (the copy with the project’s settings is shared).');
+    expect(text('.hp-split-plan')).toContain('(«Check on new data», 20% of the rows)');
+    expect(text('.hp-score-by')).toBe('Each copy is judged by its accuracy on the validation part.');
+    expect(text('.hp-empty')).toContain('press «Start the search»');
+    await small();
+    tick('.hp-knob[data-key="optimizer"] .hp-on', false);
+    await settle();
+    expect(text('.hp-planned')).toContain('the evolution 5, the random search 5, in all 9');
+    expect(host.querySelector('.hp-knob[data-key="optimizer"] .hp-opts')).toBeNull();
+    btn('.hp-start').click();
+    await settle();
+    await settle();
+    expect(api.evolved.length).toBe(1);
+    expect(api.evolved[0]).toMatchObject({ population: 3, generations: 2, elite: 1, knobs: [{ key: 'optimizer', on: false }], seed: 0 });
+    expect(api.evolved[0].project.nodes.map((n) => n.id)).toEqual(['in', 'fc1', 'act', 'drop', 'fc2', 'out']);
+    // the search as it ended: the best of both searches, the last generation as cards, the journal
+    expect(text('.hp-status')).toBe('Done in 1.2 s');
+    expect(texts('.hp-summary span')).toEqual(['The evolution’s best: #5 — 88.0%', 'the random search’s best: #8 — 86.0%', 'the project’s settings: 80.0%']);
+    expect(text('.hp-gen .hp-h')).toBe('Generation 2 of 2');
+    expect(cards()).toEqual(['1', '5', '6']);
+    expect(host.querySelector('.hp-card[data-copy="5"]')!.classList.contains('best')).toBe(true);
+    expect(text('.hp-card[data-copy="1"] .hp-badge')).toBe('went on');
+    expect(text('.hp-card[data-copy="5"] .hp-op')).toBe('child of #1 and #0');
+    expect(texts('.hp-card[data-copy="5"] .hp-val.mut')).toEqual(['lr 0.006']);
+    expect(text('.hp-random-line')).toBe('Random search in this generation: copies 2 of 2 · the random search’s best: #8 — 86.0%');
+    expect(text('.hp-split-rows')).toBe('Rows: training 280, validation 80, test 40.');
+    expect(rows()).toBe(9);
+    expect(texts('.hp-table tbody tr[data-copy="5"] td')).toEqual(['5', 'evolution', '2', 'child of #1 and #0', '0.006', '32', 'Adam', '0.0001', '0.1', '88.0%', '93.0%', '0.2', 'trained']);
+    expect(host.querySelector('.hp-chart-best .l-evo')!.getAttribute('points')).toMatch(/^0,/);
+    expect(text('.hp-chart-best .hp-x')).toBe('copies trained by each search: 5 of 5');
+    expect(text('.hp-chart-gens .hp-x')).toBe('generations: 2 of 2');
+    // where the winner's settings came from; any copy can be picked
+    expect(text('.hp-lineage .hp-h')).toBe('Lineage of #5');
+    expect(texts('.hp-lineage .hp-how')).toEqual([
+      'changed by a mutation in #5', 'drawn at random in #1', 'the project’s own', 'drawn at random in #1', 'drawn at random in #1',
+    ]);
+    expect(texts('.hp-anc .hp-chip')).toEqual(['#0', '#1']);
+    (host.querySelector('.hp-anc .hp-chip') as HTMLButtonElement).click();
+    await settle();
+    expect([text('.hp-lineage .hp-h'), text('.hp-no-anc')]).toEqual(['Lineage of #0', 'none: a copy of the first generation']);
+    // Apply goes with the copy on show: #0 holds the project's own settings, nothing to apply
+    expect([text('.hp-apply'), btn('.hp-apply').disabled]).toEqual(['Apply the best settings', true]);
+    (host.querySelector('.hp-card[data-copy="5"]') as HTMLElement).click();
+    await settle();
+    expect(text('.hp-lineage .hp-h')).toBe('Lineage of #5');
+    // the project keeps the window's settings and the journal
+    expect(page().snapshot().settings?.hybrids).toMatchObject({ population: 3, generations: 2, elite: 1, knobs: { optimizer: { on: false } } });
+    expect(page().snapshot().hybrids?.copies.length).toBe(9);
+    // Apply: the winner's settings in the project, one undo step
+    const before = [ed.lr(), ed.batchSize(), ed.optimizer(), ed.weightDecay(), ed.nodes().find((n) => n.id === 'drop')!.params['p']];
+    expect(text('.hp-apply')).toBe('Apply the settings of #5'); // the copy whose lineage is on show: the evolution's best
+    ed.epochs.set(5); // an edit just before Apply (not recorded yet): a step of its own, not merged with Apply
+    btn('.hp-apply').click();
+    await settle();
+    expect([ed.lr(), ed.batchSize(), ed.optimizer(), ed.weightDecay(), ed.nodes().find((n) => n.id === 'drop')!.params['p']]).toEqual([
+      0.006, 32, 'adam', 0.0001, 0.1,
+    ]);
+    expect([text('.hp-apply'), btn('.hp-apply').disabled]).toEqual(['Applied', true]);
+    expect(text('.hp-applied-note')).toBe('The settings of #5 are in the project now. «Undo» here or Ctrl+Z in the editor takes them back.');
+    btn('.hp-undo-apply').click();
+    await settle();
+    expect([ed.lr(), ed.batchSize(), ed.optimizer(), ed.weightDecay(), ed.nodes().find((n) => n.id === 'drop')!.params['p']]).toEqual(before);
+    expect(ed.epochs()).toBe(5); // only Apply went back
+    expect([text('.hp-apply'), host.querySelector('.hp-undo-apply')]).toEqual(['Apply the settings of #5', null]);
+    // any copy can go into the project: a row of the journal picks it
+    (host.querySelector('.hp-table tbody tr[data-copy="4"]') as HTMLElement).click();
+    await settle();
+    expect([text('.hp-lineage .hp-h'), text('.hp-apply')]).toEqual(['Lineage of #4', 'Apply the settings of #4']);
+    btn('.hp-apply').click();
+    await settle();
+    expect([ed.lr(), ed.batchSize(), ed.optimizer(), ed.nodes().find((n) => n.id === 'drop')!.params['p']]).toEqual([0.02, 128, 'adamw', 0.05]);
+    expect(text('.hp-applied-note')).toContain('The settings of #4 are in the project now.');
+  });
+
+  it('stops in the middle of a copy: what was trained stays, the copy in training as stopped; the project keeps it; Replay', async () => {
+    await withDropout();
+    await open();
+    await small();
+    api.evolveHold = true;
+    btn('.hp-start').click();
+    await settle();
+    await settle();
+    expect(text('.hp-status')).toContain('Copy 6 of 9 · generation 2 of 2');
+    expect(cards()).toEqual(['1', '5']); // the best of the first generation went on; the first child is training
+    expect(host.querySelector('.hp-card[data-copy="5"]')!.classList.contains('training')).toBe(true);
+    expect(text('.hp-card[data-copy="5"] .hp-st')).toBe('training…');
+    // by the copies trained so far (0.10…0.14 s): 0.12 s a copy, 1.08 s for all nine
+    expect(text('.hp-estimate')).toBe('A copy trains in about 0.1 s; the whole search takes about 1.1 s.');
+    expect([btn('.hp-apply').disabled, btn('.hp-play').disabled, btn('.hp-csv').disabled]).toEqual([true, true, true]);
+    btn('.hp-stop').click();
+    await settle();
+    await settle();
+    expect(text('.hp-status')).toBe('Stopped: copies trained — 5 of 9');
+    expect(rows()).toBe(6);
+    expect(text('.hp-table tbody tr[data-copy="5"] td:last-child')).toBe('stopped');
+    expect(page().snapshot().hybrids?.copies.map((c) => c.status)).toEqual(['trained', 'trained', 'trained', 'trained', 'trained', 'stopped']);
+    expect([text('.hp-apply'), btn('.hp-apply').disabled]).toEqual(['Apply the settings of #1', false]); // the best so far
+    // saved and opened again: the journal comes back with the project
+    const file = toProjectFile(page().snapshot());
+    ed.closeHybrids();
+    await settle();
+    page().applySnapshot(fromProjectFile(JSON.parse(JSON.stringify(file))));
+    await settle();
+    expect(page().snapshot().hybrids?.copies.length).toBe(6);
+    await open();
+    expect(text('.hp-saved-note')).toBe('The journal of the project’s last search. Replay it, or start a new search.');
+    expect((host.querySelector('.hp-population') as HTMLInputElement).value).toBe('3');
+    // Replay: the same view at an earlier moment
+    const slider = host.querySelector('.hp-slider') as HTMLInputElement;
+    expect([slider.max, slider.value]).toEqual(['6', '6']);
+    slider.value = '2';
+    slider.dispatchEvent(new Event('input'));
+    await settle();
+    expect([text('.hp-pos'), text('.hp-gen .hp-h'), rows()]).toEqual(['2 of 6', 'Generation 1 of 2', 2]);
+    expect(cards()).toEqual(['0', '1']);
+    btn('.hp-play').click();
+    await new Promise((r) => setTimeout(r, 1400));
+    await settle();
+    expect([text('.hp-pos'), text('.hp-play'), rows()]).toEqual(['6 of 6', 'Replay the search', 6]);
+  });
+
+  it('says what stands in the way: no Input, a refused project, a range with nothing to try, nothing ticked, a search that broke off', async () => {
+    await withDropout();
+    const s = page().snapshot();
+    page().applySnapshot({ ...s, nodes: s.nodes.filter((n) => n.type !== 'Input'), edges: s.edges.filter((e) => e.source !== 'in') });
+    await settle();
+    await open();
+    expect(text('.hp-no-project')).toBe('Put an Input into the graph first: the search trains copies of the project’s network.');
+    expect([btn('.hp-start').disabled, api.evolvePlanned.length]).toEqual([true, 0]);
+    ed.closeHybrids();
+    page().applySnapshot(s);
+    await settle();
+    api.evolveRefusal = 'the search compares the copies on rows they never trained on: set «Check on new data» above 0 % and start again';
+    await open();
+    expect([text('.hp-plan-error'), btn('.hp-start').disabled]).toEqual([api.evolveRefusal, true]);
+    ed.closeHybrids();
+    await settle();
+    api.evolveRefusal = null;
+    await open();
+    expect(btn('.hp-start').disabled).toBe(false);
+    change('.hp-knob[data-key="batch_size"] .hp-hi', '1000');
+    expect(change('.hp-knob[data-key="batch_size"] .hp-lo', '600').value).toBe('600');
+    await settle();
+    expect([text('.hp-knob[data-key="batch_size"] .hp-bad'), btn('.hp-start').disabled]).toEqual(['No power of two in this range: nothing to try', true]);
+    expect(change('.hp-knob[data-key="lr"] .hp-hi', '50').value).toBe('10'); // as far as it may go
+    for (const k of ['lr', 'batch_size', 'optimizer', 'weight_decay', 'dropout:drop']) tick(`.hp-knob[data-key="${k}"] .hp-on`, false);
+    await settle();
+    expect(btn('.hp-start').disabled).toBe(true); // nothing to tune
+    btn('.hp-reset').click();
+    await settle();
+    expect([btn('.hp-start').disabled, text('.hp-undo-reset')]).toEqual([false, 'Undo the reset']);
+    btn('.hp-undo-reset').click();
+    await settle();
+    expect(btn('.hp-start').disabled).toBe(true);
+    btn('.hp-reset').click();
+    await settle();
+    api.evolveBreak = 'out of memory';
+    btn('.hp-start').click();
+    await settle();
+    await settle();
+    expect([text('.hp-error'), text('.hp-status'), rows()]).toEqual(['The search broke off: out of memory', 'Stopped: copies trained — 3 of 9', 3]);
+  });
+
+  it('between two copies tells the generation the next copy belongs to', async () => {
+    await withDropout();
+    await open();
+    await small();
+    api.evolveGap = true; // the first generation is done, the next copy has not started
+    btn('.hp-start').click();
+    await settle();
+    await settle();
+    expect(text('.hp-status')).toBe('Copy 6 of 9 · generation 2 of 2 · about 0.5 s left');
+    btn('.hp-stop').click();
+    await settle();
+    await settle();
+    expect([text('.hp-status'), rows()]).toEqual(['Stopped: copies trained — 5 of 9', 5]);
+  });
+
+  it('when the project’s own settings come out best of the evolution, points at a better copy of the random search', async () => {
+    await withDropout();
+    const st = searchEvents().reduce<HybridState>((s, e) => applyEvent(s, e), { journal: null, live: null });
+    const low: Record<number, number> = { 1: 0.75, 2: 0.7, 5: 0.78, 6: 0.74 }; // the evolution's own copies, below the project's 0.8
+    const journal = { ...st.journal!, copies: st.journal!.copies.map((c) => (c.id in low ? { ...c, score: low[c.id] } : c)) };
+    page().applySnapshot({ ...page().snapshot(), hybrids: journal });
+    await settle();
+    await open();
+    expect(text('.hp-project-best')).toBe('The evolution found nothing better than the project’s own settings, but the random search did: #8, 86.0%. Pick #8');
+    expect([text('.hp-apply'), btn('.hp-apply').disabled]).toEqual(['Apply the best settings', true]);
+    btn('.hp-pick').click();
+    await settle();
+    expect([text('.hp-lineage .hp-h'), host.querySelector('.hp-project-best'), text('.hp-apply'), btn('.hp-apply').disabled]).toEqual([
+      'Lineage of #8', null, 'Apply the settings of #8', false,
+    ]);
+    btn('.hp-apply').click();
+    await settle();
+    expect([ed.lr(), ed.batchSize(), ed.nodes().find((n) => n.id === 'drop')!.params['p']]).toEqual([0.008, 64, 0.15]);
+  });
+
+  it('checks on the test once, at the end: the three settings trained anew on new seeds, the table, the verdicts; kept; .py', async () => {
+    await withDropout();
+    await open();
+    await small();
+    expect([host.querySelector('.hp-final-sec'), btn('.hp-final').disabled]).toEqual([null, true]); // no search yet
+    btn('.hp-start').click();
+    await settle();
+    await settle();
+    expect([text('.hp-final'), btn('.hp-final').disabled]).toEqual(['Final check on the test', false]);
+    // «Apply» first: the project's own settings are the winner's now — the check still starts from the search's
+    btn('.hp-apply').click();
+    await settle();
+    btn('.hp-final').click();
+    await settle();
+    await settle();
+    expect(api.finals.length).toBe(1);
+    const req = api.finals[0];
+    expect([req.baseline, req.evolution, req.random, req.seeds, req.seed, req.data]).toEqual([
+      T_COPIES[0].genome, T_COPIES[5].genome, T_COPIES[8].genome, 3, 0, T_DATA,
+    ]);
+    expect(req.project.train.lr).toBe(0.006); // the project as it is now
+    expect([text('.hp-final-sec .hp-h'), text('.hp-final-status')]).toEqual(['Final check on the test', 'Checked in 1.8 s']);
+    expect(text('.hp-final-how')).toBe(
+      'Each network trained anew with the project’s budget (epochs: 2), on new seeds (3): a seed changes the starting weights and the order of the batches; the rows and the split stay the search’s. Scored on the test rows the search never read (rows: 40).',
+    );
+    expect(texts('.hp-final-table th')).toEqual(['', 'Seed 1', 'Seed 2', 'Seed 3', 'Mean', 'Spread']);
+    expect(host.querySelectorAll('.hp-final-table th')[1].getAttribute('title')).toBe('the seed: 11');
+    expect(texts('.hp-final-table tr[data-contender="project"] td')).toEqual(['The project’s settings', '80.0%', '82.0%', '81.0%', '81.0%', '2.0 pp']);
+    expect(texts('.hp-final-table tr[data-contender="evolution"] td')).toEqual(['The evolution’s best, #5', '86.0%', '87.0%', '85.0%', '86.0%', '2.0 pp']);
+    expect(texts('.hp-final-table tr[data-contender="random"] td')).toEqual(['The random search’s best, #8', '83.0%', '85.0%', '82.0%', '83.3%', '3.0 pp']);
+    expect(texts('.hp-verdict')).toEqual([
+      'The evolution (#5) beats the project on the test: +5.0 points on average, more than the spread between the seeds (2.0 points).',
+      'The random search (#8) and the project are within the spread between the seeds: the difference (+2.3 points) is not more than 3.0 points — it may be the luck of a seed.',
+      'The evolution (#5) and the random search (#8) are within the spread between the seeds: the difference (+2.7 points) is not more than 3.0 points — it may be the luck of a seed.',
+    ]);
+    expect(host.querySelector('.hp-verdict')!.getAttribute('data-verdict')).toBe('better');
+    expect(text('.hp-final-once')).toContain('The test rows are opened once, at the end.');
+    expect(text('.hp-final')).toBe('Check on the test again');
+    // the project keeps the check with the journal: saved and opened again, the same table
+    expect(page().snapshot().hybrids?.final).toMatchObject({ finished: true, seeds: [11, 22, 33], copies: { evolution: 5, random: 8 } });
+    const file = toProjectFile(page().snapshot());
+    ed.closeHybrids();
+    await settle();
+    page().applySnapshot(fromProjectFile(JSON.parse(JSON.stringify(file))));
+    await settle();
+    await open();
+    expect([text('.hp-final-status'), texts('.hp-verdict').length, texts('.hp-final-table tr[data-contender="random"] td')[4]]).toEqual([
+      'Checked in 1.8 s', 3, '83.3%',
+    ]);
+    // Export .py: the network with the settings of the copy on show, as a file
+    (host.querySelector('.hp-table tbody tr[data-copy="4"]') as HTMLElement).click();
+    await settle();
+    expect(btn('.hp-py').getAttribute('title')).toContain('The network with the settings of #4 as a PyTorch file');
+    const saved: { name: string; blob: Blob }[] = [];
+    const url = URL as unknown as { createObjectURL?: (b: Blob) => string; revokeObjectURL?: (u: string) => void };
+    const keep = { create: url.createObjectURL, revoke: url.revokeObjectURL, click: HTMLAnchorElement.prototype.click };
+    let last: Blob | null = null;
+    url.createObjectURL = (b: Blob) => ((last = b), 'blob:test');
+    url.revokeObjectURL = () => undefined;
+    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+      saved.push({ name: this.download, blob: last! });
+    };
+    try {
+      btn('.hp-py').click();
+      await settle();
+      await new Promise((r) => setTimeout(r, 5));
+    } finally {
+      url.createObjectURL = keep.create;
+      url.revokeObjectURL = keep.revoke;
+      HTMLAnchorElement.prototype.click = keep.click;
+    }
+    const sent = api.exportedPy[0];
+    expect([sent.train.lr, sent.train.batch_size, sent.train.optimizer, sent.train.weight_decay, sent.nodes.find((n) => n.id === 'drop')!.params['p']]).toEqual([
+      0.02, 128, 'adamw', 0, 0.05,
+    ]);
+    expect(saved.map((s) => s.name)).toEqual(['model-hybrid-4.py']);
+    expect(await saved[0].blob.text()).toBe('# the network\n');
+    expect(ed.lr()).toBe(0.006); // the project itself is not touched
+  });
+
+  it('stops the final check halfway: the networks trained stay, kept with the project; a refused check, one that broke off', async () => {
+    await withDropout();
+    await open();
+    await small();
+    btn('.hp-start').click();
+    await settle();
+    await settle();
+    api.finalHold = true;
+    btn('.hp-final').click();
+    await settle();
+    await settle();
+    expect(text('.hp-final-status')).toBe('Network 5 of 9 · seed 2 of 3 · about 1 s left');
+    expect(texts('.hp-final-table tr[data-contender="evolution"] td').slice(1, 4)).toEqual(['86.0%', '…', '']);
+    expect([btn('.hp-start').disabled, btn('.hp-apply').disabled, host.querySelector('.hp-final')]).toEqual([true, true, null]);
+    btn('.hp-final-stop').click();
+    await settle();
+    await settle();
+    expect(text('.hp-final-status')).toBe('Stopped: networks trained — 4 of 9');
+    expect(texts('.hp-final-table tr[data-contender="project"] td')).toEqual(['The project’s settings', '80.0%', '82.0%', '', '81.0%', '2.0 pp']);
+    expect(texts('.hp-final-table tr[data-contender="evolution"] td').slice(1)).toEqual(['86.0%', '', '', '86.0%', '—']);
+    expect(texts('.hp-verdict')).toEqual([]);
+    expect(page().snapshot().hybrids?.final?.finished).toBe(false);
+    expect(page().snapshot().hybrids?.final?.contenders.map((c) => c.results.length)).toEqual([2, 1, 1]);
+    expect([text('.hp-final'), btn('.hp-final').disabled, btn('.hp-start').disabled]).toEqual(['Check on the test again', false, false]);
+    // refused before it starts: the check on show stays
+    api.finalHold = false;
+    api.finalRefusal = 'there is no test part to check on';
+    btn('.hp-final').click();
+    await settle();
+    await settle();
+    expect([text('.hp-final-error'), text('.hp-final-status')]).toEqual([
+      'The final check did not start: there is no test part to check on', 'Stopped: networks trained — 4 of 9',
+    ]);
+    // broke off after the third network
+    api.finalRefusal = null;
+    api.finalBreak = 'out of memory';
+    btn('.hp-final').click();
+    await settle();
+    await settle();
+    expect([text('.hp-final-error'), text('.hp-final-status')]).toEqual(['The final check broke off: out of memory', 'Stopped: networks trained — 3 of 9']);
+    expect(page().snapshot().hybrids?.final?.contenders.map((c) => c.results.length)).toEqual([1, 1, 1]);
+    // the window closed in the middle of a check: it stops, the project keeps the networks trained so far
+    api.finalBreak = null;
+    api.finalHold = true;
+    btn('.hp-final').click();
+    await settle();
+    await settle();
+    ed.closeHybrids();
+    await settle();
+    await settle();
+    expect(page().snapshot().hybrids?.final?.contenders.map((c) => c.results.length)).toEqual([2, 1, 1]);
+  });
+
+  it('warns when the network changed since the search; a contestant with the very settings of another says so', async () => {
+    await withDropout();
+    await open();
+    await small();
+    btn('.hp-start').click();
+    await settle();
+    await settle();
+    expect(host.querySelector('.hp-graph-changed')).toBeNull();
+    api.planNoTest = true; // the project keeps no test part any more: nothing to check on
+    ed.nodes.update((ns) => ns.map((n) => (n.id === 'fc1' ? { ...n, params: { ...n.params, out_features: 32 } } : n)));
+    await settle();
+    await settle();
+    expect(text('.hp-graph-changed')).toBe('The network changed since the search (parameters: 210 then, 370 now): the check trains the network as it is now.');
+    expect(btn('.hp-final').disabled).toBe(true);
+    // a check kept by the project where the evolution's best was the project's own copy: its numbers, nothing trained
+    const fin = finalEvents().reduce<FinalState>((s, e) => applyFinalEvent(s, e, { evolution: 0, random: 8 }), { final: null, live: null }).final!;
+    const own = fin.contenders[0];
+    fin.contenders[1] = {
+      ...own, name: 'evolution', same_as: 'project', results: own.results.map((r) => ({ ...r, contender: 'evolution' as const, same_as: 'project' as const, seconds: 0 })),
+    };
+    fin.verdicts = [{ a: 'evolution', b: 'project', seeds: 3, gap: null, margin: null, verdict: 'same' }];
+    ed.closeHybrids();
+    await settle();
+    page().applySnapshot({ ...page().snapshot(), hybrids: { ...page().snapshot().hybrids!, final: fin } });
+    await settle();
+    await open();
+    expect(text('.hp-final-table tr[data-contender="evolution"] .hp-final-same')).toBe('the very settings of the project: not trained again');
+    expect(texts('.hp-final-table tr[data-contender="evolution"] td').slice(1)).toEqual(['80.0%', '82.0%', '81.0%', '81.0%', '2.0 pp']);
+    expect(texts('.hp-verdict')).toEqual(['The evolution (#0) has the very settings of the project: the same network, the same numbers.']);
+  });
+
+  it('speaks Russian', async () => {
+    (host.querySelector('.lang-seg button[lang="ru"]') as HTMLButtonElement).click();
+    await settle();
+    await withDropout();
+    expect(text('.hy-btn .lbl')).toBe('Гибриды');
+    await open();
+    expect(text('.sheet-hybrids .sheet-h')).toBe('Гибриды: эволюция настраивает обучение');
+    expect(text('.hp-planned')).toBe('Обучится копий: у эволюции 38, у случайного перебора 38, всего 75 (копия с настройками проекта общая).');
+    expect(text('.hp-knob[data-key="weight_decay"] .hp-in-project')).toBe('В проекте: нет');
+    expect((host.querySelector('.hp-knob[data-key="lr"] .hp-lo') as HTMLInputElement).value).toBe('0,0001'); // as the page writes numbers
+    await small();
+    btn('.hp-start').click();
+    await settle();
+    await settle();
+    expect(texts('.hp-summary span')[0]).toBe('Лучшая у эволюции: №5 — 88,0 %');
+    expect(text('.hp-card[data-copy="5"] .hp-op')).toBe('потомок №1 и №0');
+    expect(text('.hp-status')).toBe('Готово за 1,2 с');
+    expect(text('.hp-apply')).toBe('Применить настройки №5');
+    expect(text('.hp-final')).toBe('Финальная проверка на тесте');
+    btn('.hp-final').click();
+    await settle();
+    await settle();
+    expect([text('.hp-final-sec .hp-h'), text('.hp-final-status')]).toEqual(['Финальная проверка на тесте', 'Проверено за 1,8 с']);
+    expect(texts('.hp-final-table th')).toEqual(['', 'Зерно 1', 'Зерно 2', 'Зерно 3', 'Среднее', 'Разброс']);
+    expect(texts('.hp-final-table tr[data-contender="project"] td')).toEqual(['Настройки проекта', '80,0 %', '82,0 %', '81,0 %', '81,0 %', '2,0 п. п.']);
+    expect(texts('.hp-final-table tr[data-contender="evolution"] td')[0]).toBe('Лучшая у эволюции, №5');
+    expect(texts('.hp-verdict').slice(0, 2)).toEqual([
+      'Эволюция (№5) лучше проекта на тесте: в среднем +5,0 пункта, это больше разброса между зёрнами (2,0 пункта).',
+      'Перебор (№8) и проект — в пределах разброса между зёрнами: разница +2,3 пункта не больше 3,0 пункта, это может быть удача зерна.',
+    ]);
+    expect(text('.hp-final')).toBe('Проверить на тесте снова');
+    (host.querySelector('.lang-seg button[lang="en"]') as HTMLButtonElement).click();
+    await settle();
   });
 });

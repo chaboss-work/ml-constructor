@@ -198,6 +198,8 @@ import {
 import { CandlePanel } from './candle-panel';
 import { FormulaEditor, issueWords, type FormulaDraft } from './formula-editor';
 import { GrowingPanel } from './growing-panel';
+import { HybridsPanel } from './hybrids-panel';
+import type { HybridJournal, HybridPatch, HybridSettings } from '../core/hybrids';
 import {
   clampTo,
   effectNumber,
@@ -405,7 +407,7 @@ export function fitNote(o: ConnectionOptions): { text: string; kind: 'ok' | 'ada
   standalone: true,
   // Stage 22: the design system replaces Ionic's widgets (tokens: src/theme/tokens.css,
   // shared components: src/styles.scss) — the page is plain, themable HTML.
-  imports: [CommonModule, DataSheet, CandlePanel, FormulaEditor, GrowingPanel],
+  imports: [CommonModule, DataSheet, CandlePanel, FormulaEditor, GrowingPanel, HybridsPanel],
   templateUrl: './editor.page.html',
   styleUrls: [
     './editor.page.scss',
@@ -709,6 +711,15 @@ export class EditorPage {
   });
   /** the project's rows are pictures (MNIST, CIFAR-10): a growing network leaves them as they are by default */
   growImages = computed(() => this.datasets().find((d) => d.id === this.dataset())?.kind === 'real');
+  /** Stage 35 — «Hybrids»: evolution tunes how the network trains; the window, its settings and the journal of the
+   * last search, both kept with the project */
+  hybridsOpen = signal(false);
+  projectHybrids = signal<HybridJournal | null>(null);
+  projectHybridSettings = signal<HybridSettings | null>(null);
+  /** the graph as training sees it, while the window is open (null: no Input yet) */
+  hybridsSpec = computed<GraphSpec | null>(() =>
+    this.hybridsOpen() && this.nodes().some((n) => n.type === 'Input' && !n.disabled) ? this.toSpec() : null,
+  );
   /** the activations that are formulas: what a layer of yours can start from */
   formulaParents = computed(() => this.layers().filter((l) => !!l.formula));
   formulaFamilies = computed(() => FAMILIES.map((f) => ({ key: f.key, name: this.famName(f.key) })));
@@ -1596,6 +1607,7 @@ export class EditorPage {
       view: { pan_x: p.x, pan_y: p.y, zoom: this.zoom() },
       ...(this.projectLayers().length ? { layers: this.projectLayers() } : {}), // Stage 31: My layers
       ...(this.projectGrowing() ? { growing: this.projectGrowing() } : {}), // Stage 33: the growing network
+      ...(this.projectHybrids() ? { hybrids: this.projectHybrids() } : {}), // Stage 35: the last search's journal
       ...this.settingsPart(), // 08.12: the windows' settings, kept as they change
     };
   });
@@ -1605,6 +1617,8 @@ export class EditorPage {
     const settings: EditorSettings = {};
     const grow = this.projectGrowSettings();
     if (grow) settings.grow = grow;
+    const hybrids = this.projectHybridSettings();
+    if (hybrids) settings.hybrids = hybrids;
     if (!this.genIsDefault()) settings.gen = this.genSettings();
     return Object.keys(settings).length ? { settings } : {};
   }
@@ -2379,7 +2393,7 @@ export class EditorPage {
   }
 
   private anySheetOpen(): boolean {
-    return this.projectsOpen() || this.dataModalOpen() || this.exportModalOpen() || this.cheatOpen();
+    return this.projectsOpen() || this.dataModalOpen() || this.exportModalOpen() || this.cheatOpen() || this.hybridsOpen();
   }
 
   /** Esc: close what is open, cancel what is going on, else clear the selection. */
@@ -2809,6 +2823,12 @@ export class EditorPage {
   /** a number as the page writes it (a learning rate, a weight decay) */
   numText(v: number): string {
     return formatNumber(v, this.loc(), '1.0-4');
+  }
+
+  /** a weight decay outside the choices (the Hybrids search puts in ones like 0.0000217): three significant
+   * digits where four decimals would round it to 0, which reads as "off" */
+  decayText(v: number): string {
+    return v !== 0 && Math.abs(v) < 0.001 ? new Intl.NumberFormat(this.loc(), { maximumSignificantDigits: 3 }).format(v) : this.numText(v);
   }
 
   /** the card for a layer of the palette: what it does, its strengths, when to take it */
@@ -4225,6 +4245,43 @@ export class EditorPage {
     this.projectGrowing.set(structuredClone(g));
   }
 
+  /** Stage 35 — open «Hybrids» (the optimizers' names come from the page's list). */
+  openHybrids(): void {
+    this.hybridsOpen.set(true);
+  }
+
+  closeHybrids(): void {
+    this.hybridsOpen.set(false);
+  }
+
+  /** Stage 35 — the journal of the last search, kept with the project. */
+  keepHybrids(j: HybridJournal): void {
+    this.projectHybrids.set(structuredClone(j));
+  }
+
+  /** Stage 35 — the best settings a search found, into the project as one undo step: the learning rate, the batch
+   * size, the optimizer (a weight decay set by hand stays — the copies trained with it), the weight decay, the share
+   * of each Dropout. */
+  applyHybrid(p: HybridPatch): void {
+    this.step(() => {
+      if (p.lr != null) this.lr.set(p.lr);
+      if (p.batch_size != null) this.batchSize.set(p.batch_size);
+      if (p.optimizer != null || p.weight_decay != null) {
+        this.trainExtra.update((t) => {
+          const next: Record<string, unknown> = p.optimizer != null ? { ...t, optimizer: p.optimizer } : { ...t };
+          if (p.weight_decay == null) return next;
+          const info = this.optimizers().find((o) => o.id === optimizerOf(next)) ?? null;
+          return withDecay(next, info, p.weight_decay);
+        });
+      }
+      const drops = p.dropout;
+      if (Object.keys(drops).length) {
+        this.nodes.update((ns) => ns.map((n) => (n.id in drops ? { ...n, params: { ...n.params, p: drops[n.id] } } : n)));
+      }
+      this.invalidateBuild();
+    });
+  }
+
   closeFormula(): void {
     this.formulaDraft.set(null);
   }
@@ -5107,6 +5164,9 @@ export class EditorPage {
     if (s.layers?.length) this.keepLibrary(mergeLayers(this.myLibrary(), s.layers));
     this.projectGrowing.set(s.growing ? structuredClone(s.growing) : null); // Stage 33
     this.projectGrowSettings.set(s.settings?.grow ? structuredClone(s.settings.grow) : null); // 08.12
+    this.projectHybrids.set(s.hybrids ? structuredClone(s.hybrids) : null); // Stage 35
+    this.projectHybridSettings.set(s.settings?.hybrids ? structuredClone(s.settings.hybrids) : null);
+    this.hybridsOpen.set(false);
     this.applyGen(s.settings?.gen ?? DEFAULT_GEN); // 08.12: how text generation was set up
     this.genBefore.set(null);
     this.growOpen.set(false);

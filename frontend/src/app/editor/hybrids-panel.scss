@@ -1,0 +1,647 @@
+// Stage 35 — Hybrids: the settings on the left (what is tuned, the budget, the honesty), the search on the right (the
+// best so far of both searches, the generation as cards, the lineage, the journal). Tokens only.
+
+.hp {
+  display: grid;
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  gap: var(--sp-4);
+  min-height: 0;
+}
+
+.hp-side,
+.hp-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+  max-height: calc(94vh - 90px);
+  overflow-y: auto;
+}
+
+.hp-side {
+  padding-right: var(--sp-2);
+}
+
+.hp-side-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.hp-autosaved {
+  margin-right: auto;
+}
+
+.hp-sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--border);
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
+.hp-h {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semi);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+// ---- a knob: ticked or not, its range
+.hp-knob {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+
+  &.off {
+    background: transparent;
+
+    .hp-lab {
+      color: var(--text-3);
+    }
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
+.hp-knob-h {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+
+.hp-node {
+  padding: 0 var(--sp-1);
+  border-radius: var(--r-xs);
+  background: var(--surface-3);
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+
+.hp-opts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px var(--sp-2);
+}
+
+.hp-opt {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.hp-range,
+.hp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+
+.hp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+
+  .input {
+    width: 100%;
+  }
+}
+
+.hp-bad {
+  font-size: var(--fs-sm);
+  color: var(--danger);
+}
+
+.hp-planned {
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.hp-fine summary {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.hp-fine[open] summary {
+  margin-bottom: var(--sp-2);
+}
+
+.hp-honesty p:not(.f-help) {
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+}
+
+// ---- the bar, the replay, the summary
+.hp-bar,
+.hp-replay,
+.hp-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.hp-status,
+.hp-final-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.hp-live {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: hp-pulse 1s var(--ease) infinite;
+}
+
+@keyframes hp-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+.hp-estimate {
+  margin: 0;
+}
+
+.hp-slider {
+  flex: 1 1 200px;
+  accent-color: var(--accent);
+}
+
+.hp-pos {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.hp-summary span {
+  padding: 2px var(--sp-2);
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  font-size: var(--fs-sm);
+}
+
+.hp-sum-evo {
+  color: var(--accent);
+}
+
+// ---- the charts
+.hp-charts {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--sp-3);
+}
+
+.hp-chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+
+  figcaption {
+    font-size: var(--fs-xs);
+    color: var(--text-3);
+  }
+
+  svg {
+    display: block;
+    width: 100%;
+    height: 150px;
+    border-radius: var(--r-sm);
+    background: var(--surface-3);
+  }
+
+  polyline {
+    fill: none;
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+    stroke-linejoin: round;
+  }
+
+  .l-evo {
+    stroke: var(--accent);
+  }
+
+  .l-random {
+    stroke: var(--text-3);
+    stroke-dasharray: 4 3;
+  }
+
+  .l-mean {
+    stroke: var(--accent);
+    stroke-opacity: 0.45;
+    stroke-width: 1.4;
+  }
+}
+
+.hp-chart-gens svg {
+  height: 80px;
+}
+
+.hp-plot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--sp-1);
+}
+
+.hp-y {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: var(--fs-2xs);
+  color: var(--text-3);
+  text-align: right;
+}
+
+.hp-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+
+  .k::before {
+    content: '';
+    display: inline-block;
+    width: 14px;
+    height: 0;
+    margin-right: 4px;
+    vertical-align: middle;
+    border-top: 2px solid var(--accent);
+  }
+
+  .k-random::before {
+    border-top: 2px dashed var(--text-3);
+  }
+
+  .k-mean::before {
+    border-top-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+}
+
+.hp-x {
+  margin-left: auto;
+  color: var(--text-3);
+}
+
+// ---- the generation as cards
+.hp-gen,
+.hp-lineage,
+.hp-journal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--border);
+
+  p {
+    margin: 0;
+  }
+}
+
+.hp-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: var(--sp-2);
+}
+
+.hp-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  animation: mlc-pop-in var(--dur-2) var(--ease-out);
+
+  &:hover {
+    border-color: var(--border-2);
+  }
+
+  &.sel {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+
+  &.best {
+    background: var(--accent-soft);
+  }
+
+  &.training {
+    cursor: progress;
+    border-style: dashed;
+  }
+
+  &.bad {
+    border-color: var(--danger);
+  }
+
+  &:disabled {
+    opacity: 1;
+  }
+}
+
+.hp-card-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-sm);
+}
+
+.hp-op {
+  color: var(--text-2);
+}
+
+.hp-badge {
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  background: var(--surface-4);
+  font-size: var(--fs-2xs);
+  color: var(--text-2);
+
+  &.best {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+}
+
+.hp-vals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--sp-2);
+  font-size: var(--fs-xs);
+  font-family: var(--font-mono);
+}
+
+.hp-val {
+  color: var(--text-2);
+
+  i {
+    font-style: normal;
+    color: var(--text-3);
+  }
+
+  &.mut {
+    color: var(--warning);
+  }
+}
+
+.hp-score {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+
+  b {
+    min-width: 52px;
+  }
+}
+
+.hp-scorebar,
+.hp-prog {
+  flex: 1;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--surface-4);
+  overflow: hidden;
+
+  span {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+    transition: width var(--dur-2) var(--ease);
+  }
+}
+
+.hp-prog span {
+  background: var(--info);
+}
+
+.hp-st {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+// ---- the lineage
+.hp-lin-table {
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+
+  td {
+    padding: 2px var(--sp-3) 2px 0;
+    vertical-align: top;
+  }
+}
+
+.hp-how {
+  color: var(--text-2);
+}
+
+.hp-anc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.hp-anc-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.hp-anc-g {
+  min-width: 96px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.hp-chip {
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--accent);
+  }
+}
+
+// ---- the final check
+.hp-final-sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+
+  p {
+    margin: 0;
+  }
+}
+
+.hp-final-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.hp-final-who {
+  display: grid;
+}
+
+.hp-final-same {
+  white-space: normal;
+}
+
+.hp-final-mean {
+  font-weight: var(--fw-semi);
+}
+
+.hp-verdict {
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+
+  &[data-verdict='better'] {
+    color: var(--success);
+  }
+
+  &[data-verdict='worse'] {
+    color: var(--danger);
+  }
+}
+
+// ---- the journal
+.hp-table-wrap {
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+}
+
+.hp-table,
+.hp-final-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-xs);
+
+  th,
+  td {
+    padding: 3px var(--sp-2);
+    text-align: left;
+    white-space: nowrap;
+    border-bottom: 1px solid var(--border);
+  }
+
+  th {
+    position: sticky;
+    top: 0;
+    background: var(--surface-3);
+    font-weight: var(--fw-semi);
+    color: var(--text-2);
+  }
+}
+
+.hp-table {
+  tbody tr {
+    cursor: pointer;
+
+    &:hover {
+      background: var(--surface-2);
+    }
+
+    &.best {
+      background: var(--accent-soft);
+    }
+
+    &.sel td:first-child {
+      box-shadow: inset 3px 0 0 var(--accent);
+    }
+  }
+
+  td.mut {
+    color: var(--warning);
+  }
+}
+
+// the final check's table: the journal's, a size larger, the numbers to the right
+.hp-final-table {
+  font-size: var(--fs-sm);
+
+  :is(th, td):not(:first-child) {
+    text-align: right;
+  }
+
+  td.training {
+    color: var(--accent);
+  }
+}
+
+.hp-empty {
+  display: grid;
+  place-items: center;
+  min-height: 240px;
+  border: 1px dashed var(--border);
+  border-radius: var(--r-md);
+  color: var(--text-2);
+  text-align: center;
+  padding: var(--sp-4);
+
+  p {
+    max-width: 520px;
+    margin: 0;
+    line-height: var(--lh);
+  }
+}
+
+@media (max-width: 1100px) {
+  .hp,
+  .hp-charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hp-side,
+  .hp-main {
+    max-height: none;
+  }
+}

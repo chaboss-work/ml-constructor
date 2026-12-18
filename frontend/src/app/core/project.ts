@@ -13,6 +13,7 @@ import { tr } from './i18n';
 import { CustomLayer, DataTable, EdgeSetting, EditorEdge, EditorNode, ProjectFile, ProjectNode, TrainCfg } from './graph.models';
 import { isLayer } from './formula';
 import { readGrowSettings, readSaved, sameSettings, type GrowSaved, type GrowSettings } from './growing';
+import { readHybridSettings, readJournal, type HybridJournal, type HybridSettings } from './hybrids';
 import { tableFromRows } from './table';
 
 export const PROJECT_FORMAT = 'mlconstructor.project';
@@ -77,6 +78,8 @@ export const DEFAULT_GEN: GenSettings = { prompt: '', length: 200, temperature: 
 export interface EditorSettings {
   grow?: GrowSettings;
   gen?: GenSettings;
+  /** Stage 35 — the «Hybrids» window */
+  hybrids?: HybridSettings;
 }
 
 /** Everything a project holds, in the editor's own terms. */
@@ -97,6 +100,8 @@ export interface EditorSnapshot {
   layers?: CustomLayer[];
   /** Stage 33 — the growing network kept with the project (none: left out) */
   growing?: GrowSaved | null;
+  /** Stage 35 — the journal of the last search in «Hybrids» (none: left out) */
+  hybrids?: HybridJournal | null;
   /** 08.12 — the windows' settings (none: their defaults) */
   settings?: EditorSettings;
 }
@@ -135,6 +140,7 @@ export function toProjectFile(s: EditorSnapshot): ProjectFile {
     data: s.table && s.table.columns.length ? s.table : null,
     ...(s.layers?.length ? { layers: s.layers.map((l) => structuredClone(l)) } : {}), // Stage 31: My layers
     ...(s.growing ? { growing: structuredClone(s.growing) } : {}), // Stage 33: the growing network
+    ...(s.hybrids ? { hybrids: structuredClone(s.hybrids) } : {}), // Stage 35: the journal of the last search
   };
 }
 
@@ -191,6 +197,7 @@ export function fromProjectFile(p: ProjectFile): EditorSnapshot {
     view,
     ...(Array.isArray(p.layers) && p.layers.some(isLayer) ? { layers: p.layers.filter(isLayer).map((l) => structuredClone(l)) } : {}),
     ...(readSaved(p.growing) ? { growing: structuredClone(readSaved(p.growing)) } : {}), // Stage 33
+    ...(readJournal(p.hybrids) ? { hybrids: readJournal(p.hybrids) } : {}), // Stage 35
     ...(editorSettings ? { settings: editorSettings } : {}), // 08.12: the windows' settings
   };
 }
@@ -200,6 +207,7 @@ function settingsOut(s: EditorSettings | undefined): { settings?: Record<string,
   const out: Record<string, unknown> = {};
   if (s?.grow) out['grow'] = structuredClone(s.grow);
   if (s?.gen && !sameSettings(s.gen, DEFAULT_GEN)) out['gen'] = { ...s.gen };
+  if (s?.hybrids) out['hybrids'] = structuredClone(s.hybrids);
   return Object.keys(out).length ? { settings: out } : {};
 }
 
@@ -226,6 +234,8 @@ export function readEditorSettings(raw: unknown): EditorSettings | null {
   if (grow) out.grow = grow;
   const gen = readGenSettings(r['gen']);
   if (gen && !sameSettings(gen, DEFAULT_GEN)) out.gen = gen;
+  const hybrids = readHybridSettings(r['hybrids']);
+  if (hybrids) out.hybrids = hybrids;
   return Object.keys(out).length ? out : null;
 }
 

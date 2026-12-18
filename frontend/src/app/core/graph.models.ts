@@ -1033,6 +1033,8 @@ export interface ProjectFile {
   layers?: CustomLayer[];
   /** Stage 33 — the growing network kept with the project (read through growing.readSaved) */
   growing?: unknown;
+  /** Stage 35 — the journal of the project's last search in «Hybrids» (read through hybrids.readJournal) */
+  hybrids?: unknown;
 }
 
 /** Something worth telling the user when a project opens (it still opens). */

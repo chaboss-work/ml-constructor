@@ -4,6 +4,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import type { GrowCatalog, GrowEvent, GrowRequestBody } from './growing';
+import type { EvolveEvent, EvolveRequestBody, FinalEvent, FinalRequestBody, HybridPlan } from './hybrids';
 
 import {
   ArchitectureInfo,
@@ -78,19 +79,43 @@ export class ApiService {
    * `done`), invoking `onEvent` for each. Aborting `signal` stops the growth (the backend stops at its next snapshot).
    * Rejects with `{status, detail, error}` when the settings or the data are refused. */
   async growStream(req: GrowRequestBody, onEvent: (e: GrowEvent) => void, signal?: AbortSignal): Promise<void> {
-    const resp = await fetch(`${API_BASE}/grow/stream`, {
+    return this.ndjson('/grow/stream', req, onEvent, signal);
+  }
+
+  /** Stage 35 — Hybrids: what a search would change and how many copies it trains, before it starts. */
+  evolvePlan(req: EvolveRequestBody): Observable<HybridPlan> {
+    return this.http.post<HybridPlan>(`${API_BASE}/evolve/plan`, req);
+  }
+
+  /** Stage 35 — the search live: NDJSON events (`start`, `estimate`, `training`, `tick`, `copy`, `generation`,
+   * `done`). Aborting `signal` stops it in the middle of the copy in training. Rejects with `{status, detail, error}`
+   * when the project or the settings are refused. */
+  async evolveStream(req: EvolveRequestBody, onEvent: (e: EvolveEvent) => void, signal?: AbortSignal): Promise<void> {
+    return this.ndjson('/evolve/stream', req, onEvent, signal);
+  }
+
+  /** Stage 35 — the final check on the test rows, live: NDJSON events (`start`, `training`, `tick`, `result`,
+   * `done`). Aborting `signal` stops it in the middle of the network in training. Rejects with `{status, detail,
+   * error}` when the project, the settings or the split are refused. */
+  async evolveFinal(req: FinalRequestBody, onEvent: (e: FinalEvent) => void, signal?: AbortSignal): Promise<void> {
+    return this.ndjson('/evolve/final', req, onEvent, signal);
+  }
+
+  /** POST a body and hand each line of the NDJSON answer to `onEvent` as it comes. */
+  private async ndjson<E>(path: string, body: unknown, onEvent: (e: E) => void, signal?: AbortSignal): Promise<void> {
+    const resp = await fetch(`${API_BASE}${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept-Language': currentLang() },
-      body: JSON.stringify(req),
+      body: JSON.stringify(body),
       signal,
     });
     if (!resp.ok || !resp.body) {
       let detail = '';
       let error: GraphErrorInfo | undefined;
       try {
-        const body = await resp.json();
-        detail = typeof body?.detail === 'string' ? body.detail : JSON.stringify(body?.detail ?? '');
-        error = body?.error ?? undefined;
+        const answer = await resp.json();
+        detail = typeof answer?.detail === 'string' ? answer.detail : JSON.stringify(answer?.detail ?? '');
+        error = answer?.error ?? undefined;
       } catch {
         /* no JSON body */
       }
@@ -107,7 +132,7 @@ export class ApiService {
       while ((nl = buf.indexOf('\n')) >= 0) {
         const line = buf.slice(0, nl).trim();
         buf = buf.slice(nl + 1);
-        if (line) onEvent(JSON.parse(line) as GrowEvent);
+        if (line) onEvent(JSON.parse(line) as E);
       }
     }
   }

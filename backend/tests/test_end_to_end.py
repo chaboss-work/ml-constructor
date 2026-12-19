@@ -7580,6 +7580,122 @@ def test_hybrids_final_http_stop_and_mistakes():
           f"after {n} networks when the reader left; mistakes told before training, in Russian too")
 
 
+# ---------------------------------------------------------------------------
+# Stage 36.1 — train in Google Colab: the notebook in colab/ trains a task file
+# that the editor's Colab button saves, with this very package (cloned there).
+# ---------------------------------------------------------------------------
+
+_BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_COLAB_NB = os.path.join(os.path.dirname(_BACKEND_DIR), "colab", "ml_constructor.ipynb")
+_COLAB_GRAPH = {
+    "nodes": [
+        {"id": "in", "type": "Input", "params": {"shape": [8]}},
+        {"id": "fc1", "type": "Linear", "params": {"out_features": 16}},
+        {"id": "act", "type": "ReLU", "params": {}},
+        {"id": "fc2", "type": "Linear", "params": {"out_features": 3}},
+        {"id": "out", "type": "Output", "params": {}},
+    ],
+    "edges": [["in", "fc1"], ["fc1", "act"], ["act", "fc2"], ["fc2", "out"]],
+    "train": {"epochs": 2, "samples": 160, "num_classes": 3, "batch_size": 32, "seed": 1},
+}
+
+
+def _colab_task(lang: str = "ru", **train) -> dict:
+    spec = json.loads(json.dumps(_COLAB_GRAPH))
+    spec["train"].update(train)
+    return {"format": "mlconstructor.colab", "version": 1, "name": "Проверка Colab / check", "lang": lang, "spec": spec}
+
+
+def _run_colab_notebook(task: dict, cells: int | None = None) -> tuple[dict, str, str]:
+    """Run the notebook's code cells in order — what Colab's Run all does — on a task file,
+    with this backend instead of a fresh clone and the files written to a throwaway folder."""
+    import contextlib
+
+    with open(_COLAB_NB, encoding="utf-8") as f:
+        nb = json.load(f)
+    sources = ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"][:cells]
+    tmp = tempfile.mkdtemp(prefix="mlc-colab-")
+    path = os.path.join(tmp, "task.colab.json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(task, f, ensure_ascii=False)
+    keys = ("MLC_COLAB_BACKEND", "MLC_COLAB_TASK", "MLC_COLAB_DEVICE", "MPLBACKEND")
+    saved_env, cwd = {k: os.environ.get(k) for k in keys}, os.getcwd()
+    # the CPU: in Colab the notebook takes the GPU it is given, here it must not touch this machine's one
+    os.environ.update(MLC_COLAB_BACKEND=_BACKEND_DIR, MLC_COLAB_TASK=path, MLC_COLAB_DEVICE="cpu", MPLBACKEND="Agg")
+    ns: dict = {"__name__": "__main__"}
+    buf = io.StringIO()
+    os.chdir(tmp)
+    try:
+        with contextlib.redirect_stdout(buf):
+            for i, src in enumerate(sources, 1):
+                exec(compile(src, f"<colab cell {i}>", "exec"), ns)
+    finally:
+        os.chdir(cwd)
+        for k, v in saved_env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    return ns, buf.getvalue(), tmp
+
+
+def test_colab_notebook_shape():
+    with open(_COLAB_NB, encoding="utf-8") as f:
+        nb = json.load(f)
+    assert nb["nbformat"] == 4 and nb["metadata"]["accelerator"] == "GPU", nb["metadata"]
+    kinds = [c["cell_type"] for c in nb["cells"]]
+    assert kinds == ["markdown"] + ["code"] * 6, kinds
+    code = ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"]
+    assert all(src.startswith("# @title ") for src in code)  # each a titled form cell in Colab
+    assert 'REPO = "https://github.com/chaboss-work/ml-constructor"' in code[0]
+    assert 'DEVICE = os.environ.get("MLC_COLAB_DEVICE", "auto")' in code[0]  # Colab's GPU by default
+    assert '"device": DEVICE' in code[1]
+    assert all(c.get("outputs") == [] for c in nb["cells"] if c["cell_type"] == "code")  # shipped clean
+    intro = "".join(nb["cells"][0]["source"])
+    assert "Выполнить все" in intro and "Run all" in intro and ".colab.json" in intro
+    print("[colab] the notebook: an intro and six titled form cells, shipped without outputs")
+
+
+def test_colab_notebook_trains_a_task_file():
+    from mlconstructor.weights import data_key, fit_state_dict, read_weights
+
+    ns, out, tmp = _run_colab_notebook(_colab_task("ru", init_run="0123456789abcdef"))
+    assert "Стартовые веса проекта остались на вашем компьютере" in out, out
+    assert ns["spec"].train.init_run is None and ns["spec"].train.device == "cpu" and not ns["spec"].train.resume
+    assert "эпоха 1/2" in out and "эпоха 2/2" in out and "точность" in out, out
+    assert "Итоговый тест: точность" in out and "строках, которых сеть не видела" in out, out
+    stem = "Проверка-Colab-check"
+    weights, code = os.path.join(tmp, stem + ".weights.pt"), os.path.join(tmp, stem + ".py")
+    assert os.path.isfile(weights) and os.path.isfile(code), os.listdir(tmp)
+    # the weights load back into the constructor: its own format, the same graph, the same data and split
+    with open(weights, "rb") as f:
+        payload = read_weights(f.read())
+    model, build = mlc.build_model(ns["spec"])
+    _mapped, how = fit_state_dict(model, payload["state_dict"])
+    assert how == "names", how
+    assert payload["data"] == data_key(ns["spec"].train, tuple(build.layers[0].out_shape), 3)
+    with open(code, encoding="utf-8") as f:
+        src = f.read()
+    compile(src, code, "exec")
+    assert "mlconstructor" not in src  # plain PyTorch, as the editor's export
+    print(f"[colab] a task file trains in the notebook, the weights load back: {out.strip().splitlines()[-1]}")
+
+
+def test_colab_notebook_speaks_the_task_language_and_refuses_other_files():
+    _ns, out, _tmp = _run_colab_notebook(_colab_task("en"))
+    assert "epoch 2/2" in out and "Final test: accuracy" in out and "эпоха" not in out, out
+    project = {"format": "mlconstructor.project", "version": 3, "graph": _COLAB_GRAPH}
+    try:
+        _run_colab_notebook(project, cells=2)
+        raise AssertionError("a project file passed for a task file")
+    except AssertionError:
+        raise
+    except Exception as exc:  # the notebook's Stop: Colab shows its words, without a traceback
+        assert type(exc).__name__ == "Stop", repr(exc)
+        assert "Это не файл задания" in str(exc) and "Not a task file" in str(exc), exc
+        assert exc._render_traceback_() == [f"⛔ {exc}"]
+    print("[colab] English when the editor speaks English; a project file is told apart from a task file")
+
 if __name__ == "__main__":
     test_layer_catalog()
     test_build_summary_shapes()
@@ -7791,8 +7907,11 @@ if __name__ == "__main__":
     test_hybrids_final_check_trains_anew_on_new_seeds()
     test_hybrids_final_verdicts()
     test_hybrids_final_http_stop_and_mistakes()
+    test_colab_notebook_shape()
+    test_colab_notebook_trains_a_task_file()
+    test_colab_notebook_speaks_the_task_language_and_refuses_other_files()
     print(
         "\nALL CHECKS PASSED (v1 + Stage 1 + Stage 2 + Stage 3 + Stage 4 + Stage 5 + Stage 6 "
         "+ Stage 7 + Stage 8 + Stage 9 + Stage 10 offline + Stage 11 + Stage 12 + Stage 13 + Stage 14 "
-        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22 + Stage 23 + Stage 24 + Stage 25 + Stage 26 + Stage 27 + Stage 28 + Stage 29 + Stage 30 + Stage 31 + Stage 32 + Stage 33 + Stage 34 + Stage 35)"
+        "+ Stage 15 + Stage 16 + Stage 17 + Stage 18 + Stage 19 + Stage 20 + Stage 21 + Stage 22 + Stage 23 + Stage 24 + Stage 25 + Stage 26 + Stage 27 + Stage 28 + Stage 29 + Stage 30 + Stage 31 + Stage 32 + Stage 33 + Stage 34 + Stage 35 + Stage 36)"
     )

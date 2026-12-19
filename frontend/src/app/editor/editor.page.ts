@@ -15,6 +15,7 @@ import {
 } from '@angular/core';
 
 import { ApiService } from '../core/api.service';
+import { COLAB_NOTEBOOK_URL, colabFileName, colabTask } from '../core/colab';
 import {
   FAMILIES,
   Family,
@@ -3963,25 +3964,54 @@ export class EditorPage {
     });
   }
 
-  onTrain(): void {
-    if (this.dataset() === 'custom') {
-      if (!this.customTable()?.rows.length) {
-        this.runError.set(this.T().msg.selectData);
-        return;
-      }
-      // Stage 28: a wiring training would refuse is told before anything is sent
-      const errs = this.customIssues().filter((i) => i.level === 'error');
-      if (errs.length) {
-        this.runError.set(`${this.T().wiring.errors(errs.length)}: ${wiringIssueText(this.T().wiring, errs[0])}`);
-        return;
-      }
-    }
-    if (this.dataset() === 'text' && !this.textData().trim()) {
-      this.runError.set(this.T().msg.addText);
+  /** Stage 36.1 — train in Google Colab: save a task file (this graph and its training setup, as Train would
+   *  send them) and open the notebook that trains it in the user's own Colab, on a Google GPU. Nothing trains
+   *  on the server behind this editor; the weights come back through Load weights. */
+  onColab(): void {
+    const blocked = this.trainBlocker();
+    if (blocked) {
+      this.runError.set(blocked);
       return;
     }
-    if (this.dataset() === 'candles' && !this.customTable()?.rows.length) {
-      this.runError.set(this.T().candles.needTable);
+    this.runError.set(null);
+    const name = this.projectName();
+    const file = colabFileName(name);
+    const task = colabTask(name, this.toSpec(), this.lang());
+    const url = URL.createObjectURL(new Blob([JSON.stringify(task)], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = file;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    // Not 'noopener' in the features: with it window.open always answers null, and a blocked pop-up
+    // could not be told apart; the new tab loses its link back to this page by hand instead.
+    const tab = window.open(COLAB_NOTEBOOK_URL, '_blank');
+    if (tab) tab.opener = null;
+    const steps = this.T().msg.colabSteps(file);
+    // A blocked pop-up still gets its way to Colab: the link, in words, after the steps.
+    this.showNotice('info', this.T().msg.colabSaved(file), tab === null ? [...steps, this.T().msg.colabPopup(COLAB_NOTEBOOK_URL)] : steps, true);
+  }
+
+  /** What keeps a training from starting, in words — the data it needs is missing or wired wrong — or null.
+   *  Train and the Colab button (Stage 36.1) ask the same before anything leaves the editor. */
+  private trainBlocker(): string | null {
+    if (this.dataset() === 'custom') {
+      if (!this.customTable()?.rows.length) return this.T().msg.selectData;
+      // Stage 28: a wiring training would refuse is told before anything is sent
+      const errs = this.customIssues().filter((i) => i.level === 'error');
+      if (errs.length) return `${this.T().wiring.errors(errs.length)}: ${wiringIssueText(this.T().wiring, errs[0])}`;
+    }
+    if (this.dataset() === 'text' && !this.textData().trim()) return this.T().msg.addText;
+    if (this.dataset() === 'candles' && !this.customTable()?.rows.length) return this.T().candles.needTable;
+    return null;
+  }
+
+  onTrain(): void {
+    const blocked = this.trainBlocker();
+    if (blocked) {
+      this.runError.set(blocked);
       return;
     }
     this.genResult.set(null);
@@ -5338,11 +5368,11 @@ export class EditorPage {
     return 'pending';
   }
 
-  private showNotice(kind: Notice['kind'], text: string, details: string[] = []): void {
+  private showNotice(kind: Notice['kind'], text: string, details: string[] = [], sticky = false): void {
     const n: Notice = { kind, text, details };
     this.notice.set(n);
     if (this.noticeTimer) clearTimeout(this.noticeTimer);
-    if (kind === 'info') {
+    if (kind === 'info' && !sticky) {
       this.noticeTimer = setTimeout(() => {
         if (this.notice() === n) this.notice.set(null);
       }, 3500);

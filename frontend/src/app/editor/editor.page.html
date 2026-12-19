@@ -41,6 +41,7 @@
   <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.5v.7M12 17h.01" /></symbol>
   <symbol id="i-data" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M3 14h18M9 9v11" /></symbol>
   <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 8-5 4 5 4M16 8l5 4-5 4M14 5l-4 14" /></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 19h10.5a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.6 9.6 4.7 4.7 0 0 0 7 19z" /></symbol>
   <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
   <symbol id="i-brush" viewBox="0 0 24 24"><path d="M18.4 2.6a2 2 0 0 1 2.9 2.9L11 15.8l-3.6-.8.8-3.6zM7 16c-2 0-3 1.5-3 3.5V21h1.5C7.5 21 9 20 9 18" /></symbol>
@@ -165,6 +166,11 @@
       <span class="tb-fill"></span>
       <svg class="ico"><use href="#i-play"></use></svg>
       <span class="tb-label">{{ training() ? T().top.training(trainPctText()) : T().top.train }}</span>
+    </button>
+    <!-- Stage 36.1: the same network trained in the user's own Google Colab instead of here -->
+    <button type="button" class="btn colab-btn" [disabled]="busy() || !nodes().length || inspectOnly()"
+      (click)="onColab()" [title]="T().top.colabTitle">
+      <svg class="ico"><use href="#i-cloud"></use></svg>{{ T().top.colab }}
     </button>
   </div>
 </header>

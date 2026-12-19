@@ -10,6 +10,7 @@ import { of, throwError } from 'rxjs';
 import { HttpRequest, HttpResponse } from '@angular/common/http';
 
 import { ApiService } from '../core/api.service';
+import { COLAB_NOTEBOOK_URL } from '../core/colab';
 import { currentLang } from '../core/i18n';
 import { langInterceptor } from '../core/lang.interceptor';
 import { copyFragment, snap } from '../core/graph-edit';
@@ -3700,6 +3701,116 @@ describe('Hybrids: evolution tunes how the network trains (Stage 35)', () => {
       'Перебор (№8) и проект — в пределах разброса между зёрнами: разница +2,3 пункта не больше 3,0 пункта, это может быть удача зерна.',
     ]);
     expect(text('.hp-final')).toBe('Проверить на тесте снова');
+    (host.querySelector('.lang-seg button[lang="en"]') as HTMLButtonElement).click();
+    await settle();
+  });
+});
+
+describe('train in Google Colab (Stage 36.1)', () => {
+  type Page = { snapshot(): EditorSnapshot; applySnapshot(s: EditorSnapshot): void; toSpec(): GraphSpec };
+  const page = () => ed as unknown as Page;
+  const priv = () => ed as unknown as {
+    dataset: { set(v: string): void };
+    runError(): string | null;
+    showNotice(...a: unknown[]): void;
+  };
+  const colab = () => host.querySelector('.colab-btn') as HTMLButtonElement;
+  const notice = () => (host.querySelector('.notice')?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  async function smallNet(): Promise<void> {
+    const s = page().snapshot();
+    page().applySnapshot({
+      ...s,
+      nodes: [
+        { id: 'in', type: 'Input', x: 40, y: 20, params: { shape: [8] } },
+        { id: 'fc', type: 'Linear', x: 40, y: 120, params: { out_features: 3, bias: true } },
+        { id: 'out', type: 'Output', x: 40, y: 220, params: {} },
+      ],
+      edges: [
+        { source: 'in', target: 'fc' },
+        { source: 'fc', target: 'out' },
+      ],
+    });
+    await settle();
+  }
+  /** Click Colab, catching the file it saves and the tab it opens (or a pop-up the browser blocks). */
+  async function clickColab(blocked = false): Promise<{ saved: { name: string; blob: Blob }[]; opened: string[] }> {
+    const saved: { name: string; blob: Blob }[] = [];
+    const opened: string[] = [];
+    const url = URL as unknown as { createObjectURL?: (b: Blob) => string; revokeObjectURL?: (u: string) => void };
+    const keep = { create: url.createObjectURL, revoke: url.revokeObjectURL, click: HTMLAnchorElement.prototype.click, open: window.open };
+    let last: Blob | null = null;
+    url.createObjectURL = (b: Blob) => ((last = b), 'blob:test');
+    url.revokeObjectURL = () => undefined;
+    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+      saved.push({ name: this.download, blob: last! });
+    };
+    window.open = ((u?: string | URL) => (opened.push(String(u)), blocked ? null : ({ opener: window } as unknown as Window))) as typeof window.open;
+    try {
+      colab().click();
+      await settle();
+    } finally {
+      url.createObjectURL = keep.create;
+      url.revokeObjectURL = keep.revoke;
+      HTMLAnchorElement.prototype.click = keep.click;
+      window.open = keep.open;
+    }
+    return { saved, opened };
+  }
+
+  it('saves the task — this graph as Train sends it — and opens the notebook, with steps that stay', async () => {
+    await smallNet();
+    const shown = vi.spyOn(priv(), 'showNotice');
+    const { saved, opened } = await clickColab();
+    expect(saved.map((f) => f.name)).toEqual(['Untitled.colab.json']);
+    const task = JSON.parse(await saved[0].blob.text());
+    expect([task.format, task.version, task.name, task.lang]).toEqual(['mlconstructor.colab', 1, 'Untitled', 'en']);
+    expect(task.spec).toEqual(JSON.parse(JSON.stringify(page().toSpec())));
+    expect(task.spec.edges).toEqual([
+      ['in', 'fc'],
+      ['fc', 'out'],
+    ]);
+    expect(opened).toEqual([COLAB_NOTEBOOK_URL]);
+    expect(notice()).toContain('Saved the task Untitled.colab.json and opened the notebook in Colab, in a new tab.');
+    expect(notice()).toContain('When Choose files appears, pick Untitled.colab.json.');
+    expect(notice()).not.toContain(COLAB_NOTEBOOK_URL);
+    expect(shown.mock.calls.at(-1)?.[3]).toBe(true); // stays until closed: the steps are read in the other tab
+    shown.mockRestore();
+  });
+
+  it('gives the link in words when the browser keeps the new tab closed', async () => {
+    await smallNet();
+    const { saved, opened } = await clickColab(true);
+    expect(saved.length).toBe(1);
+    expect(opened).toEqual([COLAB_NOTEBOOK_URL]);
+    expect(notice()).toContain(`The browser kept the new tab closed — open the notebook yourself: ${COLAB_NOTEBOOK_URL}`);
+  });
+
+  it('asks for the data first, as Train does, and is off with nothing to train', async () => {
+    await smallNet();
+    priv().dataset.set('custom');
+    await settle();
+    const { saved, opened } = await clickColab();
+    expect(saved).toEqual([]);
+    expect(opened).toEqual([]);
+    expect(priv().runError()).toBe('Select some data first: open “Data”, paste your rows, and Apply.');
+    priv().dataset.set('synthetic');
+    page().applySnapshot({ ...page().snapshot(), nodes: [], edges: [] });
+    await settle();
+    expect(colab().disabled).toBe(true);
+  });
+
+  it('speaks Russian', async () => {
+    await smallNet();
+    (host.querySelector('.lang-seg button[lang="ru"]') as HTMLButtonElement).click();
+    await settle();
+    expect(colab().title).toContain('Обучить в Google Colab');
+    ed.projectName.set('Моя сеть: MNIST'); // the project's name is the user's own: a language switch keeps it
+    const { saved } = await clickColab();
+    const task = JSON.parse(await saved[0].blob.text());
+    expect([task.lang, task.name]).toEqual(['ru', 'Моя сеть: MNIST']);
+    expect(saved[0].name).toBe('Моя сеть MNIST.colab.json');
+    expect(notice()).toContain('Задание сохранено: Моя сеть MNIST.colab.json.');
+    expect(notice()).toContain('«Среда выполнения → Выполнить все»');
     (host.querySelector('.lang-seg button[lang="en"]') as HTMLButtonElement).click();
     await settle();
   });

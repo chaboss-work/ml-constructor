@@ -181,11 +181,11 @@ math, and **growing networks** that build themselves. The rule stays the same: e
 deployed to the live app, published on GitHub and turned into a narrated video on the
 project channels.
 
-The stages come in seven blocks, ordered by dependency (Stages 14 and 17–20 were added
+The stages come in eight blocks, ordered by dependency (Stages 14 and 17–20 were added
 on 2026-11-25 and Stages 15–16 on 2026-11-26, at the user's request, before the rest —
 the original later stages moved up by seven; the same day the flagships and your own GPT,
-17–20, moved ahead of clear errors, now 21; block G was added on 2026-12-03, at the
-user's request):
+17–20, moved ahead of clear errors, now 21; block G was added on 2026-12-03 and block H
+on 2026-12-18, at the user's request):
 
 - **A · Foundation** (13–16) — save your work, connections that adapt by themselves,
   honest accuracy on held-out data, repeatable runs with saved weights and a final test.
@@ -206,6 +206,9 @@ user's request):
   then as nodes of the graph, wired to ordinary layers; then hybrids: evolution tunes how
   an ordinary network is trained, against a random search of the same size — a
   collaboration for research and for viewers alike.
+- **H · Training in the cloud** (36) — the network built in the editor trains in the
+  user's own Google Colab, on Google's GPU: a public editor never trains anyone's network
+  on its own server.
 
 | Stage | Block | In one line | Video |
 |---|---|---|---|
@@ -232,6 +235,7 @@ user's request):
 | 33 | G | Growing networks: GNG, SOINN, ESOINN, evolution — growth rules and limits exposed — **done** | Networks that grow themselves |
 | 34 | G | Growing networks in the graph: inputs and outputs, wired to layers — **done** | An encoder, a growing network, a classifier |
 | 35 | G | Hybrids: evolution tunes how a network is trained — built; the acceptance not met | Evolution tunes a neural network |
+| 36 | H | Train in Google Colab: a task file, the notebook, your own GPU in the cloud — 36.1 **done** | — |
 
 Cross-cutting rules for Phase 2: user formulas are read by a **safe math parser** and
 are never executed as code; file parsers have size limits; project files carry a format
@@ -1328,6 +1332,31 @@ A research stage: thought through and agreed in a design note before it was buil
   evolution's best 85.1 % (+6.7 points, more than its spread of 5.8), the random search's best 86.7 % (+8.3, more than
   3.2); the evolution and the random search within the spread of each other.
 
+### Stage 36 — Train in Google Colab · 36.1 **DONE (2026-12-18)**
+The network built in the editor trains in the user's own Google Colab, on Google's GPU, so an
+editor open to everyone never trains on its own server. Colab's rules allow a notebook the user
+runs, not a web app served from it — so the editor hands Colab a task, and a notebook trains it.
+- **36.1 — the Colab button and the notebook** · **done (2026-12-18).** The **Colab** button
+  beside **Train** saves a *task file* (`<project>.colab.json`: the graph and its training setup
+  exactly as Train sends them, the project's name, the editor's language) and opens
+  [`colab/ml_constructor.ipynb`](colab/ml_constructor.ipynb) from this repository in Colab. The
+  notebook clones the repository and trains with the backend's own code, prepared as the server
+  prepares `/train` (`device: auto` — the GPU when Colab gives one; a run's starting weights and
+  its checkpoint stay with the backend that kept them, so in Colab the network learns from
+  scratch): the epochs as they finish, the curves, the final test on the held-out rows, and the
+  weights (`.weights.pt`) downloaded, to load back with **Load weights**; the PyTorch code
+  (`.py`) waits in Colab's Files panel. It speaks the editor's language; a file that is not a
+  task, or a graph that cannot train, is refused in words, without a traceback. Before anything
+  leaves the editor, the button asks for the same data Train asks for; when the browser blocks
+  the new tab, the notebook's link is given in words; the steps stay on screen until closed.
+  **Checked in Colab** (a free T4, 2026-12-18) with the task of the project «Гибриды: MNIST с
+  Dropout» (4,000 rows, 1 epoch): trained on the GPU in 8.6 s with the MNIST download, 80.8 % on
+  validation, 77.5 % on the 400 test rows.
+- **36.2 — the editor as a static site** *(next)*: the shapes worked out in the browser, training
+  only in Colab — no backend at all.
+- **36.3 — one click** *(next)*: the task reaches Colab through the user's Google Drive instead
+  of a download.
+
 ---
 
 ## Как это работает (кратко, по-русски)
@@ -1422,10 +1451,10 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
 со своей математикой и **растущие сети**, которые строят себя сами. Правило прежнее: каждый этап — самостоятельный инкремент: тесты,
 деплой в живое приложение, GitHub и озвученный ролик в каналах проекта.
 
-Семь блоков, по порядку зависимостей (Этапы 14 и 17–20 добавлены 25.11, Этапы 15–16 —
+Восемь блоков, по порядку зависимостей (Этапы 14 и 17–20 добавлены 25.11, Этапы 15–16 —
 26.11, всё по просьбе пользователя, и идут раньше остальных — прежние последующие этапы
 сдвинулись на семь; в тот же день флагманы и свой GPT, 17–20, встали раньше понятных ошибок,
-теперь 21; блок G добавлен 03.12.2026 по просьбе пользователя):
+теперь 21; блок G добавлен 03.12.2026, блок H — 18.12.2026, оба по просьбе пользователя):
 
 - **A · Фундамент** (13–16) — сохранение работы, соединения, которые подстраиваются сами,
   честная точность на отложенных данных, повторяемые запуски с сохранением весов и
@@ -1446,6 +1475,9 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
   графа, соединённые с обычными слоями; затем — гибриды: эволюция настраивает обучение
   обычной сети, рядом — случайный перебор того же размера; коллаборация и для
   исследования, и для зрителей.
+- **H · Обучение в облаке** (36) — сеть, собранная в редакторе, учится в собственном
+  Google Colab пользователя, на видеокарте Google: открытый для всех редактор никогда не
+  обучает чужие сети на своём сервере.
 
 | Этап | Блок | Коротко | Ролик |
 |---|---|---|---|
@@ -1472,6 +1504,7 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
 | 33 | G | Растущие сети: GNG, SOINN, ESOINN, эволюция — правила роста и лимиты на виду — **готово** | Сети, которые растут сами |
 | 34 | G | Растущие сети в графе: входы и выходы, связь со слоями — **готово** | Энкодер, растущая сеть и классификатор |
 | 35 | G | Гибриды: эволюция настраивает обучение сети — построен; приёмка не пройдена | Эволюция настраивает нейросеть |
+| 36 | H | Обучение в Google Colab: файл задания, блокнот, своя видеокарта в облаке — 36.1 **готово** | — |
 
 Сквозные правила фазы 2: пользовательские формулы разбирает **безопасный математический
 парсер** — они никогда не исполняются как код; у парсеров файлов есть лимиты размера; у
@@ -2564,3 +2597,29 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
   скорость 0,001, Dropout 0,3 (проект ролика): поиск 26 с, проверка 5 с; на тесте проект 78,4 % (разброс 1,3), эволюция
   85,1 % (+6,7 пункта, больше её разброса 5,8), перебор 86,7 % (+8,3, больше 3,2); эволюция и перебор — в пределах
   разброса друг от друга.
+
+#### Этап 36 — Обучение в Google Colab · 36.1 ГОТОВО (2026-12-18)
+Сеть, собранная в редакторе, учится в собственном Google Colab пользователя, на видеокарте
+Google, — поэтому открытый для всех редактор никогда не обучает на своём сервере. Правила Colab
+разрешают блокнот, который запускает сам пользователь, но не веб-приложение, раздаваемое из
+Colab, — поэтому редактор передаёт Colab задание, а обучает его блокнот.
+- **36.1 — кнопка «Colab» и блокнот** · **готово (18.12.2026).** Кнопка **Colab** рядом с
+  **«Обучить»** сохраняет *файл задания* (`<проект>.colab.json`: граф и настройки обучения ровно в
+  том виде, в каком их отправляет «Обучить», имя проекта и язык редактора) и открывает в Colab
+  [`colab/ml_constructor.ipynb`](colab/ml_constructor.ipynb) из этого репозитория. Блокнот
+  клонирует репозиторий и учит сеть кодом самого бэкенда, подготовленной так же, как сервер
+  готовит `/train` (`device: auto` — видеокарта, если Colab её дал; стартовые веса запуска и его
+  контрольная точка остаются у бэкенда, который их хранит, поэтому в Colab сеть учится с нуля):
+  эпохи по мере готовности, кривые, итоговый тест на отложенных строках и скачанные веса
+  (`.weights.pt`) — они загружаются обратно кнопкой «Загрузить веса»; код PyTorch (`.py`) ждёт в
+  панели «Файлы» Colab. Блокнот говорит на языке редактора; файл, который не задание, и граф,
+  который не обучается, — отказ словами, без трассировки. Прежде чем что-то покинет редактор,
+  кнопка просит те же данные, что и «Обучить»; если браузер не открыл новую вкладку, ссылка на
+  блокнот дана словами; шаги остаются на экране, пока их не закроют. **Проверено в Colab**
+  (бесплатная T4, 18.12.2026) на задании проекта «Гибриды: MNIST с Dropout» (4 000 строк, 1 эпоха):
+  обучение на видеокарте за 8,6 с вместе со скачиванием MNIST, на проверочной части 80,8 %,
+  на 400 тестовых строках 77,5 %.
+- **36.2 — редактор как статический сайт** *(дальше)*: формы считаются в браузере, обучение —
+  только в Colab, без бэкенда вовсе.
+- **36.3 — один клик** *(дальше)*: задание попадает в Colab через Google Диск пользователя, а не
+  через скачанный файл.

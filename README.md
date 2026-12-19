@@ -83,6 +83,7 @@ The core is deliberately OOP:
 │  ├─ app.py                   FastAPI entry point
 │  ├─ tests/test_end_to_end.py the M1 proof
 │  └─ requirements.txt
+├─ colab/ml_constructor.ipynb  trains a task file in Google Colab (the Colab button)
 └─ frontend/                    Angular 22 + Ionic 9 node editor
    └─ src/app/
       ├─ editor/                the node-editor page (canvas, palette, inspector)
@@ -354,6 +355,22 @@ the growing network's window, text generation, Hybrids), written only when there
 * `POST /projects/normalize` → any supported file version → the current format + warnings.
 * `GET /projects`, `POST /projects`, `GET | PUT | DELETE /projects/{name}` → the optional
   server store (`MLC_SERVER_PROJECTS=0` switches it off, `MLC_PROJECTS_DIR` moves it).
+
+## Train in Google Colab
+
+No GPU at hand, or an editor on a server that should not train anyone's networks? The
+**Colab** button beside **Train** saves a *task file* (`<project>.colab.json`: the graph and
+its training setup, exactly as Train sends them) and opens
+[`colab/ml_constructor.ipynb`](colab/ml_constructor.ipynb) in Google Colab. There, in your
+own Colab: **Runtime → Run all** (Colab warns that the notebook is not authored by Google —
+**Run anyway**), and pick the task file when **Choose files** appears. The notebook clones
+this repository and trains the network with the same backend code — on a free T4 GPU when
+Colab gives one; it prints the epochs, draws the curves, runs the final test on the held-out
+rows and downloads the weights (`.weights.pt`), which load back into the editor with
+**Load weights**. The PyTorch code (`.py`) is beside them in Colab's Files panel.
+
+A task file does not carry a run kept by your own backend (`init_run`) or its checkpoint: in
+Colab the network learns from scratch. Colab's own limits apply.
 
 ## Roadmap
 

@@ -33,6 +33,9 @@ export const EN = {
     training: (pct: string) => `Training · ${pct}`,
     trainTitle: 'Train the network',
     trainTooBig: 'Real size: too big to train here — the mini version trains',
+    colab: 'Colab',
+    colabTitle:
+      'Train in Google Colab: saves a task file and opens the notebook that trains this network on a Google GPU, in your own Colab — nothing trains here',
   },
   pal: {
     architectures: 'Architectures',
@@ -467,6 +470,13 @@ export const EN = {
     checking: 'Checking the shapes…',
     dropToConnect: 'Drop it to connect',
     untitled: 'Untitled',
+    colabSaved: (file: string) => `Saved the task ${file} and opened the notebook in Colab, in a new tab.`,
+    colabSteps: (file: string) => [
+      'In Colab: Runtime → Run all, then Run anyway.',
+      `When Choose files appears, pick ${file}.`,
+      'The charts and the final test show in the notebook; the weights (.weights.pt) load back here with Load weights.',
+    ],
+    colabPopup: (url: string) => `The browser kept the new tab closed — open the notebook yourself: ${url}`,
     themeLight: 'Light theme',
     themeDark: 'Dark theme',
     themeAuto: 'As the system: light or dark',

@@ -1,0 +1,6189 @@
+{
+ "architectures": [
+  {
+   "category": "basics",
+   "description": "Fully-connected classifier (3 dense layers).",
+   "hf_url": null,
+   "id": "mlp",
+   "input_shape": [
+    64
+   ],
+   "name": "MLP",
+   "node_count": 8,
+   "real_id": null,
+   "real_name": null,
+   "real_params": null,
+   "scale": null,
+   "tags": [
+    "dense",
+    "classifier",
+    "tabular"
+   ]
+  },
+  {
+   "category": "vision",
+   "description": "Convolutional classifier: 2 conv blocks + dense head.",
+   "hf_url": null,
+   "id": "cnn",
+   "input_shape": [
+    1,
+    28,
+    28
+   ],
+   "name": "Simple CNN",
+   "node_count": 15,
+   "real_id": null,
+   "real_name": null,
+   "real_params": null,
+   "scale": null,
+   "tags": [
+    "conv",
+    "image",
+    "classifier"
+   ]
+  },
+  {
+   "category": "vision",
+   "description": "Residual network with real Add skip connections (2 residual blocks).",
+   "hf_url": null,
+   "id": "resnet",
+   "input_shape": [
+    1,
+    28,
+    28
+   ],
+   "name": "ResNet",
+   "node_count": 24,
+   "real_id": null,
+   "real_name": null,
+   "real_params": null,
+   "scale": null,
+   "tags": [
+    "conv",
+    "residual",
+    "skip",
+    "image"
+   ]
+  },
+  {
+   "category": "sequence",
+   "description": "Transformer: embedding + positional encoding + N encoder blocks (Repeat).",
+   "hf_url": null,
+   "id": "gpt",
+   "input_shape": [
+    16
+   ],
+   "name": "GPT (tiny)",
+   "node_count": 8,
+   "real_id": null,
+   "real_name": null,
+   "real_params": null,
+   "scale": null,
+   "tags": [
+    "transformer",
+    "attention",
+    "embedding",
+    "repeat"
+   ]
+  },
+  {
+   "category": "language",
+   "description": "A small GPT you teach your own text: put it in Data (Your text), train, then let it write. One character = one token; it comes with an example text.",
+   "hf_url": null,
+   "id": "your_gpt",
+   "input_shape": [
+    64
+   ],
+   "name": "Your GPT (your text)",
+   "node_count": 6,
+   "real_id": null,
+   "real_name": null,
+   "real_params": null,
+   "scale": null,
+   "tags": [
+    "llm",
+    "gpt",
+    "text",
+    "generate",
+    "gqa",
+    "rope",
+    "swiglu"
+   ]
+  },
+  {
+   "category": "generation",
+   "description": "A small VAE that learns MNIST digits by giving them back through a code of 16 numbers; then random codes become new digits. Train, then Draw.",
+   "hf_url": null,
+   "id": "digit_vae",
+   "input_shape": [
+    1,
+    28,
+    28
+   ],
+   "name": "Digit VAE (draws digits)",
+   "node_count": 14,
+   "real_id": null,
+   "real_name": null,
+   "real_params": null,
+   "scale": null,
+   "tags": [
+    "vae",
+    "autoencoder",
+    "generate",
+    "mnist"
+   ]
+  },
+  {
+   "category": "growing",
+   "description": "A small CNN turns each digit into 32 numbers, a growing network (GNG) grows prototypes among them and puts the nearest prototype in each one's place (the gradient goes straight through to the CNN), a Linear reads it — trained end to end on MNIST; the inspector tells what the network grew.",
+   "hf_url": null,
+   "id": "growing_cnn",
+   "input_shape": [
+    1,
+    28,
+    28
+   ],
+   "name": "Encoder + growing network",
+   "node_count": 12,
+   "real_id": null,
+   "real_name": null,
+   "real_params": null,
+   "scale": null,
+   "tags": [
+    "growing",
+    "gng",
+    "encoder",
+    "mnist",
+    "classifier"
+   ]
+  },
+  {
+   "category": "generation",
+   "description": "A small diffusion model: a U-Net learns to see the noise in noisy MNIST digits; then it turns pure noise into the digit you ask for. Train, then Draw.",
+   "hf_url": null,
+   "id": "digit_diffusion",
+   "input_shape": [
+    1,
+    28,
+    28
+   ],
+   "name": "Digit diffusion (draws digits)",
+   "node_count": 6,
+   "real_id": null,
+   "real_name": null,
+   "real_params": null,
+   "scale": null,
+   "tags": [
+    "diffusion",
+    "u-net",
+    "generate",
+    "mnist",
+    "guidance"
+   ]
+  },
+  {
+   "category": "language",
+   "description": "Alibaba's Qwen3: grouped-query attention with query/key norms, RoPE, SwiGLU, RMSNorm.",
+   "hf_url": "https://huggingface.co/Qwen/Qwen3-8B",
+   "id": "qwen3",
+   "input_shape": [
+    16
+   ],
+   "name": "Qwen3 (mini)",
+   "node_count": 6,
+   "real_id": "qwen3_real",
+   "real_name": "Qwen3-8B",
+   "real_params": 8190735360,
+   "scale": "mini",
+   "tags": [
+    "llm",
+    "decoder",
+    "gqa",
+    "rope",
+    "swiglu"
+   ]
+  },
+  {
+   "category": "language",
+   "description": "Qwen3 with a mixture of experts: every token goes to 8 of 128 experts (3B of 30B active).",
+   "hf_url": "https://huggingface.co/Qwen/Qwen3-30B-A3B",
+   "id": "qwen3_moe",
+   "input_shape": [
+    16
+   ],
+   "name": "Qwen3-MoE (mini)",
+   "node_count": 6,
+   "real_id": "qwen3_moe_real",
+   "real_name": "Qwen3-30B-A3B",
+   "real_params": 30532122624,
+   "scale": "mini",
+   "tags": [
+    "llm",
+    "decoder",
+    "gqa",
+    "rope",
+    "moe"
+   ]
+  },
+  {
+   "category": "language",
+   "description": "Multi-head latent attention (MLA) and a mixture of 256 experts plus a shared one; R1 is the same network, trained to reason.",
+   "hf_url": "https://huggingface.co/deepseek-ai/DeepSeek-V3",
+   "id": "deepseek_v3",
+   "input_shape": [
+    16
+   ],
+   "name": "DeepSeek-V3 / R1 (mini)",
+   "node_count": 7,
+   "real_id": "deepseek_v3_real",
+   "real_name": "DeepSeek-V3",
+   "real_params": 671000000000,
+   "scale": "mini",
+   "tags": [
+    "llm",
+    "decoder",
+    "mla",
+    "rope",
+    "moe"
+   ]
+  },
+  {
+   "category": "language",
+   "description": "Meta's Llama 3: grouped-query attention, RoPE (base 500,000), SwiGLU, RMSNorm.",
+   "hf_url": "https://huggingface.co/meta-llama/Llama-3.1-8B",
+   "id": "llama3",
+   "input_shape": [
+    16
+   ],
+   "name": "Llama 3 (mini)",
+   "node_count": 6,
+   "real_id": "llama3_real",
+   "real_name": "Llama-3.1-8B",
+   "real_params": 8030261248,
+   "scale": "mini",
+   "tags": [
+    "llm",
+    "decoder",
+    "gqa",
+    "rope",
+    "swiglu"
+   ]
+  },
+  {
+   "category": "language",
+   "description": "Mistral 7B: grouped-query attention and SwiGLU; the mini one uses a sliding window, as v0.1 did.",
+   "hf_url": "https://huggingface.co/mistralai/Mistral-7B-v0.3",
+   "id": "mistral",
+   "input_shape": [
+    16
+   ],
+   "name": "Mistral (mini)",
+   "node_count": 6,
+   "real_id": "mistral_real",
+   "real_name": "Mistral-7B-v0.3",
+   "real_params": 7248023552,
+   "scale": "mini",
+   "tags": [
+    "llm",
+    "decoder",
+    "gqa",
+    "rope",
+    "swiglu"
+   ]
+  },
+  {
+   "category": "language",
+   "description": "Mistral's mixture of experts: 8 expert MLPs per layer, every token uses 2.",
+   "hf_url": "https://huggingface.co/mistralai/Mixtral-8x7B-v0.1",
+   "id": "mixtral",
+   "input_shape": [
+    16
+   ],
+   "name": "Mixtral (mini)",
+   "node_count": 6,
+   "real_id": "mixtral_real",
+   "real_name": "Mixtral-8x7B",
+   "real_params": 46702792704,
+   "scale": "mini",
+   "tags": [
+    "llm",
+    "decoder",
+    "gqa",
+    "rope",
+    "moe"
+   ]
+  },
+  {
+   "category": "language",
+   "description": "Google's Gemma 3: 5 local (sliding-window) layers to 1 global, query/key norms, norms before and after each block, GeGLU, a head tied to the embedding.",
+   "hf_url": "https://huggingface.co/google/gemma-3-1b-pt",
+   "id": "gemma3",
+   "input_shape": [
+    16
+   ],
+   "name": "Gemma 3 (mini)",
+   "node_count": 6,
+   "real_id": "gemma3_real",
+   "real_name": "Gemma-3-1B",
+   "real_params": 999885952,
+   "scale": "mini",
+   "tags": [
+    "llm",
+    "decoder",
+    "gqa",
+    "rope",
+    "geglu",
+    "sliding-window",
+    "tied-head"
+   ]
+  },
+  {
+   "category": "language",
+   "description": "Microsoft's Phi-4: a dense 14B model, 4 query heads per key/value head, SwiGLU.",
+   "hf_url": "https://huggingface.co/microsoft/phi-4",
+   "id": "phi4",
+   "input_shape": [
+    16
+   ],
+   "name": "Phi-4 (mini)",
+   "node_count": 6,
+   "real_id": "phi4_real",
+   "real_name": "Phi-4",
+   "real_params": 14659507200,
+   "scale": "mini",
+   "tags": [
+    "llm",
+    "decoder",
+    "gqa",
+    "rope",
+    "swiglu"
+   ]
+  },
+  {
+   "category": "vision",
+   "description": "Google's Vision Transformer: the picture cut into 16×16 patches, one token each, read by a transformer; the class token gives the answer. The mini one learns MNIST here.",
+   "hf_url": "https://huggingface.co/google/vit-base-patch16-224",
+   "id": "vit",
+   "input_shape": [
+    1,
+    28,
+    28
+   ],
+   "name": "ViT (mini)",
+   "node_count": 6,
+   "real_id": "vit_real",
+   "real_name": "ViT-B/16",
+   "real_params": 86567656,
+   "scale": "mini",
+   "tags": [
+    "vision",
+    "transformer",
+    "patches",
+    "classifier"
+   ]
+  },
+  {
+   "category": "vision",
+   "description": "OpenAI's CLIP: an image transformer and a text transformer that map a picture and a caption into one space; the score says how well they match. Its text half is Stable Diffusion's text encoder.",
+   "hf_url": "https://huggingface.co/openai/clip-vit-large-patch14",
+   "id": "clip",
+   "input_shape": [
+    3,
+    32,
+    32
+   ],
+   "name": "CLIP (mini)",
+   "node_count": 14,
+   "real_id": "clip_real",
+   "real_name": "CLIP ViT-L/14",
+   "real_params": 427616513,
+   "scale": "mini",
+   "tags": [
+    "vision",
+    "text",
+    "contrastive",
+    "two-towers",
+    "quick-gelu"
+   ]
+  },
+  {
+   "category": "generation",
+   "description": "Text to image: a CLIP text encoder, a U-Net that removes noise from a latent while reading the text, and a VAE that turns latents into pictures. Here as one denoising step: picture → latent + noise → the U-Net's guess → picture.",
+   "hf_url": "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5",
+   "id": "stable_diffusion",
+   "input_shape": [
+    3,
+    32,
+    32
+   ],
+   "name": "Stable Diffusion (mini)",
+   "node_count": 14,
+   "real_id": "stable_diffusion_real",
+   "real_name": "Stable Diffusion 1.5",
+   "real_params": 1066235307,
+   "scale": "mini",
+   "tags": [
+    "diffusion",
+    "u-net",
+    "vae",
+    "cross-attention",
+    "text-to-image"
+   ]
+  },
+  {
+   "category": "generation",
+   "description": "Meta's Diffusion Transformer: the noisy latent cut into patches and denoised by transformer blocks, each steered by the timestep and the class through adaptive norms (adaLN-Zero) — the design behind Sora and Stable Diffusion 3.",
+   "hf_url": "https://huggingface.co/facebook/DiT-XL-2-256",
+   "id": "dit",
+   "input_shape": [
+    4,
+    8,
+    8
+   ],
+   "name": "DiT (mini)",
+   "node_count": 12,
+   "real_id": "dit_real",
+   "real_name": "DiT-XL/2",
+   "real_params": 675129632,
+   "scale": "mini",
+   "tags": [
+    "diffusion",
+    "transformer",
+    "adaln-zero",
+    "class-conditional"
+   ]
+  },
+  {
+   "category": "generation",
+   "description": "Black Forest Labs' FLUX.1: text and image tokens in one sequence — 19 double-stream blocks (separate weights, joint attention), then 38 single-stream blocks — steered by the timestep and the pooled text. [dev] adds a guidance input (11,901,408,320).",
+   "hf_url": "https://huggingface.co/black-forest-labs/FLUX.1-schnell",
+   "id": "flux",
+   "input_shape": [
+    16,
+    16
+   ],
+   "name": "FLUX.1 (mini)",
+   "node_count": 18,
+   "real_id": "flux_real",
+   "real_name": "FLUX.1 [schnell]",
+   "real_params": 11891178560,
+   "scale": "mini",
+   "tags": [
+    "diffusion",
+    "flow",
+    "transformer",
+    "mmdit",
+    "rope"
+   ]
+  },
+  {
+   "category": "3d",
+   "description": "One picture to a 3-D object: a DINO image transformer, a transformer that turns learned triplane tokens into three feature planes by reading the image, and a small MLP that gives density and colour at any 3-D point.",
+   "hf_url": "https://huggingface.co/stabilityai/TripoSR",
+   "id": "triposr",
+   "input_shape": [
+    3,
+    64,
+    64
+   ],
+   "name": "TripoSR (mini)",
+   "node_count": 14,
+   "real_id": "triposr_real",
+   "real_name": "TripoSR",
+   "real_params": 418685036,
+   "scale": "mini",
+   "tags": [
+    "3d",
+    "triplane",
+    "nerf",
+    "image-to-3d",
+    "cross-attention"
+   ]
+  },
+  {
+   "category": "audio",
+   "description": "OpenAI's Whisper: speech to text. Two convolutions and a transformer encode 30 s of audio; a text decoder writes the words, reading the audio through cross-attention.",
+   "hf_url": "https://huggingface.co/openai/whisper-large-v3",
+   "id": "whisper",
+   "input_shape": [
+    16,
+    64
+   ],
+   "name": "Whisper (mini)",
+   "node_count": 16,
+   "real_id": "whisper_real",
+   "real_name": "Whisper large-v3",
+   "real_params": 1543490560,
+   "scale": "mini",
+   "tags": [
+    "speech",
+    "audio",
+    "encoder-decoder",
+    "cross-attention",
+    "tied-head"
+   ]
+  }
+ ],
+ "datasets": [
+  {
+   "description": "Separable Gaussian clusters — one prototype per class plus noise. Linearly separable, so any network learns it fast.",
+   "id": "blobs",
+   "input_shape": null,
+   "kind": "synthetic",
+   "name": "Gaussian blobs"
+  },
+  {
+   "description": "The class is the distance from the origin (radius = class). A curved, non-linear boundary — needs a hidden layer, not just a Linear.",
+   "id": "shells",
+   "input_shape": null,
+   "kind": "synthetic",
+   "name": "Concentric shells"
+  },
+  {
+   "description": "The language-model task in miniature: sequences of token ids that repeat a short pattern; the label is the token that comes next. Needs Input [L] and an Embedding.",
+   "id": "tokens",
+   "input_shape": null,
+   "kind": "synthetic",
+   "name": "Next token"
+  },
+  {
+   "description": "Teach a language model your own text: it learns to continue it, one character at a time, then writes from your prompt. Needs Input [L], an Embedding and an LM head.",
+   "id": "text",
+   "input_shape": null,
+   "kind": "custom",
+   "name": "Your text"
+  },
+  {
+   "description": "Your own table: open a CSV, TSV or JSON file or paste one, look at it and fix it — and wire its columns to the network (Data → Wiring). By default every number and category column but the last feeds the Input and the last one is the target: classes, or a number to predict.",
+   "id": "custom",
+   "input_shape": null,
+   "kind": "custom",
+   "name": "Your data"
+  },
+  {
+   "description": "Price candles from your table (time, open, high, low, close, volume — e.g. a CSV exported from an exchange or a trading terminal): windows of the last candles' features, and what the price does a few candles later — its direction or its return. Split in time order. A learning example, not a trading system and not financial advice.",
+   "id": "candles",
+   "input_shape": null,
+   "kind": "custom",
+   "name": "Candles"
+  },
+  {
+   "description": "Handwritten digits, 28x28 grayscale, 10 classes. Needs Input [1, 28, 28]. Auto-downloaded (~11 MB) on first use.",
+   "id": "mnist",
+   "input_shape": [
+    1,
+    28,
+    28
+   ],
+   "kind": "real",
+   "name": "MNIST (digits)"
+  },
+  {
+   "description": "Color images, 32x32 RGB, 10 classes. Needs Input [3, 32, 32]. Auto-downloaded (~170 MB) on first use; heavy on CPU.",
+   "id": "cifar10",
+   "input_shape": [
+    3,
+    32,
+    32
+   ],
+   "kind": "real",
+   "name": "CIFAR-10"
+  }
+ ],
+ "errors": {
+  "categories": {
+   "data": "Data",
+   "params": "Settings",
+   "shapes": "Shapes",
+   "training": "Training",
+   "wiring": "Connections"
+  },
+  "entries": [
+   {
+    "category": "wiring",
+    "code": "duplicate_id",
+    "fixes": [],
+    "severity": "error",
+    "terms": [],
+    "title": "Two nodes share one name",
+    "todo": "Rename one of them.",
+    "why": "Connections name the nodes they join, so every node needs an id of its own; with two alike the wiring is ambiguous."
+   },
+   {
+    "category": "wiring",
+    "code": "unknown_node",
+    "fixes": [],
+    "severity": "error",
+    "terms": [],
+    "title": "A connection leads to a node that is not there",
+    "todo": "Remove the connection.",
+    "why": "The connection names a node that was deleted or never existed, so the data has nowhere to go."
+   },
+   {
+    "category": "wiring",
+    "code": "cycle",
+    "fixes": [],
+    "severity": "error",
+    "terms": [],
+    "title": "The connections go round in a circle",
+    "todo": "Remove one connection of the loop.",
+    "why": "Data flows one way, from the Input to the Output. In a loop a layer would wait for its own output forever."
+   },
+   {
+    "category": "wiring",
+    "code": "no_input",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "shape",
+     "C×H×W",
+     "vector",
+     "token ids"
+    ],
+    "title": "There is no Input",
+    "todo": "Add an Input and connect it to the first layer.",
+    "why": "The Input declares the [[shape]] of one example — a [[C×H×W]] picture, a [[vector]], [[token ids]]. Every other shape in the network is worked out from it."
+   },
+   {
+    "category": "wiring",
+    "code": "several_outputs",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "merge"
+    ],
+    "title": "The network has more than one end",
+    "todo": "Join the loose ends into the Output, or remove the extra branch.",
+    "why": "A network gives one answer, so every branch has to flow into one Output. Branches can be joined with a [[merge]] (Add or Concat)."
+   },
+   {
+    "category": "wiring",
+    "code": "input_has_input",
+    "fixes": [],
+    "severity": "error",
+    "terms": [],
+    "title": "Something is connected into an Input",
+    "todo": "Remove the connection into the Input.",
+    "why": "An Input is where the data enters the network; nothing can flow into it."
+   },
+   {
+    "category": "wiring",
+    "code": "no_connection",
+    "fixes": [],
+    "severity": "error",
+    "terms": [],
+    "title": "This layer has no input",
+    "todo": "Connect the layer before it into its top port, or delete it.",
+    "why": "A layer works on the data that reaches it. With nothing connected into its top port it has nothing to do, and every shape after it stays unknown."
+   },
+   {
+    "category": "wiring",
+    "code": "too_many_inputs",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "shape"
+    ],
+    "title": "Several connections go into a layer that takes one",
+    "todo": "Join the branches with Add or Concat, or keep one connection.",
+    "why": "Most layers read one stream of data. Branches must be combined first: Add sums data of the same [[shape]], Concat puts it side by side."
+   },
+   {
+    "category": "wiring",
+    "code": "merge_needs_two",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "merge"
+    ],
+    "title": "Add / Concat needs at least two branches",
+    "todo": "Connect a second branch into it, or remove it and connect straight through.",
+    "why": "A [[merge]] combines branches; with one input there is nothing to combine."
+   },
+   {
+    "category": "wiring",
+    "code": "ports_count",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "timestep"
+    ],
+    "title": "This layer needs a different number of inputs",
+    "todo": "Connect exactly its inputs, in the order its message gives.",
+    "why": "It reads several different things — e.g. a noisy picture, a [[timestep]] and a text — and tells them apart by the order the connections were made: the first connection feeds its first input, and so on."
+   },
+   {
+    "category": "wiring",
+    "code": "block_needs_input",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "Repeat block"
+    ],
+    "title": "The block needs one more input",
+    "todo": "Connect the main data first, then that input.",
+    "why": "A layer inside this [[Repeat block]] reads a second input (a condition, the audio…). The block takes it once, as its second connection, and hands it to every copy."
+   },
+   {
+    "category": "shapes",
+    "code": "wrong_rank",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "vector",
+     "C×H×W",
+     "sequence",
+     "shape",
+     "connection transform"
+    ],
+    "title": "The data arrives in the wrong form",
+    "todo": "Let the connection reshape it (Auto, or pick a [[connection transform]]), or feed the layer from one whose output fits.",
+    "why": "Each layer reads one form of data: a Linear reads a [[vector]], a Conv2d a [[C×H×W]] picture, attention a [[sequence]]. What arrives here has another [[shape]]."
+   },
+   {
+    "category": "shapes",
+    "code": "wrong_shape",
+    "fixes": [],
+    "severity": "error",
+    "terms": [],
+    "title": "The data does not fit this layer",
+    "todo": "Change the layer's settings, or the layers that feed it, so the sizes agree.",
+    "why": "The data has the right form but the wrong size for this layer — e.g. a picture whose side does not split into whole patches, or an embedding of another size."
+   },
+   {
+    "category": "shapes",
+    "code": "pinned_transform",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "connection transform"
+    ],
+    "title": "The connection's transform does not fit",
+    "todo": "Set the connection back to Auto, or pick a transform that fits.",
+    "why": "This connection was set to a fixed [[connection transform]]. The data arriving cannot go through it, or comes out in a form the next layer cannot read."
+   },
+   {
+    "category": "shapes",
+    "code": "no_auto_transform",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "Auto"
+    ],
+    "title": "Nothing can adapt this connection by itself",
+    "todo": "Pick a transform for the connection, change the layer's settings, or feed it from a layer whose output fits.",
+    "why": "[[Auto]] adapts data when the change keeps its meaning — flattening a picture, reading it as a sequence. Here no such change gives what the layer needs (or the learnable projection would be too big)."
+   },
+   {
+    "category": "shapes",
+    "code": "merge_shapes",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "shape"
+    ],
+    "title": "The branches cannot be combined",
+    "todo": "Set a transform on one connection into it, change the layers that feed it, or pick another axis.",
+    "why": "Add sums the branches number by number, so they must have the same [[shape]]; Concat puts them side by side along one axis, so every other axis must match."
+   },
+   {
+    "category": "shapes",
+    "code": "too_small",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "kernel",
+     "stride",
+     "padding"
+    ],
+    "title": "The picture is too small for this layer",
+    "todo": "Use a smaller kernel or stride, add [[padding]], or remove a pooling layer before it.",
+    "why": "A [[kernel]] bigger than the picture leaves nothing, and every [[stride]] 2 step halves the picture — after a few, a 28×28 digit is down to a single pixel."
+   },
+   {
+    "category": "shapes",
+    "code": "output_not_classes",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "vector",
+     "class scores"
+    ],
+    "title": "The output is not one score per class",
+    "todo": "End the network with Flatten and a Linear that has one output per class.",
+    "why": "To classify, the network must end in a [[vector]] with one number per class — the [[class scores]]."
+   },
+   {
+    "category": "params",
+    "code": "not_divisible",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "head"
+    ],
+    "title": "Two settings do not divide evenly",
+    "todo": "Pick a number of parts that divides the size (the fixes below do).",
+    "why": "Some layers split their numbers into equal parts: attention into [[head]]s, GroupNorm into groups, a picture into patches. The size must divide by the number of parts."
+   },
+   {
+    "category": "params",
+    "code": "param_range",
+    "fixes": [],
+    "severity": "error",
+    "terms": [],
+    "title": "A setting is out of range",
+    "todo": "Set it within the allowed range.",
+    "why": "Some settings only make sense within limits — a size of at least 1, a probability between 0 and 1, no more experts chosen than there are."
+   },
+   {
+    "category": "params",
+    "code": "param_choice",
+    "fixes": [],
+    "severity": "error",
+    "terms": [],
+    "title": "A setting has a value the layer does not know",
+    "todo": "Pick one of the values the message lists.",
+    "why": "This setting takes one of a few named values, and the one given is not among them."
+   },
+   {
+    "category": "params",
+    "code": "param_list",
+    "fixes": [],
+    "severity": "error",
+    "terms": [],
+    "title": "A list setting is not valid",
+    "todo": "Enter whole numbers separated by commas, or go back to the default.",
+    "why": "This setting is a list of whole numbers (e.g. channels per level), and what it holds is not."
+   },
+   {
+    "category": "params",
+    "code": "settings_conflict",
+    "fixes": [],
+    "severity": "error",
+    "terms": [],
+    "title": "The layer's settings contradict each other",
+    "todo": "Change one of the settings the message names.",
+    "why": "Two settings of the layer cannot both hold — e.g. rotary sizes that do not add up to the head size. No connection can fix that: the settings have to agree."
+   },
+   {
+    "category": "params",
+    "code": "input_shape",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "shape"
+    ],
+    "title": "The Input's shape is not valid",
+    "todo": "Enter the shape of one example.",
+    "why": "The Input's [[shape]] is the size of one example — every number must be at least 1: 784 for a vector, 1, 28, 28 for a gray picture."
+   },
+   {
+    "category": "params",
+    "code": "block_empty",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "Repeat block"
+    ],
+    "title": "The Repeat block is empty",
+    "todo": "Add a layer inside the block, or delete the block.",
+    "why": "A [[Repeat block]] stamps its inner layers several times; with none inside it has nothing to stamp."
+   },
+   {
+    "category": "params",
+    "code": "block_bad_inner",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "Repeat block",
+     "merge"
+    ],
+    "title": "This layer cannot go inside a Repeat block",
+    "todo": "Remove that layer from the block.",
+    "why": "A [[Repeat block]] is a straight chain of ordinary layers. An Input, an Output or a [[merge]] needs connections of its own, so it cannot be stamped inside."
+   },
+   {
+    "category": "params",
+    "code": "unknown_layer",
+    "fixes": [],
+    "severity": "error",
+    "terms": [],
+    "title": "A layer type this version does not know",
+    "todo": "Delete the node, or replace it with a known layer.",
+    "why": "The project names a layer this version of the app does not have — made by a newer version, or misspelt."
+   },
+   {
+    "category": "params",
+    "code": "tie_no_embedding",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "embedding"
+    ],
+    "title": "The LM head is tied to an Embedding that is not there",
+    "todo": "Switch off “Tie to the Embedding”, or add an Embedding at the start.",
+    "why": "A tied LM head reuses the [[embedding]] table as its own weights — but the network has no Embedding."
+   },
+   {
+    "category": "params",
+    "code": "tie_size",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "embedding",
+     "vocabulary"
+    ],
+    "title": "The tied LM head and the Embedding differ in size",
+    "todo": "Give the head the embedding's vocabulary, or untie it.",
+    "why": "Tying shares one table between the [[embedding]] and the LM head, so both need the same [[vocabulary]] and the same vector size."
+   },
+   {
+    "category": "params",
+    "code": "bad_transform",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "connection transform"
+    ],
+    "title": "The connection names an unknown transform",
+    "todo": "Set the connection back to Auto.",
+    "why": "The connection asks for a [[connection transform]] this version does not have."
+   },
+   {
+    "category": "params",
+    "code": "transform_param",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "connection transform"
+    ],
+    "title": "A connection setting is not valid",
+    "todo": "Set the connection back to Auto, or pick one of its suggested settings.",
+    "why": "The connection's [[connection transform]] has a setting that cannot work with the data arriving — e.g. a target shape that holds a different number of values."
+   },
+   {
+    "category": "data",
+    "code": "dataset_shape",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "channel",
+     "shape"
+    ],
+    "title": "The data does not fit the Input",
+    "todo": "Set the Input to the dataset's shape, or pick a dataset that adapts to any shape.",
+    "why": "A real dataset has fixed pictures: MNIST digits are 1×28×28 (one gray [[channel]]), CIFAR-10 photos 3×32×32. The Input must declare exactly that [[shape]]."
+   },
+   {
+    "category": "data",
+    "code": "dataset_classes",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "class scores"
+    ],
+    "title": "The network has fewer outputs than the data has classes",
+    "todo": "Give the last layer one output per class.",
+    "why": "The data has more classes than the network has [[class scores]]: the classes without a score could never be guessed."
+   },
+   {
+    "category": "data",
+    "code": "dataset_needs_tokens",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "token ids",
+     "embedding"
+    ],
+    "title": "This data needs a network that reads token ids",
+    "todo": "Take a language model from the library, or pick a dataset for this network.",
+    "why": "Next token and Your text feed the network [[token ids]]: its Input must be one number per position (Input [L]), followed by an [[embedding]]."
+   },
+   {
+    "category": "data",
+    "code": "tokens_too_short",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "token"
+    ],
+    "title": "The sequences are too short",
+    "todo": "Make the Input longer (16 is a good start).",
+    "why": "The next-token task needs at least 3 [[token]]s per row to show a pattern to continue."
+   },
+   {
+    "category": "data",
+    "code": "text_missing",
+    "fixes": [
+     {
+      "label": "Use the example text",
+      "ops": [
+       {
+        "action": "use_example_text",
+        "op": "ui"
+       }
+      ]
+     },
+     {
+      "label": "Open Data",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "There is no text yet",
+    "todo": "Open Data and paste or upload a text, or use the example.",
+    "why": "Your text teaches the network the text you give it — and none has been given yet."
+   },
+   {
+    "category": "data",
+    "code": "text_too_short",
+    "fixes": [
+     {
+      "label": "Open Data",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "The text is too short",
+    "todo": "Paste more text, or make the Input shorter.",
+    "why": "Training cuts the text into windows as long as the Input; a short text gives too few of them to learn from."
+   },
+   {
+    "category": "data",
+    "code": "text_file_unknown",
+    "fixes": [
+     {
+      "label": "Open Data",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Not a document this can read",
+    "todo": "Open a PDF, a DOCX or a .txt — or paste the text itself.",
+    "why": "Your text reads a plain text, a PDF or a DOCX; it tells a file by its first bytes, and these are neither."
+   },
+   {
+    "category": "data",
+    "code": "text_file_broken",
+    "fixes": [
+     {
+      "label": "Open Data",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "The document could not be read",
+    "todo": "Save the document again (or export its text as .txt), then open it.",
+    "why": "The file is a PDF or a DOCX, but something inside it is damaged or cut short."
+   },
+   {
+    "category": "data",
+    "code": "text_file_empty",
+    "fixes": [
+     {
+      "label": "Open Data",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "The document holds no text",
+    "todo": "Recognise the text first (OCR), or open another copy of the book.",
+    "why": "A scanned book is pictures of its pages: there are no letters in the file to read until a program recognises them (OCR)."
+   },
+   {
+    "category": "data",
+    "code": "text_file_protected",
+    "fixes": [
+     {
+      "label": "Open Data",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "The PDF is protected",
+    "todo": "Open the PDF, save a copy without the password, and open that.",
+    "why": "Its text is locked with a password, so it cannot be read."
+   },
+   {
+    "category": "data",
+    "code": "text_file_too_big",
+    "fixes": [
+     {
+      "label": "Open Data",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "The document is too large",
+    "todo": "Save a part of the book, or its text as .txt.",
+    "why": "This server reads documents of up to 30 MB."
+   },
+   {
+    "category": "data",
+    "code": "candles_missing",
+    "fixes": [
+     {
+      "label": "Open Data",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "There are no candles yet",
+    "todo": "Open Data and open a CSV of candles exported from an exchange or a terminal (time, open, high, low, close, volume).",
+    "why": "Candles read your table as price candles: the table is empty, or the network did not train on candles."
+   },
+   {
+    "category": "data",
+    "code": "candles_columns",
+    "fixes": [
+     {
+      "label": "Open Data",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "A candle column is missing",
+    "todo": "Name the columns (time, open, high, low, close, volume), or choose them in Data → Candles.",
+    "why": "Candles need at least a time and a closing price. The columns are found by their names, or chosen by hand."
+   },
+   {
+    "category": "data",
+    "code": "candles_too_short",
+    "fixes": [
+     {
+      "label": "Open Data",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Too few candles",
+    "todo": "Open more candles, or shorten the window, the period or the horizon.",
+    "why": "A window needs its own candles, the candles before them for the features and the candles after it for the label: too few candles leave fewer than 20 windows to learn from."
+   },
+   {
+    "category": "data",
+    "code": "custom_missing",
+    "fixes": [
+     {
+      "label": "Open Data",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "There are no rows yet",
+    "todo": "Open Data and paste or upload rows: each row is the features, then a whole-number class.",
+    "why": "Your data trains on rows you give it, and none have been given yet."
+   },
+   {
+    "category": "data",
+    "code": "custom_too_many",
+    "fixes": [
+     {
+      "label": "Open Data",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Too many rows",
+    "todo": "Keep fewer rows.",
+    "why": "This server takes up to 10,000 pasted rows."
+   },
+   {
+    "category": "data",
+    "code": "custom_row_length",
+    "fixes": [
+     {
+      "label": "Open Data",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [
+     "shape"
+    ],
+    "title": "A row has the wrong number of values",
+    "todo": "Fix the row, or set the Input to the number of features your rows have.",
+    "why": "Each row is the features of one example, then its class. The number of features must match the Input's [[shape]] (an Input of 4 takes 4 features + 1 class = 5 values)."
+   },
+   {
+    "category": "data",
+    "code": "custom_value",
+    "fixes": [
+     {
+      "label": "Open Data",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "A row holds something that is not a number",
+    "todo": "Fix or remove that row.",
+    "why": "Training needs ordinary numbers; an empty cell, NaN or infinity cannot be learned from."
+   },
+   {
+    "category": "data",
+    "code": "custom_label",
+    "fixes": [
+     {
+      "label": "Open Data",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "A class is not a whole number",
+    "todo": "Fix that row's last value.",
+    "why": "The last value of each row is its class: 0, 1, 2… — a whole number."
+   },
+   {
+    "category": "data",
+    "code": "custom_label_range",
+    "fixes": [
+     {
+      "label": "Open Data",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [
+     "class scores"
+    ],
+    "title": "A class is bigger than the network can score",
+    "todo": "Give the last layer more outputs, or fix the row.",
+    "why": "Classes run from 0 to one less than the number of [[class scores]] the network gives."
+   },
+   {
+    "category": "data",
+    "code": "mapping_no_target",
+    "fixes": [
+     {
+      "label": "Open Data",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "No target is chosen",
+    "todo": "Open Data → Wiring and drag a column onto Target.",
+    "why": "The target is the column the network learns to give: a class for a category, a value for a number."
+   },
+   {
+    "category": "data",
+    "code": "mapping_unknown_column",
+    "fixes": [
+     {
+      "label": "Open Data",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "A wired column is gone",
+    "todo": "Open Data → Wiring and wire that column again.",
+    "why": "The wiring names a column the table no longer has: it was renamed or deleted."
+   },
+   {
+    "category": "data",
+    "code": "mapping_no_inputs",
+    "fixes": [
+     {
+      "label": "Open Data",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "No column feeds the Input",
+    "todo": "Open Data → Wiring and drag the columns to learn from onto the Input.",
+    "why": "The network learns from the columns wired to its Input, and none are."
+   },
+   {
+    "category": "data",
+    "code": "mapping_target_input",
+    "fixes": [
+     {
+      "label": "Open Data",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "The target also feeds the Input",
+    "todo": "Take the target off the Input.",
+    "why": "A network given the answer learns to copy it, and has nothing to go on with new rows."
+   },
+   {
+    "category": "data",
+    "code": "mapping_not_numeric",
+    "fixes": [
+     {
+      "label": "Open Data",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "A text column feeds the Input",
+    "todo": "Take the column off the Input, or make it a category if it holds a few values.",
+    "why": "A network reads numbers, and free text does not become them here."
+   },
+   {
+    "category": "data",
+    "code": "mapping_missing",
+    "fixes": [
+     {
+      "label": "Open Data",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "A column feeding the Input has empty cells",
+    "todo": "Choose what the empty cells become (the mean, the median, the most frequent value, zero), or drop those rows.",
+    "why": "Training needs a number for every feature of every row."
+   },
+   {
+    "category": "data",
+    "code": "mapping_log_negative",
+    "fixes": [
+     {
+      "label": "Open Data",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "A logarithm of a value below zero",
+    "todo": "Turn the column's log off.",
+    "why": "log(1 + x) is only defined for values from zero up."
+   },
+   {
+    "category": "data",
+    "code": "regression_output",
+    "fixes": [],
+    "severity": "error",
+    "terms": [],
+    "title": "A number to predict needs one output",
+    "todo": "Give the last layer 1 output.",
+    "why": "Predicting a number, the network gives one value per row: its last layer has a single output."
+   },
+   {
+    "category": "data",
+    "code": "unknown_dataset",
+    "fixes": [],
+    "severity": "error",
+    "terms": [],
+    "title": "The project names an unknown dataset",
+    "todo": "Pick a dataset from the list.",
+    "why": "The dataset named in the project is not one this version offers."
+   },
+   {
+    "category": "data",
+    "code": "every_position",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "token"
+    ],
+    "title": "The network scores every position, but the data gives one label per row",
+    "todo": "Switch the Output's “Every position” off, or train on Your text.",
+    "why": "A language model can guess the next [[token]] at every position at once — but this data has one answer per row."
+   },
+   {
+    "category": "data",
+    "code": "class_rows",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "embedding"
+    ],
+    "title": "The class embedding has fewer rows than the data has classes",
+    "todo": "Give the embedding one row per class, plus one.",
+    "why": "Diffusion turns the class into a vector with an [[embedding]]; it needs a row per class (and one more to draw without a class)."
+   },
+   {
+    "category": "training",
+    "code": "too_big",
+    "fixes": [
+     {
+      "label": "Open the library (each flagship has a mini version)",
+      "ops": [
+       {
+        "action": "open_library",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [
+     "parameter"
+    ],
+    "title": "Too big to train here",
+    "todo": "Open its mini version from the library, or make the layers smaller.",
+    "why": "This network has more [[parameter]]s than this server can train. It is here to inspect: every layer and shape of the real model."
+   },
+   {
+    "category": "training",
+    "code": "task_inputs",
+    "fixes": [
+     {
+      "label": "Run once instead",
+      "ops": [
+       {
+        "action": "run_once",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [
+     "timestep"
+    ],
+    "title": "This network cannot be trained here",
+    "todo": "Run it once on random inputs, or change its inputs.",
+    "why": "Training here learns from one input (to classify or to reconstruct it), or learns to generate by diffusion — a noisy picture, a [[timestep]] and maybe a class in. This network takes other inputs."
+   },
+   {
+    "category": "training",
+    "code": "task_output_shape",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "shape"
+    ],
+    "title": "The output cannot be learned",
+    "todo": "Make the output the input's shape, or switch the Output's “Any shape” off to classify.",
+    "why": "To learn to reconstruct its input, the output must have the input's [[shape]]; to classify, it must be one number per class."
+   },
+   {
+    "category": "training",
+    "code": "task_needs_any_shape",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "shape",
+     "class scores"
+    ],
+    "title": "Reconstruction needs an Output of any shape",
+    "todo": "Switch the Output's “Any shape” on.",
+    "why": "To give back a picture, the Output must accept any [[shape]] — by default it takes [[class scores]]."
+   },
+   {
+    "category": "training",
+    "code": "task_any_shape_on",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "class scores"
+    ],
+    "title": "Classification needs one score per class",
+    "todo": "Switch the Output's “Any shape” off.",
+    "why": "The Output is set to “Any shape”, which is for networks that give back pictures — classification needs [[class scores]]."
+   },
+   {
+    "category": "training",
+    "code": "no_gpu",
+    "fixes": [
+     {
+      "label": "Train on the CPU",
+      "ops": [
+       {
+        "name": "device",
+        "op": "set_train",
+        "value": "cpu"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "There is no GPU to train on",
+    "todo": "Train on the CPU.",
+    "why": "Training was asked to run on a GPU, but this server has none it can use."
+   },
+   {
+    "category": "training",
+    "code": "optimizer_full_loss",
+    "fixes": [
+     {
+      "label": "Train with AdamW",
+      "ops": [
+       {
+        "name": "optimizer",
+        "op": "set_train",
+        "value": "adamw"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "L-BFGS cannot train a generative network",
+    "todo": "Choose another optimizer — AdamW or Adam.",
+    "why": "L-BFGS evaluates the loss several times per step and needs the same loss each time. A generative network draws new noise (or a new sample) at every evaluation, so its evaluations would contradict each other."
+   },
+   {
+    "category": "training",
+    "code": "no_test_part",
+    "fixes": [
+     {
+      "label": "Set Final test to 10 %",
+      "ops": [
+       {
+        "name": "test_fraction",
+        "op": "set_train",
+        "value": 0.1
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [
+     "test part"
+    ],
+    "title": "There is no test part to measure",
+    "todo": "Set Final test to 10 % and train again.",
+    "why": "The final test uses the [[test part]] — rows kept out of training. With Final test off there are none."
+   },
+   {
+    "category": "training",
+    "code": "few_rows",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "test part"
+    ],
+    "title": "Too few rows to keep a test part aside",
+    "todo": "Use more rows.",
+    "why": "Every class needs rows to train on first; with this few rows none are left for the [[test part]]."
+   },
+   {
+    "category": "training",
+    "code": "draw_needs_generative",
+    "fixes": [
+     {
+      "label": "Open the library (each flagship has a mini version)",
+      "ops": [
+       {
+        "action": "open_library",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "This network cannot draw",
+    "todo": "Train a generative network — e.g. Digit VAE or Digit diffusion from the library.",
+    "why": "Draw needs a network that learned to generate: a VAE (it reconstructs its input) or a diffusion model."
+   },
+   {
+    "category": "training",
+    "code": "draw_class",
+    "fixes": [
+     {
+      "label": "Draw one of each class",
+      "ops": [
+       {
+        "action": "draw_each",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "No such class to draw",
+    "todo": "Pick a class from the list.",
+    "why": "The network learned the classes 0 to one less than their number; this one is not among them."
+   },
+   {
+    "category": "training",
+    "code": "predict_needs_classifier",
+    "fixes": [
+     {
+      "label": "Take a classifier from the library",
+      "ops": [
+       {
+        "action": "open_library",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Try it needs a classifier",
+    "todo": "Use Draw for a generative network, Write for a language model — or train a classifier.",
+    "why": "Try it shows how sure a network is of each class. This one gives back pictures or writes text instead, so it has no classes to rate."
+   },
+   {
+    "category": "training",
+    "code": "inside_needs_classifier",
+    "fixes": [
+     {
+      "label": "Take a classifier from the library",
+      "ops": [
+       {
+        "action": "open_library",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Inside the model needs a classifier",
+    "todo": "Its weights and gradients are in the training result. For the rest, train a classifier.",
+    "why": "The confusion matrix, the mistakes and the activation maps compare a classifier's answers with the right classes. This network gives back pictures or writes text, so there is nothing to compare."
+   },
+   {
+    "category": "data",
+    "code": "predict_input",
+    "fixes": [
+     {
+      "label": "Clear Try it and start again",
+      "ops": [
+       {
+        "action": "try_clear",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [
+     "shape"
+    ],
+    "title": "This input does not fit the network",
+    "todo": "Enter as many numbers as the Input holds — or draw or upload a picture for a network that reads pictures.",
+    "why": "The network reads one example of a fixed [[shape]]: as many numbers as its Input holds, or a picture it can be brought to."
+   },
+   {
+    "category": "training",
+    "code": "generate_needs_text",
+    "fixes": [
+     {
+      "label": "Use Your text as the dataset",
+      "ops": [
+       {
+        "name": "dataset",
+        "op": "set_train",
+        "value": "text"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Generate continues text",
+    "todo": "Choose Your text as the dataset, add a text in Data, train, then generate.",
+    "why": "Generate writes like the text the network learned — so it needs a network trained on Your text."
+   },
+   {
+    "category": "training",
+    "code": "generate_needs_lm",
+    "fixes": [
+     {
+      "label": "Open the library (each flagship has a mini version)",
+      "ops": [
+       {
+        "action": "open_library",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [
+     "token ids",
+     "embedding"
+    ],
+    "title": "Generate needs a language model",
+    "todo": "Take Your GPT from the library.",
+    "why": "Only a language model — [[token ids]] in, an [[embedding]], a score for every token out — can write text."
+   },
+   {
+    "category": "training",
+    "code": "run_missing",
+    "fixes": [
+     {
+      "label": "Train again",
+      "ops": [
+       {
+        "action": "train",
+        "op": "ui"
+       }
+      ]
+     },
+     {
+      "label": "Load another weights file",
+      "ops": [
+       {
+        "action": "open_weights",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [
+     "weights"
+    ],
+    "title": "These weights are gone",
+    "todo": "Train again, or load the saved .pt file.",
+    "why": "The server keeps the [[weights]] of its last runs only; these were removed to make room."
+   },
+   {
+    "category": "training",
+    "code": "weights_file",
+    "fixes": [
+     {
+      "label": "Load another weights file",
+      "ops": [
+       {
+        "action": "open_weights",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [
+     "weights"
+    ],
+    "title": "This is not a usable weights file",
+    "todo": "Load a .pt file saved from this app.",
+    "why": "A [[weights]] file is a .pt file saved by Save weights (or torch.save of a state_dict); this one is not, or it is damaged."
+   },
+   {
+    "category": "training",
+    "code": "weights_unsafe",
+    "fixes": [
+     {
+      "label": "Load another weights file",
+      "ops": [
+       {
+        "action": "open_weights",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "The file holds more than weights",
+    "todo": "Save the weights alone (a state_dict) and load that.",
+    "why": "It also holds Python objects, possibly code. For safety the app only opens files with plain numbers — nothing in it was run."
+   },
+   {
+    "category": "training",
+    "code": "weights_newer",
+    "fixes": [
+     {
+      "label": "Load another weights file",
+      "ops": [
+       {
+        "action": "open_weights",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "The weights come from a newer version of the app",
+    "todo": "Update the app, or load weights saved by this version.",
+    "why": "This version cannot read the newer file format."
+   },
+   {
+    "category": "training",
+    "code": "weights_mismatch",
+    "fixes": [
+     {
+      "label": "Train again",
+      "ops": [
+       {
+        "action": "train",
+        "op": "ui"
+       }
+      ]
+     },
+     {
+      "label": "Load another weights file",
+      "ops": [
+       {
+        "action": "open_weights",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [
+     "weights"
+    ],
+    "title": "These weights do not fit this network",
+    "todo": "Set the layers back to the sizes they had, load weights from this network, or train again.",
+    "why": "[[weights]] fit only the network they were trained in: the same layers with the same sizes."
+   },
+   {
+    "category": "params",
+    "code": "formula_syntax",
+    "fixes": [
+     {
+      "label": "Open the formula editor",
+      "ops": [
+       {
+        "action": "edit_formula",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "The formula cannot be read",
+    "todo": "Look at the place the message names: a missing bracket or operator (2 * x, not 2x), or a character a formula cannot have.",
+    "why": "A formula is numbers, x, your coefficients and weights, pi and e, the operators + - * / ^ (and @ for a weight matrix), comparisons, parentheses and the allowed functions; something else is in it, or a part is missing."
+   },
+   {
+    "category": "params",
+    "code": "formula_name",
+    "fixes": [
+     {
+      "label": "Open the formula editor",
+      "ops": [
+       {
+        "action": "edit_formula",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "An unknown name in the formula",
+    "todo": "Add it as a coefficient or a weight in the formula editor, or fix its spelling.",
+    "why": "Every name in a formula is x, one of your coefficients or weights, pi or e; this one is none of them."
+   },
+   {
+    "category": "params",
+    "code": "formula_function",
+    "fixes": [
+     {
+      "label": "Open the formula editor",
+      "ops": [
+       {
+        "action": "edit_formula",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "A function the formula may not use",
+    "todo": "Use one of the allowed functions (write it with brackets: exp(x)).",
+    "why": "Formulas are read, never run: only the allowed functions work — exp, log, sqrt, abs, sin, cos, tan, tanh, sinh, cosh, atan, asinh, sigmoid, relu, softplus, erf, sign, step, mean, sum, var, norm, min, max, pow, clamp, where."
+   },
+   {
+    "category": "params",
+    "code": "formula_arity",
+    "fixes": [
+     {
+      "label": "Open the formula editor",
+      "ops": [
+       {
+        "action": "edit_formula",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "A function has the wrong number of arguments",
+    "todo": "Give the function its arguments, separated by commas.",
+    "why": "Each function takes a fixed number of arguments: exp(x) one, max(a, b) two, clamp(x, low, high) and where(condition, then, else) three."
+   },
+   {
+    "category": "params",
+    "code": "formula_size",
+    "fixes": [
+     {
+      "label": "Open the formula editor",
+      "ops": [
+       {
+        "action": "edit_formula",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "The formula is too big",
+    "todo": "Write it shorter: a part that repeats can often be a coefficient.",
+    "why": "A formula is at most 400 characters, 40 levels of brackets, 8 coefficients and 6 weights holding up to a million numbers."
+   },
+   {
+    "category": "params",
+    "code": "formula_coeff",
+    "fixes": [
+     {
+      "label": "Open the formula editor",
+      "ops": [
+       {
+        "action": "edit_formula",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "A coefficient is not right",
+    "todo": "Fix the coefficient in the formula editor.",
+    "why": "A coefficient has a name (a letter, then letters, digits or _), a number for its value and, when it has one, a range whose lower bound is not above the upper."
+   },
+   {
+    "category": "params",
+    "code": "formula_weight",
+    "fixes": [
+     {
+      "label": "Open the formula editor",
+      "ops": [
+       {
+        "action": "edit_formula",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "A weight is not right",
+    "todo": "Fix the weight in the formula editor.",
+    "why": "A weight has a name of its own (a letter, then letters, digits or _), a shape — a vector [n] or a matrix [n, m], each size a whole number, in (the input's features) or out (the layer's output size) — and a start: random, zeros or ones."
+   },
+   {
+    "category": "params",
+    "code": "formula_shape",
+    "fixes": [
+     {
+      "label": "Open the formula editor",
+      "ops": [
+       {
+        "action": "edit_formula",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "The sizes in the formula do not fit",
+    "todo": "Look at the sizes the message names: change a weight's shape, the layer's output size, or the formula.",
+    "why": "Numbers combine number by number only when their sizes agree — or one of them is a single number, or one feature (a mean, a sum). A weight matrix of n × m multiplies a vector of m features (W @ x) and gives n."
+   },
+   {
+    "category": "params",
+    "code": "formula_grad_weights",
+    "fixes": [
+     {
+      "label": "Open the formula editor",
+      "ops": [
+       {
+        "action": "edit_formula",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "A slope of its own needs a formula number by number",
+    "todo": "Remove the slope of its own, or give the weights to another layer.",
+    "why": "A slope of its own replaces f'(x) for every number on its own. A formula with weights, @ or mean, sum, var, norm mixes the numbers, so there is no single f'(x) to replace."
+   },
+   {
+    "category": "training",
+    "code": "growing_no_gradient",
+    "fixes": [],
+    "severity": "warning",
+    "terms": [],
+    "title": "No gradient flows back through the growing network",
+    "todo": "Choose an output a gradient flows through — a soft assignment, RBF units, distances or the winner's prototype — or train the layers before it first.",
+    "why": "A one-hot winner, a cluster or a node's number is a choice, not a smooth function of the input: no gradient flows back through it, so the layers before the growing network learn nothing from the loss."
+   },
+   {
+    "category": "training",
+    "code": "growing_order",
+    "fixes": [],
+    "severity": "warning",
+    "terms": [],
+    "title": "Growth takes every epoch",
+    "todo": "Fewer growth epochs, more epochs, or growing and learning together.",
+    "why": "«Grow first» spends its first epochs on growth alone: with as many growth epochs as training has, no gradient step is ever taken and every layer stays as it started."
+   },
+   {
+    "category": "params",
+    "code": "formula_no_x",
+    "fixes": [
+     {
+      "label": "Open the formula editor",
+      "ops": [
+       {
+        "action": "edit_formula",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "The formula does not use x",
+    "todo": "Put x in the formula.",
+    "why": "An activation turns every number x into f(x); without x every number comes out the same, and the network learns nothing."
+   },
+   {
+    "category": "params",
+    "code": "formula_nan",
+    "fixes": [
+     {
+      "label": "Open the formula editor",
+      "ops": [
+       {
+        "action": "edit_formula",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "warning",
+    "terms": [],
+    "title": "The formula breaks somewhere",
+    "todo": "Keep the argument in range (log(1 + abs(x)), sqrt(x^2 + 1)) or avoid the division by zero.",
+    "why": "Somewhere between x = -10 and 10 the formula or its slope is not a number or infinite — the log or square root of a negative number, a division by zero. A network whose numbers land there stops training."
+   },
+   {
+    "category": "params",
+    "code": "formula_dead",
+    "fixes": [
+     {
+      "label": "Open the formula editor",
+      "ops": [
+       {
+        "action": "edit_formula",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "warning",
+    "terms": [],
+    "title": "A dead activation",
+    "todo": "Give it a slope: a leaky part (max(x, 0.01 * x)), a smooth one (softplus, sigmoid) — or a slope of its own in the formula editor (a surrogate gradient).",
+    "why": "On most of x from -10 to 10 the formula's slope is zero: no gradient passes back through it, so the layers before it stop learning."
+   },
+   {
+    "category": "params",
+    "code": "formula_explodes",
+    "fixes": [
+     {
+      "label": "Open the formula editor",
+      "ops": [
+       {
+        "action": "edit_formula",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "warning",
+    "terms": [],
+    "title": "The activation grows explosively",
+    "todo": "Let it grow slower — like x rather than exp(x) — or cap it with clamp.",
+    "why": "Between x = -10 and 10 the formula reaches more than 10,000: numbers that big make the gradients huge and training unstable."
+   },
+   {
+    "category": "params",
+    "code": "dropout_high",
+    "fixes": [],
+    "severity": "warning",
+    "terms": [
+     "dropout"
+    ],
+    "title": "A very high dropout",
+    "todo": "Use 0.1–0.5.",
+    "why": "[[dropout]] this high throws most numbers away at every step — the network barely learns."
+   },
+   {
+    "category": "params",
+    "code": "tiny_hidden",
+    "fixes": [],
+    "severity": "warning",
+    "terms": [],
+    "title": "A very narrow layer in the middle",
+    "todo": "Make the layer wider.",
+    "why": "Everything the network knows has to pass through this layer; a handful of numbers is a bottleneck smaller than the answer it must give."
+   },
+   {
+    "category": "wiring",
+    "code": "unused_branch",
+    "fixes": [],
+    "severity": "warning",
+    "terms": [],
+    "title": "A branch leads nowhere",
+    "todo": "Connect the branch into the network, or remove it.",
+    "why": "These layers are computed (and trained) but their result never reaches the Output, so it is lost."
+   },
+   {
+    "category": "wiring",
+    "code": "after_output",
+    "fixes": [],
+    "severity": "warning",
+    "terms": [],
+    "title": "Layers come after the Output",
+    "todo": "Move the Output to the end, or remove the layers after it.",
+    "why": "The Output should be the network's last node; the layers after it change the answer, and the Output is no longer the end."
+   },
+   {
+    "category": "params",
+    "code": "softmax_before_loss",
+    "fixes": [],
+    "severity": "warning",
+    "terms": [
+     "class scores"
+    ],
+    "title": "Softmax just before the Output",
+    "todo": "Remove the Softmax.",
+    "why": "Training already turns the [[class scores]] into probabilities inside its loss; a Softmax before it does it twice and slows learning down."
+   },
+   {
+    "category": "params",
+    "code": "linear_linear",
+    "fixes": [],
+    "severity": "warning",
+    "terms": [
+     "parameter"
+    ],
+    "title": "Two Linear layers in a row",
+    "todo": "Insert a ReLU between them.",
+    "why": "Two Linear layers with nothing between them act as one Linear: the extra [[parameter]]s add no power. A non-linearity (ReLU) between them lets the network learn curves."
+   },
+   {
+    "category": "wiring",
+    "code": "no_output_node",
+    "fixes": [],
+    "severity": "warning",
+    "terms": [],
+    "title": "There is no Output node",
+    "todo": "Add an Output after the last layer.",
+    "why": "Without an Output node the last layer is taken as the answer — it is clearer to mark it."
+   },
+   {
+    "category": "training",
+    "code": "lr_extreme",
+    "fixes": [],
+    "severity": "warning",
+    "terms": [
+     "learning rate"
+    ],
+    "title": "An unusual learning rate",
+    "todo": "Use 0.001–0.01 with Adam.",
+    "why": "A [[learning rate]] far above 0.1 makes training jump around (the loss can blow up); far below 0.00001 it barely moves."
+   },
+   {
+    "category": "training",
+    "code": "batch_too_big",
+    "fixes": [],
+    "severity": "warning",
+    "terms": [
+     "batch",
+     "epoch"
+    ],
+    "title": "The batch is bigger than the data",
+    "todo": "Use a smaller batch.",
+    "why": "A [[batch]] bigger than the training rows means one step per [[epoch]] — the network learns very slowly."
+   }
+  ],
+  "glossary": {
+   "Auto": "A connection that adapts the data to the next layer by itself (flatten, reshape…), picking the transform that keeps the meaning.",
+   "C×H×W": "A picture: C channels (1 for gray, 3 for colour, or many feature maps) of H×W pixels. Convolutions and pooling read pictures.",
+   "Repeat block": "A short chain of layers stamped several times, each copy with its own weights.",
+   "batch": "Many examples processed at once. Shapes in the editor are for one example; the batch is added on top.",
+   "channel": "One layer of a picture: a gray image has 1 channel, a colour one 3 (red, green, blue). A convolution makes as many channels as it has filters.",
+   "class scores": "The network's answer for classification: one number per class (also called logits); the biggest one is its guess.",
+   "connection transform": "What a connection does to the data on its way: nothing (Direct), flatten it, reshape it, read a picture as a sequence… Auto picks one when the shapes differ.",
+   "dropout": "During training, a random share of the numbers is set to zero, so the network cannot lean on any single one. 0.1–0.5 is usual.",
+   "embedding": "A table that turns a whole number (a token id, a class) into a vector of numbers the network can learn.",
+   "epoch": "One pass over all the training rows.",
+   "head": "Attention splits each vector into several heads that look at the sequence separately; the vector's size must divide evenly between them.",
+   "kernel": "The small window a convolution or pooling slides over a picture, e.g. 3×3 pixels.",
+   "latent": "A compressed picture: a smaller grid of numbers a decoder turns back into the image.",
+   "learning rate": "How big a step training takes after each batch: too big jumps around, too small barely moves.",
+   "merge": "Add or Concat: a node that combines several branches into one.",
+   "padding": "Empty pixels added around the picture's border, so a kernel also fits at the edges.",
+   "parameter": "A number the network learns (a weight). Their count is the network's size.",
+   "sequence": "A list of steps, each a vector: L×D is L steps (tokens, time steps) of D numbers each. Attention, LSTM and transformer layers read sequences.",
+   "shape": "How the numbers of one example are arranged: 784 is a vector, 1×28×28 a picture, 16×64 a sequence. The batch (many examples at once) is never part of it.",
+   "stride": "How far the kernel moves each step: stride 2 halves the picture's height and width.",
+   "test part": "Rows kept away from training and from the epoch-by-epoch check: the final, fair exam.",
+   "timestep": "In diffusion, how much noise was added to a picture (0 = clean, 1000 = pure noise).",
+   "token": "One piece of a text — here usually one character — written as a whole number (its id).",
+   "token ids": "Text written as whole numbers, one per token. An Embedding turns each id into a vector.",
+   "vector": "One row of numbers — e.g. 784 pixel values, or 10 class scores. A Linear layer reads a vector.",
+   "vocabulary": "All the different tokens a language model knows; its last layer scores each of them.",
+   "weights": "All the learned numbers of a network, saved together in a .pt file."
+  }
+ },
+ "growing": {
+  "algorithms": [
+   {
+    "id": "gng",
+    "limits": {
+     "budget": 0,
+     "max_edges": 1000,
+     "max_nodes": 100,
+     "memory_mb": 64.0,
+     "min_dist": 0.0,
+     "patience": 0,
+     "seconds": 20.0,
+     "steps": 20000,
+     "target_error": 0.0
+    },
+    "name": "Growing neural gas (GNG)",
+    "params": [
+     {
+      "help": "Every λ steps a node goes in halfway between the node with the largest error and its worst neighbour. Smaller: the network grows faster, and coarser.",
+      "hi": 100000,
+      "integer": true,
+      "key": "lam",
+      "label": "Insert every",
+      "lo": 1,
+      "rule": "insert",
+      "symbol": "λ",
+      "value": 100
+     },
+     {
+      "help": "The share of the way to each input the winner moves. Larger: it follows the data faster, but jitters.",
+      "hi": 1.0,
+      "integer": false,
+      "key": "eps_b",
+      "label": "Winner's step",
+      "lo": 0.0,
+      "rule": "moved_b",
+      "symbol": "ε_b",
+      "value": 0.2
+     },
+     {
+      "help": "The share of the way the winner's neighbours move. Larger: the network holds together tighter and smooths out details.",
+      "hi": 1.0,
+      "integer": false,
+      "key": "eps_n",
+      "label": "Neighbours' step",
+      "lo": 0.0,
+      "rule": "moved_n",
+      "symbol": "ε_n",
+      "value": 0.006
+     },
+     {
+      "help": "An edge not renewed for this many wins of its node dies, and a node left with no edges goes. Smaller: the network breaks into pieces sooner.",
+      "hi": 100000,
+      "integer": true,
+      "key": "max_age",
+      "label": "Edge lifetime",
+      "lo": 1,
+      "rule": "edge_died",
+      "symbol": "a_max",
+      "value": 50
+     },
+     {
+      "help": "When a node goes in, the errors of the two nodes it sits between are multiplied by α. Smaller: the next insertions go elsewhere sooner.",
+      "hi": 1.0,
+      "integer": false,
+      "key": "alpha",
+      "label": "Error cut on insertion",
+      "lo": 0.0,
+      "rule": "insert",
+      "symbol": "α",
+      "value": 0.5
+     },
+     {
+      "help": "Every step every node's error shrinks by this share. Larger: old errors are forgotten sooner and insertions follow the recent data.",
+      "hi": 1.0,
+      "integer": false,
+      "key": "beta",
+      "label": "Error decay",
+      "lo": 0.0,
+      "rule": null,
+      "symbol": "β",
+      "value": 0.0005
+     }
+    ],
+    "rules": [
+     "insert",
+     "edge_new",
+     "edge_died",
+     "node_lonely",
+     "moved_b",
+     "moved_n"
+    ],
+    "summary": "Starts from two nodes and adds one every λ steps where the error is largest; the winner and its neighbours move towards each input, edges age and die. It covers the shape of the data, rings and holes included."
+   },
+   {
+    "id": "soinn",
+    "limits": {
+     "budget": 0,
+     "max_edges": 1000,
+     "max_nodes": 300,
+     "memory_mb": 64.0,
+     "min_dist": 0.0,
+     "patience": 0,
+     "seconds": 20.0,
+     "steps": 10000,
+     "target_error": 0.0
+    },
+    "name": "SOINN",
+    "params": [
+     {
+      "help": "Every λ steps the nodes that look like noise go: lonely ones, and ones with a single neighbour that rarely win.",
+      "hi": 100000,
+      "integer": true,
+      "key": "lam",
+      "label": "Clean-up every",
+      "lo": 1,
+      "rule": "noise_removed",
+      "symbol": "λ",
+      "value": 100
+     },
+     {
+      "help": "An edge not renewed for this many wins of its node dies. Smaller: clusters part more readily.",
+      "hi": 100000,
+      "integer": true,
+      "key": "max_age",
+      "label": "Edge lifetime",
+      "lo": 1,
+      "rule": "edge_died",
+      "symbol": "a_max",
+      "value": 50
+     },
+     {
+      "help": "A node with one neighbour goes as noise when it wins less than c times the mean. Larger: more nodes go as noise.",
+      "hi": 100.0,
+      "integer": false,
+      "key": "c",
+      "label": "Noise bar",
+      "lo": 0.0,
+      "rule": "noise_removed",
+      "symbol": "c",
+      "value": 1.0
+     }
+    ],
+    "rules": [
+     "insert_new",
+     "edge_new",
+     "edge_died",
+     "noise_removed",
+     "moved_b",
+     "moved_n"
+    ],
+    "summary": "Learns online with no set number of nodes: an input far from what the network knows becomes a node, lonely and rarely winning nodes go as noise. The clusters are what stays connected."
+   },
+   {
+    "id": "esoinn",
+    "limits": {
+     "budget": 0,
+     "max_edges": 1000,
+     "max_nodes": 300,
+     "memory_mb": 64.0,
+     "min_dist": 0.0,
+     "patience": 0,
+     "seconds": 20.0,
+     "steps": 10000,
+     "target_error": 0.0
+    },
+    "name": "ESOINN",
+    "params": [
+     {
+      "help": "Every λ steps the subclasses are marked again and the nodes that look like noise go.",
+      "hi": 100000,
+      "integer": true,
+      "key": "lam",
+      "label": "Clean-up every",
+      "lo": 1,
+      "rule": "noise_removed",
+      "symbol": "λ",
+      "value": 100
+     },
+     {
+      "help": "An edge not renewed for this many wins of its node dies. Smaller: clusters part more readily.",
+      "hi": 100000,
+      "integer": true,
+      "key": "max_age",
+      "label": "Edge lifetime",
+      "lo": 1,
+      "rule": "edge_died",
+      "symbol": "a_max",
+      "value": 50
+     },
+     {
+      "help": "A node with two neighbours goes when its density is under c₁ times the mean (a node newer than a period is kept).",
+      "hi": 100.0,
+      "integer": false,
+      "key": "c1",
+      "label": "Noise bar, two neighbours",
+      "lo": 0.0,
+      "rule": "noise_removed",
+      "symbol": "c₁",
+      "value": 0.001
+     },
+     {
+      "help": "A node with one neighbour goes when its density is under c₂ times the mean.",
+      "hi": 100.0,
+      "integer": false,
+      "key": "c2",
+      "label": "Noise bar, one neighbour",
+      "lo": 0.0,
+      "rule": "noise_removed",
+      "symbol": "c₂",
+      "value": 1.0
+     },
+     {
+      "help": "A winner earns 1 / (1 + k·d)² of density, d its mean distance to its neighbours in mean edge lengths. Larger: peaks of density stand out and subclasses part more readily, but thin clusters break more easily.",
+      "hi": 100.0,
+      "integer": false,
+      "key": "k",
+      "label": "Density contrast",
+      "lo": 0.0,
+      "rule": "edge_split",
+      "symbol": "k",
+      "value": 1.0
+     }
+    ],
+    "rules": [
+     "insert_new",
+     "edge_new",
+     "edge_died",
+     "noise_removed",
+     "subclasses",
+     "merge",
+     "edge_split",
+     "link_refused",
+     "moved_b",
+     "moved_n"
+    ],
+    "summary": "SOINN with density: nodes earn density where the data is thick, peaks of density make subclasses, and two subclasses stay apart where the density between them sinks."
+   },
+   {
+    "id": "ga",
+    "limits": {
+     "budget": 0,
+     "max_edges": 1000,
+     "max_nodes": 40,
+     "memory_mb": 64.0,
+     "min_dist": 0.0,
+     "patience": 0,
+     "seconds": 20.0,
+     "steps": 60,
+     "target_error": 0.0
+    },
+    "name": "Genetic algorithm",
+    "params": [
+     {
+      "help": "How many genomes (sets of nodes) live in each generation.",
+      "hi": 200,
+      "integer": true,
+      "key": "population",
+      "label": "Population",
+      "lo": 2,
+      "rule": null,
+      "symbol": "N",
+      "value": 30
+     },
+     {
+      "help": "A parent is the best of this many genomes picked at random. Larger: stronger selection, less diversity.",
+      "hi": 50,
+      "integer": true,
+      "key": "tournament",
+      "label": "Tournament",
+      "lo": 1,
+      "rule": null,
+      "symbol": "t",
+      "value": 3
+     },
+     {
+      "help": "This many best genomes go on to the next generation unchanged, so the best fitness never falls.",
+      "hi": 50,
+      "integer": true,
+      "key": "elite",
+      "label": "Elite",
+      "lo": 0,
+      "rule": "elite",
+      "symbol": "e",
+      "value": 2
+     },
+     {
+      "help": "The chance a child takes nodes from two parents: those on one side of a random cut from one, the rest from the other.",
+      "hi": 1.0,
+      "integer": false,
+      "key": "crossover",
+      "label": "Crossover",
+      "lo": 0.0,
+      "rule": "crossover",
+      "symbol": "p_c",
+      "value": 0.7
+     },
+     {
+      "help": "The chance each node of a child moves a little.",
+      "hi": 1.0,
+      "integer": false,
+      "key": "move",
+      "label": "Move nodes",
+      "lo": 0.0,
+      "rule": "mut_move",
+      "symbol": "p_m",
+      "value": 0.3
+     },
+     {
+      "help": "How far a node moves: about σ of the data's spread.",
+      "hi": 10.0,
+      "integer": false,
+      "key": "sigma",
+      "label": "Move size",
+      "lo": 0.0,
+      "rule": "mut_move",
+      "symbol": "σ",
+      "value": 0.1
+     },
+     {
+      "help": "The chance a child gets one more node, at a random row of the data.",
+      "hi": 1.0,
+      "integer": false,
+      "key": "add",
+      "label": "Add a node",
+      "lo": 0.0,
+      "rule": "mut_add",
+      "symbol": "p₊",
+      "value": 0.2
+     },
+     {
+      "help": "The chance a child loses one of its nodes.",
+      "hi": 1.0,
+      "integer": false,
+      "key": "remove",
+      "label": "Remove a node",
+      "lo": 0.0,
+      "rule": "mut_remove",
+      "symbol": "p₋",
+      "value": 0.2
+     },
+     {
+      "help": "Fitness loses this much per node: the larger, the fewer nodes the genomes keep.",
+      "hi": 10.0,
+      "integer": false,
+      "key": "node_cost",
+      "label": "Cost of a node",
+      "lo": 0.0,
+      "rule": null,
+      "symbol": "λₙ",
+      "value": 0.01
+     },
+     {
+      "help": "Each genome of the first generation has from 2 to this many nodes.",
+      "hi": 500,
+      "integer": true,
+      "key": "init_nodes",
+      "label": "Starting nodes",
+      "lo": 2,
+      "rule": null,
+      "symbol": "k₀",
+      "value": 8
+     }
+    ],
+    "rules": [
+     "elite",
+     "crossover",
+     "mut_move",
+     "mut_add",
+     "mut_remove",
+     "improved"
+    ],
+    "summary": "A population of genomes, each a set of nodes; the fitter ones (their nodes cover the data, or their labels are right, minus a cost per node) have children by crossover and mutation. Fitness and diversity are tracked generation by generation."
+   }
+  ],
+  "limits": [
+   {
+    "help": "How many inputs the network learns from, one per step (the genetic algorithm: generations).",
+    "hi": 500000,
+    "integer": true,
+    "key": "steps",
+    "label": "Steps",
+    "lo": 1,
+    "rule": null,
+    "symbol": "T",
+    "value": 20000
+   },
+   {
+    "help": "No more nodes than this: an insertion beyond it is skipped, and counted.",
+    "hi": 2000,
+    "integer": true,
+    "key": "max_nodes",
+    "label": "At most nodes",
+    "lo": 2,
+    "rule": null,
+    "symbol": "N_max",
+    "value": 100
+   },
+   {
+    "help": "No more edges than this: a new edge beyond it is not made, and counted.",
+    "hi": 20000,
+    "integer": true,
+    "key": "max_edges",
+    "label": "At most edges",
+    "lo": 1,
+    "rule": null,
+    "symbol": "E_max",
+    "value": 1000
+   },
+   {
+    "help": "At most this many new nodes per period of λ steps (the genetic algorithm: per generation); 0: no budget.",
+    "hi": 1000,
+    "integer": true,
+    "key": "budget",
+    "label": "Node budget",
+    "lo": 0,
+    "rule": null,
+    "symbol": "B",
+    "value": 0
+   },
+   {
+    "help": "A new node closer than this to another one is not added (in the units of the data); 0: off.",
+    "hi": 1000000.0,
+    "integer": false,
+    "key": "min_dist",
+    "label": "Minimum distance",
+    "lo": 0.0,
+    "rule": null,
+    "symbol": "d_min",
+    "value": 0.0
+   },
+   {
+    "help": "Stop once the quantization error is this low; 0: off.",
+    "hi": 1000000.0,
+    "integer": false,
+    "key": "target_error",
+    "label": "Target error",
+    "lo": 0.0,
+    "rule": null,
+    "symbol": "e*",
+    "value": 0.0
+   },
+   {
+    "help": "Stop when the network has not grown for this many steps (the genetic algorithm: when the best fitness has not improved for this many generations); 0: off.",
+    "hi": 500000,
+    "integer": true,
+    "key": "patience",
+    "label": "Stop without growth",
+    "lo": 0,
+    "rule": null,
+    "symbol": "P",
+    "value": 0
+   },
+   {
+    "help": "Stop after this many seconds.",
+    "hi": 120.0,
+    "integer": false,
+    "key": "seconds",
+    "label": "Time limit",
+    "lo": 0.5,
+    "rule": null,
+    "symbol": "s",
+    "value": 20.0
+   },
+   {
+    "help": "The nodes may take at most this many megabytes (the genetic algorithm: all its genomes together).",
+    "hi": 1024.0,
+    "integer": false,
+    "key": "memory_mb",
+    "label": "Memory",
+    "lo": 1.0,
+    "rule": null,
+    "symbol": "MB",
+    "value": 64.0
+   }
+  ],
+  "max_features": 4096,
+  "max_rows": 10000,
+  "presets": [
+   {
+    "algorithm": "gng",
+    "id": "gng-ring",
+    "limits": {
+     "max_nodes": 60,
+     "steps": 20000
+    },
+    "name": "GNG covers a ring",
+    "params": {},
+    "shape": {
+     "kind": "ring",
+     "noise": 0.0,
+     "points": 1500
+    }
+   },
+   {
+    "algorithm": "gng",
+    "id": "gng-moons",
+    "limits": {
+     "max_nodes": 80,
+     "steps": 20000
+    },
+    "name": "GNG on two moons, nodes labelled",
+    "params": {},
+    "shape": {
+     "kind": "moons",
+     "noise": 0.0,
+     "points": 1500
+    }
+   },
+   {
+    "algorithm": "soinn",
+    "id": "soinn-noise",
+    "limits": {
+     "max_nodes": 300,
+     "steps": 10000
+    },
+    "name": "SOINN finds the clusters through noise",
+    "params": {},
+    "shape": {
+     "clusters": 4,
+     "kind": "blobs",
+     "noise": 0.1,
+     "points": 1000
+    }
+   },
+   {
+    "algorithm": "esoinn",
+    "id": "esoinn-noise",
+    "limits": {
+     "max_nodes": 300,
+     "steps": 10000
+    },
+    "name": "ESOINN finds the clusters through noise",
+    "params": {},
+    "shape": {
+     "clusters": 4,
+     "kind": "blobs",
+     "noise": 0.1,
+     "points": 1000
+    }
+   },
+   {
+    "algorithm": "esoinn",
+    "id": "esoinn-overlap",
+    "limits": {
+     "max_nodes": 300,
+     "steps": 10000
+    },
+    "name": "ESOINN on overlapping clusters, sharper density",
+    "params": {
+     "k": 5.0
+    },
+    "shape": {
+     "kind": "overlap",
+     "noise": 0.0,
+     "points": 1500
+    }
+   },
+   {
+    "algorithm": "ga",
+    "id": "ga-clusters",
+    "labels": false,
+    "limits": {
+     "max_nodes": 40,
+     "steps": 60
+    },
+    "name": "Evolution finds the clusters",
+    "params": {},
+    "shape": {
+     "clusters": 4,
+     "kind": "blobs",
+     "noise": 0.0,
+     "points": 800
+    }
+   }
+  ],
+  "shapes": [
+   {
+    "id": "ring",
+    "labelled": false,
+    "name": "Ring"
+   },
+   {
+    "id": "rings",
+    "labelled": true,
+    "name": "Two rings"
+   },
+   {
+    "id": "moons",
+    "labelled": true,
+    "name": "Two moons"
+   },
+   {
+    "id": "spiral",
+    "labelled": true,
+    "name": "Two spirals"
+   },
+   {
+    "id": "blobs",
+    "labelled": true,
+    "name": "Clusters"
+   },
+   {
+    "id": "overlap",
+    "labelled": true,
+    "name": "Overlapping clusters"
+   },
+   {
+    "id": "square",
+    "labelled": false,
+    "name": "Square"
+   }
+  ]
+ },
+ "layers": [
+  {
+   "category": "diffusion",
+   "doc": "Adaptive layer norm: normalize the tokens, then shift and scale them by amounts computed from a condition vector — DiT's and FLUX's final norm.",
+   "formula": null,
+   "inputs": [
+    "tokens",
+    "condition"
+   ],
+   "label": "Adaptive LayerNorm",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1e-06,
+     "help": null,
+     "label": "Norm epsilon",
+     "max": null,
+     "min": 0.0,
+     "name": "eps",
+     "type": "float"
+    }
+   ],
+   "pros": "Lets a condition (the timestep, a class, a text) steer every token cheaply: one small Linear makes the shift and the scale.",
+   "type": "AdaLayerNorm",
+   "use": "The last norm of a DiT or FLUX denoiser, or wherever a network must behave differently for each condition."
+  },
+  {
+   "category": "pool",
+   "doc": "2-D adaptive average pooling to a fixed (H,W) output size.",
+   "formula": null,
+   "inputs": [],
+   "label": "AdaptiveAvgPool2d",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": [
+      1,
+      1
+     ],
+     "help": null,
+     "label": "Output size (H,W)",
+     "max": null,
+     "min": null,
+     "name": "output_size",
+     "type": "intlist"
+    }
+   ],
+   "pros": "Always gives the same output size whatever the size of the picture, so the network stops depending on the input resolution.",
+   "type": "AdaptiveAvgPool2d",
+   "use": "Before the classifier head of a CNN (an output of 1×1 is global average pooling), when pictures come in different sizes."
+  },
+  {
+   "category": "merge",
+   "doc": "Element-wise sum of its inputs.",
+   "formula": null,
+   "inputs": [],
+   "label": "Add",
+   "params": [],
+   "pros": "Merges branches with no new weights and no wider shape; with a skip input it makes a residual connection, which keeps gradients flowing in deep networks.",
+   "type": "Add",
+   "use": "Residual (skip) connections as in ResNet and transformers; summing branches of the same shape."
+  },
+  {
+   "category": "diffusion",
+   "doc": "Mixes a clean latent with noise for a timestep, as a diffusion model is trained (no parameters).",
+   "formula": null,
+   "inputs": [
+    "clean latent",
+    "noise",
+    "timestep"
+   ],
+   "label": "Add noise",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1000,
+     "help": null,
+     "label": "Steps in the schedule",
+     "max": null,
+     "min": 1.0,
+     "name": "steps",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0.00085,
+     "help": null,
+     "label": "Noise at the first step",
+     "max": null,
+     "min": 0.0,
+     "name": "beta_start",
+     "type": "float"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0.012,
+     "help": null,
+     "label": "Noise at the last step",
+     "max": null,
+     "min": 0.0,
+     "name": "beta_end",
+     "type": "float"
+    },
+    {
+     "choice_labels": null,
+     "choices": [
+      "scaled_linear",
+      "linear"
+     ],
+     "default": "scaled_linear",
+     "help": "scaled_linear (Stable Diffusion) or linear (DDPM)",
+     "label": "Schedule",
+     "max": null,
+     "min": null,
+     "name": "schedule",
+     "type": "str"
+    }
+   ],
+   "pros": "Makes the noisy training example of a diffusion model inside the graph, with the standard noise schedule and no code.",
+   "type": "AddNoise",
+   "use": "Training a diffusion model: a clean latent and a timestep in, a noisy latent out, in front of the denoiser."
+  },
+  {
+   "category": "attention",
+   "doc": "Pre-norm multi-head self-attention with a residual — the attention of ViT, CLIP and Whisper: x + attention(LayerNorm(x)).",
+   "formula": null,
+   "inputs": [],
+   "label": "Attention block",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 8,
+     "help": null,
+     "label": "Heads",
+     "max": null,
+     "min": 1.0,
+     "name": "heads",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": "On for text that is read left to right (CLIP's text encoder, Whisper's decoder)",
+     "label": "Causal (only earlier tokens)",
+     "max": null,
+     "min": null,
+     "name": "causal",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": true,
+     "help": "Off in Whisper",
+     "label": "Bias on keys",
+     "max": null,
+     "min": null,
+     "name": "k_bias",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1e-05,
+     "help": null,
+     "label": "Norm epsilon",
+     "max": null,
+     "min": 0.0,
+     "name": "eps",
+     "type": "float"
+    }
+   ],
+   "pros": "Every token sees every other one; the norm in front and the residual let deep stacks train steadily.",
+   "type": "AttentionBlock",
+   "use": "Encoders of pictures, text and audio (ViT, CLIP, Whisper); followed by an MLP block it makes a whole transformer layer."
+  },
+  {
+   "category": "pool",
+   "doc": "2-D average pooling.",
+   "formula": null,
+   "inputs": [],
+   "label": "AvgPool2d",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": null,
+     "label": "Kernel",
+     "max": null,
+     "min": 1.0,
+     "name": "kernel_size",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": null,
+     "label": "Stride",
+     "max": null,
+     "min": 1.0,
+     "name": "stride",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": null,
+     "label": "Padding",
+     "max": null,
+     "min": 0.0,
+     "name": "padding",
+     "type": "int"
+    }
+   ],
+   "pros": "Shrinks the picture (by half with stride 2) with no weights, keeping a smooth summary of each window; less touchy about noise than max pooling.",
+   "type": "AvgPool2d",
+   "use": "Shrinking feature maps in CNNs where every pixel counts a little: smooth textures, LeNet-style networks."
+  },
+  {
+   "category": "norm",
+   "doc": "Batch normalization for 1-D data: (features,) or (C, L).",
+   "formula": null,
+   "inputs": [],
+   "label": "BatchNorm1d",
+   "params": [],
+   "pros": "Keeps every feature near mean 0 and variance 1 over the batch: larger learning rates, faster and steadier training.",
+   "type": "BatchNorm1d",
+   "use": "Between the Linear (or Conv1d) layers of an MLP on tables, with batches of 16 rows or more; for tiny batches take LayerNorm."
+  },
+  {
+   "category": "norm",
+   "doc": "Batch normalization over the channels of a (C,H,W) feature map.",
+   "formula": null,
+   "inputs": [],
+   "label": "BatchNorm2d",
+   "params": [],
+   "pros": "Normalizes every channel over the batch and the picture: the classic speed-up of CNN training, and a little regularization too.",
+   "type": "BatchNorm2d",
+   "use": "After convolutions in CNNs (Conv → BatchNorm → ReLU), with batches of 16 or more; for tiny batches take GroupNorm."
+  },
+  {
+   "category": "merge",
+   "doc": "Concatenate inputs along a feature axis (``dim``, 0-based, excluding the batch dim).",
+   "formula": null,
+   "inputs": [],
+   "label": "Concat",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": "Feature axis to concatenate along (0-based, NOT counting the batch dim)",
+     "label": "Dim",
+     "max": null,
+     "min": 0.0,
+     "name": "dim",
+     "type": "int"
+    }
+   ],
+   "pros": "Keeps everything its inputs carry, side by side; the next layers decide what to combine.",
+   "type": "Concat",
+   "use": "U-Net skip connections; joining features from different branches or sources (a picture and a table)."
+  },
+  {
+   "category": "conv",
+   "doc": "1-D convolution over time: (C, L) -> (out, L') — Whisper's front end reads the audio spectrogram with two of them.",
+   "formula": null,
+   "inputs": [],
+   "label": "Conv1d",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 64,
+     "help": null,
+     "label": "Out channels",
+     "max": null,
+     "min": 1.0,
+     "name": "out_channels",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 3,
+     "help": null,
+     "label": "Kernel size",
+     "max": null,
+     "min": 1.0,
+     "name": "kernel_size",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1,
+     "help": null,
+     "label": "Stride",
+     "max": null,
+     "min": 1.0,
+     "name": "stride",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1,
+     "help": null,
+     "label": "Padding",
+     "max": null,
+     "min": 0.0,
+     "name": "padding",
+     "type": "int"
+    }
+   ],
+   "pros": "Learns short patterns along time, shared over the whole sequence: few weights, fast, sees the local context.",
+   "type": "Conv1d",
+   "use": "Audio, sensors, price series, text by characters; the front end in front of attention, as in Whisper."
+  },
+  {
+   "category": "conv",
+   "doc": "2-D convolution over a (C,H,W) feature map.",
+   "formula": null,
+   "inputs": [],
+   "label": "Conv2d",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 16,
+     "help": null,
+     "label": "Out channels",
+     "max": null,
+     "min": 1.0,
+     "name": "out_channels",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 3,
+     "help": null,
+     "label": "Kernel",
+     "max": null,
+     "min": 1.0,
+     "name": "kernel_size",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1,
+     "help": null,
+     "label": "Stride",
+     "max": null,
+     "min": 1.0,
+     "name": "stride",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": null,
+     "label": "Padding",
+     "max": null,
+     "min": 0.0,
+     "name": "padding",
+     "type": "int"
+    }
+   ],
+   "pros": "Learns small filters shared over the whole picture: few weights, finds a thing wherever it is, builds edges → shapes → objects layer by layer.",
+   "type": "Conv2d",
+   "use": "Pictures and anything laid out on a grid: classification, detection, segmentation, denoisers."
+  },
+  {
+   "category": "conv",
+   "doc": "3-D convolution over volumes or video: (C, D, H, W) -> (out, D', H', W').",
+   "formula": null,
+   "inputs": [],
+   "label": "Conv3d",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 64,
+     "help": null,
+     "label": "Out channels",
+     "max": null,
+     "min": 1.0,
+     "name": "out_channels",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 3,
+     "help": null,
+     "label": "Kernel size",
+     "max": null,
+     "min": 1.0,
+     "name": "kernel_size",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1,
+     "help": null,
+     "label": "Stride",
+     "max": null,
+     "min": 1.0,
+     "name": "stride",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1,
+     "help": null,
+     "label": "Padding",
+     "max": null,
+     "min": 0.0,
+     "name": "padding",
+     "type": "int"
+    }
+   ],
+   "pros": "Learns patterns in space and time (or depth) together.",
+   "type": "Conv3d",
+   "use": "Video, CT and MRI scans, other 3-D volumes; it is heavy, so keep its channels few."
+  },
+  {
+   "category": "conv",
+   "doc": "2-D transposed convolution (learnable up-sampling).",
+   "formula": null,
+   "inputs": [],
+   "label": "ConvTranspose2d",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 16,
+     "help": null,
+     "label": "Out channels",
+     "max": null,
+     "min": 1.0,
+     "name": "out_channels",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": null,
+     "label": "Kernel",
+     "max": null,
+     "min": 1.0,
+     "name": "kernel_size",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": null,
+     "label": "Stride",
+     "max": null,
+     "min": 1.0,
+     "name": "stride",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": null,
+     "label": "Padding",
+     "max": null,
+     "min": 0.0,
+     "name": "padding",
+     "type": "int"
+    }
+   ],
+   "pros": "Learns how to make a picture larger: a trainable up-sampling.",
+   "type": "ConvTranspose2d",
+   "use": "Decoders and generators (autoencoders, GANs, segmentation heads); if a checkerboard pattern shows, try Upsample + Conv2d."
+  },
+  {
+   "category": "attention",
+   "doc": "Pre-norm cross-attention with a residual: the tokens ask, another sequence (the context) answers — how Whisper's decoder reads the audio.",
+   "formula": null,
+   "inputs": [
+    "tokens",
+    "context"
+   ],
+   "label": "Cross-attention block",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 8,
+     "help": null,
+     "label": "Heads",
+     "max": null,
+     "min": 1.0,
+     "name": "heads",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": true,
+     "help": "Off in Whisper",
+     "label": "Bias on keys",
+     "max": null,
+     "min": null,
+     "name": "k_bias",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1e-05,
+     "help": null,
+     "label": "Norm epsilon",
+     "max": null,
+     "min": 0.0,
+     "name": "eps",
+     "type": "float"
+    }
+   ],
+   "pros": "Lets one sequence read another of any length: the way to steer a network by a text, a picture or a sound.",
+   "type": "CrossAttentionBlock",
+   "use": "Decoders that look at an encoder (translation, speech to text), text-to-image models, TripoSR."
+  },
+  {
+   "category": "diffusion",
+   "doc": "A DiT block: self-attention and an MLP, each steered by the condition (the timestep and the class) through adaLN-Zero.",
+   "formula": null,
+   "inputs": [
+    "tokens",
+    "condition"
+   ],
+   "label": "DiT block",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 16,
+     "help": null,
+     "label": "Heads",
+     "max": null,
+     "min": 1.0,
+     "name": "heads",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 4.0,
+     "help": null,
+     "label": "MLP width (× token size)",
+     "max": null,
+     "min": 0.1,
+     "name": "mlp_ratio",
+     "type": "float"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1e-06,
+     "help": null,
+     "label": "Norm epsilon",
+     "max": null,
+     "min": 0.0,
+     "name": "eps",
+     "type": "float"
+    }
+   ],
+   "pros": "A transformer block whose every part is steered by the condition; adaLN-Zero starts it as doing nothing, so deep stacks train steadily.",
+   "type": "DiTBlock",
+   "use": "Diffusion transformers (DiT): removing the noise from a latent's patch tokens, given the timestep and the class."
+  },
+  {
+   "category": "diffusion",
+   "doc": "FLUX's double-stream block: text and image tokens keep their own weights but attend jointly over one sequence [text; image].",
+   "formula": null,
+   "inputs": [
+    "tokens",
+    "condition"
+   ],
+   "label": "Double-stream block (FLUX)",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 24,
+     "help": null,
+     "label": "Heads",
+     "max": null,
+     "min": 1.0,
+     "name": "heads",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 128,
+     "help": null,
+     "label": "Head size",
+     "max": null,
+     "min": 2.0,
+     "name": "head_dim",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 512,
+     "help": "The sequence is [text; image]: how many of its first tokens are the text",
+     "label": "Text tokens in front",
+     "max": null,
+     "min": 0.0,
+     "name": "txt_len",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 4.0,
+     "help": null,
+     "label": "MLP width (× token size)",
+     "max": null,
+     "min": 0.1,
+     "name": "mlp_ratio",
+     "type": "float"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": [
+      16,
+      56,
+      56
+     ],
+     "help": "How the head size splits between the position axes (time, row, column); adds up to the head size",
+     "label": "Rotary axes",
+     "max": null,
+     "min": null,
+     "name": "axes",
+     "type": "intlist"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 10000.0,
+     "help": null,
+     "label": "RoPE base",
+     "max": null,
+     "min": 1.0,
+     "name": "theta",
+     "type": "float"
+    }
+   ],
+   "pros": "The text and the picture keep weights of their own yet see each other in one attention: the picture follows the text closely.",
+   "type": "DoubleStreamBlock",
+   "use": "FLUX-style text-to-image denoisers: the first blocks of the stack."
+  },
+  {
+   "category": "reg",
+   "doc": "Randomly zeroes a fraction ``p`` of elements during training.",
+   "formula": null,
+   "inputs": [],
+   "label": "Dropout",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0.5,
+     "help": null,
+     "label": "Drop probability",
+     "max": 1.0,
+     "min": 0.0,
+     "name": "p",
+     "type": "float"
+    }
+   ],
+   "pros": "Cheap and strong regularization: the network cannot lean on any single unit, so it overfits less.",
+   "type": "Dropout",
+   "use": "When the training accuracy runs far ahead of the one on new data; after big Linear layers, p = 0.1–0.5. It is off when the network is measured or used."
+  },
+  {
+   "category": "sequence",
+   "doc": "Token-id lookup table: a (L,) sequence of indices -> (L, embedding_dim).",
+   "formula": null,
+   "inputs": [],
+   "label": "Embedding",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1000,
+     "help": null,
+     "label": "Vocab size",
+     "max": null,
+     "min": 1.0,
+     "name": "num_embeddings",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 32,
+     "help": null,
+     "label": "Embedding dim",
+     "max": null,
+     "min": 1.0,
+     "name": "embedding_dim",
+     "type": "int"
+    }
+   ],
+   "pros": "Turns token ids into learned vectors, where similar tokens end up close; far cheaper than one-hot vectors.",
+   "type": "Embedding",
+   "use": "The first layer for text, characters, categories with many values, item ids in recommendations."
+  },
+  {
+   "category": "shape",
+   "doc": "Flatten all non-batch dimensions into a single feature vector, e.g. (C,H,W) -> (C*H*W,).",
+   "formula": null,
+   "inputs": [],
+   "label": "Flatten",
+   "params": [],
+   "pros": "Reshapes for free: no weights, the numbers stay as they are.",
+   "type": "Flatten",
+   "use": "Between the convolutions and the Linear head of a CNN, or wherever a vector is needed."
+  },
+  {
+   "category": "activation",
+   "doc": "Your own activation: f(x) written as a formula of x and coefficients, fixed or learned, applied to every number.",
+   "formula": null,
+   "inputs": [],
+   "label": "Formula",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": "",
+     "help": "What you call this activation",
+     "label": "Name",
+     "max": null,
+     "min": null,
+     "name": "name",
+     "type": "str"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": "x * sigmoid(b * x)",
+     "help": "A formula of x and your coefficients: + - * / ^, comparisons, exp, log, sqrt, abs, sin, cos, tanh, sigmoid, relu, softplus, erf, min, max, clamp, where…",
+     "label": "f(x)",
+     "max": null,
+     "min": null,
+     "name": "formula",
+     "type": "formula"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": [
+      {
+       "max": 5.0,
+       "min": 0.1,
+       "name": "b",
+       "trainable": true,
+       "value": 1.0
+      }
+     ],
+     "help": "Each a value, fixed or learned with the network, kept within its range",
+     "label": "Coefficients",
+     "max": null,
+     "min": null,
+     "name": "coeffs",
+     "type": "coeffs"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": "",
+     "help": "Empty: the true slope f'(x). A formula s(x) of x and the coefficients — training uses it instead of f'(x) (a surrogate gradient for a step or a spike)",
+     "label": "Slope of its own",
+     "max": null,
+     "min": null,
+     "name": "grad",
+     "type": "formula"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": [],
+     "help": "Tensors the layer learns — a vector [n] or a matrix [n, m]; a size is a number, in (the input's features) or out (the output size). Use them with @: W @ x",
+     "label": "Weights",
+     "max": null,
+     "min": null,
+     "name": "weights",
+     "type": "weights"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": "What out means in the weights' shapes (0: the input's features)",
+     "label": "Output size",
+     "max": 4096.0,
+     "min": 0.0,
+     "name": "out",
+     "type": "int"
+    }
+   ],
+   "pros": "Any activation you can write down: an idea tried in a minute, with coefficients the network can learn.",
+   "type": "Formula",
+   "use": "Experiments with activations (Swish-β, a learned ReLU slope), checking an idea from a paper."
+  },
+  {
+   "category": "activation",
+   "doc": "Gaussian Error Linear Unit (common in transformers).",
+   "formula": {
+    "coeffs": [],
+    "formula": "0.5 * x * (1 + erf(x / sqrt(2)))"
+   },
+   "inputs": [],
+   "label": "GELU",
+   "params": [],
+   "pros": "A smooth ReLU: lets small negative values through a little, which often trains slightly better in deep networks.",
+   "type": "GELU",
+   "use": "Transformers (BERT, GPT, ViT) and the MLP blocks of modern models."
+  },
+  {
+   "category": "llm",
+   "doc": "Self-attention with rotary positions (RoPE) and grouped key/value heads — Llama 3, Qwen3, Mistral, Gemma 3, Phi-4.",
+   "formula": null,
+   "inputs": [],
+   "label": "Attention (GQA + RoPE)",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 4,
+     "help": null,
+     "label": "Query heads",
+     "max": null,
+     "min": 1.0,
+     "name": "heads",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": "Groups of query heads share one key/value head (GQA). Equal to heads = classic attention.",
+     "label": "Key/value heads",
+     "max": null,
+     "min": 1.0,
+     "name": "kv_heads",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": "0 = model size / heads",
+     "label": "Head size",
+     "max": null,
+     "min": 0.0,
+     "name": "head_dim",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 10000.0,
+     "help": null,
+     "label": "RoPE base",
+     "max": null,
+     "min": 1.0,
+     "name": "rope_theta",
+     "type": "float"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": true,
+     "help": null,
+     "label": "Causal (only earlier tokens)",
+     "max": null,
+     "min": null,
+     "name": "causal",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": "0 = see the whole sequence; N = only the last N tokens",
+     "label": "Sliding window",
+     "max": null,
+     "min": 0.0,
+     "name": "sliding_window",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": null,
+     "label": "Query/key norm (Qwen3, Gemma 3)",
+     "max": null,
+     "min": null,
+     "name": "qk_norm",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": null,
+     "label": "Bias on q/k/v",
+     "max": null,
+     "min": null,
+     "name": "bias",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": null,
+     "label": "Post-norm (Gemma)",
+     "max": null,
+     "min": null,
+     "name": "post_norm",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1e-06,
+     "help": null,
+     "label": "Norm epsilon",
+     "max": null,
+     "min": 0.0,
+     "name": "eps",
+     "type": "float"
+    }
+   ],
+   "pros": "Rotary positions carry over to longer texts; grouped key/value heads take much less memory per token at almost the same quality.",
+   "type": "GQAttention",
+   "use": "Modern decoder LLMs (Llama 3, Qwen3, Mistral) and any model of long sequences."
+  },
+  {
+   "category": "sequence",
+   "doc": "Gated Recurrent Unit over a (L, input_size) sequence.",
+   "formula": null,
+   "inputs": [],
+   "label": "GRU",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 64,
+     "help": null,
+     "label": "Hidden size",
+     "max": null,
+     "min": 1.0,
+     "name": "hidden_size",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1,
+     "help": null,
+     "label": "Layers",
+     "max": null,
+     "min": 1.0,
+     "name": "num_layers",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": "On: output the full sequence (L, hidden). Off: only the last step (hidden,).",
+     "label": "Return sequence",
+     "max": null,
+     "min": null,
+     "name": "return_sequence",
+     "type": "bool"
+    }
+   ],
+   "pros": "Remembers across long sequences with fewer weights than an LSTM, and trains a little faster.",
+   "type": "GRU",
+   "use": "Sequences of middle length: series, sensor data, small text models when a transformer is too big."
+  },
+  {
+   "category": "llm",
+   "doc": "The gated feed-forward of modern LLMs: down(act(gate(x)) * up(x)) — SwiGLU or GeGLU.",
+   "formula": null,
+   "inputs": [],
+   "label": "Gated MLP (SwiGLU)",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 128,
+     "help": null,
+     "label": "Hidden size",
+     "max": null,
+     "min": 1.0,
+     "name": "hidden",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": [
+      "silu",
+      "gelu"
+     ],
+     "default": "silu",
+     "help": "silu = SwiGLU (Llama, Qwen, DeepSeek); gelu = GeGLU (Gemma)",
+     "label": "Activation",
+     "max": null,
+     "min": null,
+     "name": "activation",
+     "type": "str"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": null,
+     "label": "Post-norm (Gemma)",
+     "max": null,
+     "min": null,
+     "name": "post_norm",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1e-06,
+     "help": null,
+     "label": "Norm epsilon",
+     "max": null,
+     "min": 0.0,
+     "name": "eps",
+     "type": "float"
+    }
+   ],
+   "pros": "The gate lets every token choose what passes: better quality than a plain MLP of the same size.",
+   "type": "GatedMLP",
+   "use": "The feed-forward part of modern LLMs (SwiGLU in Llama and Qwen, GeGLU in Gemma)."
+  },
+  {
+   "category": "norm",
+   "doc": "Group normalization over channels (first axis).",
+   "formula": null,
+   "inputs": [],
+   "label": "GroupNorm",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 8,
+     "help": null,
+     "label": "Groups",
+     "max": null,
+     "min": 1.0,
+     "name": "num_groups",
+     "type": "int"
+    }
+   ],
+   "pros": "Normalizes groups of channels within each example, so it works with any batch size, even 1.",
+   "type": "GroupNorm",
+   "use": "CNNs trained with small batches: diffusion U-Nets, detection, segmentation, large pictures."
+  },
+  {
+   "category": "growing",
+   "doc": "A growing network inside the graph: its nodes grow from the vectors that reach it while the graph trains, and it answers with the output you choose — an assignment to its nodes, RBF units, distances, a quantized vector or a cluster.",
+   "formula": null,
+   "inputs": [],
+   "label": "Growing network",
+   "params": [
+    {
+     "choice_labels": [
+      "Growing neural gas (GNG)",
+      "SOINN",
+      "ESOINN"
+     ],
+     "choices": [
+      "gng",
+      "soinn",
+      "esoinn"
+     ],
+     "default": "gng",
+     "help": "How it grows; its growth rules are below. The genetic algorithm grows outside the graph only.",
+     "label": "Algorithm",
+     "max": null,
+     "min": null,
+     "name": "algorithm",
+     "type": "str"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 32,
+     "help": "The output's size for an assignment, RBF units or a cluster: one number per possible node.",
+     "label": "At most nodes",
+     "max": 512.0,
+     "min": 2.0,
+     "name": "max_nodes",
+     "type": "int"
+    },
+    {
+     "choice_labels": [
+      "Soft assignment",
+      "One-hot winner",
+      "RBF units",
+      "Distances to the nearest",
+      "The winner's prototype",
+      "The winner's cluster",
+      "The winner's number"
+     ],
+     "choices": [
+      "soft",
+      "onehot",
+      "rbf",
+      "distances",
+      "prototype",
+      "cluster",
+      "winner"
+     ],
+     "default": "soft",
+     "help": "Soft assignment, RBF units, distances and the prototype let the gradient reach the layers before; a one-hot winner, a cluster and a number do not. Distances say how near an input is to the network, not to which node.",
+     "label": "Output",
+     "max": null,
+     "min": null,
+     "name": "output",
+     "type": "str"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 4,
+     "help": "How many distances the output gives (for the distances to the nearest).",
+     "label": "Nearest nodes",
+     "max": 64.0,
+     "min": 1.0,
+     "name": "k",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1.0,
+     "help": "How far a node's reach goes for a soft assignment and RBF units, in mean edge lengths.",
+     "label": "Width",
+     "max": 100.0,
+     "min": 0.01,
+     "name": "width",
+     "type": "float"
+    },
+    {
+     "choice_labels": [
+      "Grow and learn together",
+      "Grow first, then learn",
+      "Take turns"
+     ],
+     "choices": [
+      "joint",
+      "grow_first",
+      "alternate"
+     ],
+     "default": "joint",
+     "help": "Together: every batch is a growth step and a gradient step. Grow first: its first epochs only grow it, then it is frozen and the gradient steps run — for when the layers before it no longer change (it reads the input, or an encoder trained before). Take turns: an epoch of growth, an epoch of gradient steps.",
+     "label": "Training order",
+     "max": null,
+     "min": null,
+     "name": "schedule",
+     "type": "str"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1,
+     "help": "For «grow first»: how many epochs only grow it.",
+     "label": "Growth epochs",
+     "max": 1000.0,
+     "min": 1.0,
+     "name": "grow_epochs",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": {},
+     "help": "The algorithm's growth rules; a rule left out keeps its starting value.",
+     "label": "Growth rules",
+     "max": null,
+     "min": null,
+     "name": "rules",
+     "type": "growrules"
+    }
+   ],
+   "pros": "A layer whose size is not drawn but grows from the vectors that reach it: GNG, SOINN or ESOINN inside the graph.",
+   "type": "GrowingNet",
+   "use": "Clustering an encoder's features, prototypes for a classifier (RBF units), quantizing an embedding."
+  },
+  {
+   "category": "io",
+   "doc": "Declares the per-sample input shape (no batch dim), e.g. (1,28,28).",
+   "formula": null,
+   "inputs": [],
+   "label": "Input",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": [
+      1,
+      28,
+      28
+     ],
+     "help": "Per-sample shape without the batch dimension: (C,H,W) or (features,)",
+     "label": "Shape",
+     "max": null,
+     "min": null,
+     "name": "shape",
+     "type": "intlist"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": "",
+     "help": "What this input is (image, text, timestep…): shown on the node and used as the argument's name in the exported code",
+     "label": "Name",
+     "max": null,
+     "min": null,
+     "name": "name",
+     "type": "str"
+    }
+   ],
+   "pros": "Says the shape of one example; every layer after it is checked against it.",
+   "type": "Input",
+   "use": "Every network starts here: (features,) for a table, (C, H, W) for pictures, (L,) for token ids."
+  },
+  {
+   "category": "llm",
+   "doc": "The vocabulary head: one score per token of the vocabulary (a Linear without bias) over the last dimension.",
+   "formula": null,
+   "inputs": [],
+   "label": "LM head",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 256,
+     "help": null,
+     "label": "Vocabulary size",
+     "max": null,
+     "min": 1.0,
+     "name": "vocab",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": "Reuse the Embedding table as this layer's weight (needs the same vocabulary and size).",
+     "label": "Tie to the Embedding",
+     "max": null,
+     "min": null,
+     "name": "tie_embedding",
+     "type": "bool"
+    }
+   ],
+   "pros": "One score for every token of the vocabulary: a Linear without bias, as in GPT and Llama.",
+   "type": "LMHead",
+   "use": "The last layer of a language model, which picks the next token."
+  },
+  {
+   "category": "sequence",
+   "doc": "Long Short-Term Memory over a (L, input_size) sequence.",
+   "formula": null,
+   "inputs": [],
+   "label": "LSTM",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 64,
+     "help": null,
+     "label": "Hidden size",
+     "max": null,
+     "min": 1.0,
+     "name": "hidden_size",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1,
+     "help": null,
+     "label": "Layers",
+     "max": null,
+     "min": 1.0,
+     "name": "num_layers",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": "On: output the full sequence (L, hidden). Off: only the last step (hidden,).",
+     "label": "Return sequence",
+     "max": null,
+     "min": null,
+     "name": "return_sequence",
+     "type": "bool"
+    }
+   ],
+   "pros": "Memory cells with gates keep information over long stretches: the classic cure for vanishing gradients in recurrent networks.",
+   "type": "LSTM",
+   "use": "Series and text where order matters and sequences are long: speech, forecasting."
+  },
+  {
+   "category": "llm",
+   "doc": "DeepSeek's multi-head latent attention (MLA): keys and values pass through a small shared latent (what DeepSeek-V3 caches), with a separate rotary slice per head.",
+   "formula": null,
+   "inputs": [],
+   "label": "Latent attention (MLA)",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 4,
+     "help": null,
+     "label": "Heads",
+     "max": null,
+     "min": 1.0,
+     "name": "heads",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 32,
+     "help": "0 = no query compression",
+     "label": "Query latent size",
+     "max": null,
+     "min": 0.0,
+     "name": "q_lora_rank",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 16,
+     "help": null,
+     "label": "Key/value latent size",
+     "max": null,
+     "min": 1.0,
+     "name": "kv_lora_rank",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 8,
+     "help": null,
+     "label": "Head size without rotation",
+     "max": null,
+     "min": 1.0,
+     "name": "qk_nope_dim",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 8,
+     "help": null,
+     "label": "Rotary head size",
+     "max": null,
+     "min": 2.0,
+     "name": "qk_rope_dim",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 8,
+     "help": null,
+     "label": "Value head size",
+     "max": null,
+     "min": 1.0,
+     "name": "v_dim",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 10000.0,
+     "help": null,
+     "label": "RoPE base",
+     "max": null,
+     "min": 1.0,
+     "name": "rope_theta",
+     "type": "float"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": true,
+     "help": null,
+     "label": "Causal (only earlier tokens)",
+     "max": null,
+     "min": null,
+     "name": "causal",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1e-06,
+     "help": null,
+     "label": "Norm epsilon",
+     "max": null,
+     "min": 0.0,
+     "name": "eps",
+     "type": "float"
+    }
+   ],
+   "pros": "Keys and values squeezed through a small latent: the cache shrinks many times over while the quality stays that of full attention.",
+   "type": "LatentAttention",
+   "use": "Large LLMs with long contexts, where the key/value cache is the bottleneck (DeepSeek-V2 and V3)."
+  },
+  {
+   "category": "norm",
+   "doc": "Layer normalization over the whole per-sample shape — or, with \"Each position\", over the last axis only, every token on its own (as transformers do).",
+   "formula": null,
+   "inputs": [],
+   "label": "LayerNorm",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": "On: every token of a sequence is normalized on its own (ViT, CLIP, Whisper). Off: the whole example at once.",
+     "label": "Each position (last axis)",
+     "max": null,
+     "min": null,
+     "name": "last_axis",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1e-05,
+     "help": null,
+     "label": "Epsilon",
+     "max": null,
+     "min": 0.0,
+     "name": "eps",
+     "type": "float"
+    }
+   ],
+   "pros": "Normalizes every example on its own: does not depend on the batch and works the same in training and in use.",
+   "type": "LayerNorm",
+   "use": "Transformers and recurrent networks (each position on its own), small batches, sequences of any length."
+  },
+  {
+   "category": "activation",
+   "doc": "Leaky ReLU with a small negative slope.",
+   "formula": {
+    "coeffs": [
+     {
+      "max": 1.0,
+      "min": 0.0,
+      "name": "a",
+      "trainable": false,
+      "value": 0.01
+     }
+    ],
+    "formula": "max(x, a * x)"
+   },
+   "inputs": [],
+   "label": "LeakyReLU",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0.01,
+     "help": null,
+     "label": "Negative slope",
+     "max": null,
+     "min": 0.0,
+     "name": "negative_slope",
+     "type": "float"
+    }
+   ],
+   "pros": "Like ReLU, but negative inputs keep a small slope, so units cannot die.",
+   "type": "LeakyReLU",
+   "use": "When many ReLU units fall silent (dead ReLU); GAN discriminators."
+  },
+  {
+   "category": "dense",
+   "doc": "Linear / fully-connected layer.",
+   "formula": null,
+   "inputs": [],
+   "label": "Linear",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 64,
+     "help": null,
+     "label": "Out features",
+     "max": null,
+     "min": 1.0,
+     "name": "out_features",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": true,
+     "help": null,
+     "label": "Bias",
+     "max": null,
+     "min": null,
+     "name": "bias",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": "On: applied to each token of a sequence (L, F) -> (L, out), as transformers do. Off: takes one flat vector.",
+     "label": "Every position (last axis)",
+     "max": null,
+     "min": null,
+     "name": "per_token",
+     "type": "bool"
+    }
+   ],
+   "pros": "The workhorse: every input number feeds every output, so it learns any linear mix; simple and fast.",
+   "type": "Linear",
+   "use": "Tables and flattened features, classifier heads, projections inside attention and MLPs."
+  },
+  {
+   "category": "attention",
+   "doc": "Pre-norm feed-forward with a residual: x + fc2(act(fc1(LayerNorm(x)))) — GELU in ViT and Whisper, quick GELU in CLIP.",
+   "formula": null,
+   "inputs": [],
+   "label": "MLP block",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2048,
+     "help": null,
+     "label": "Hidden size",
+     "max": null,
+     "min": 1.0,
+     "name": "hidden",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": [
+      "gelu",
+      "gelu_tanh",
+      "quick_gelu",
+      "silu"
+     ],
+     "default": "gelu",
+     "help": "gelu (ViT, Whisper), quick_gelu (CLIP), gelu_tanh (DiT), silu",
+     "label": "Activation",
+     "max": null,
+     "min": null,
+     "name": "activation",
+     "type": "str"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1e-05,
+     "help": null,
+     "label": "Norm epsilon",
+     "max": null,
+     "min": 0.0,
+     "name": "eps",
+     "type": "float"
+    }
+   ],
+   "pros": "Works on every token alone after attention has mixed them; the norm in front and the residual keep deep stacks steady.",
+   "type": "MLPBlock",
+   "use": "The second half of every transformer layer (ViT, CLIP, Whisper), after an attention block."
+  },
+  {
+   "category": "pool",
+   "doc": "2-D max pooling.",
+   "formula": null,
+   "inputs": [],
+   "label": "MaxPool2d",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": null,
+     "label": "Kernel",
+     "max": null,
+     "min": 1.0,
+     "name": "kernel_size",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": null,
+     "label": "Stride",
+     "max": null,
+     "min": 1.0,
+     "name": "stride",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": null,
+     "label": "Padding",
+     "max": null,
+     "min": 0.0,
+     "name": "padding",
+     "type": "int"
+    }
+   ],
+   "pros": "Shrinks the picture with no weights, keeping the strongest response of each window; tolerant to small shifts.",
+   "type": "MaxPool2d",
+   "use": "Shrinking feature maps in classifier CNNs (VGG, the stem of ResNet)."
+  },
+  {
+   "category": "llm",
+   "doc": "A mixture of experts: a router sends each token to its top-k experts (small gated MLPs) and mixes their answers; shared experts see every token (DeepSeek).",
+   "formula": null,
+   "inputs": [],
+   "label": "Mixture of experts (MoE)",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 8,
+     "help": null,
+     "label": "Experts",
+     "max": null,
+     "min": 1.0,
+     "name": "experts",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": null,
+     "label": "Experts per token",
+     "max": null,
+     "min": 1.0,
+     "name": "top_k",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 64,
+     "help": null,
+     "label": "Expert hidden size",
+     "max": null,
+     "min": 1.0,
+     "name": "expert_hidden",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": null,
+     "label": "Shared experts",
+     "max": null,
+     "min": 0.0,
+     "name": "shared_experts",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": [
+      "softmax",
+      "sigmoid"
+     ],
+     "default": "softmax",
+     "help": "softmax (Mixtral, Qwen3) or sigmoid with a balancing bias (DeepSeek-V3)",
+     "label": "Router",
+     "max": null,
+     "min": null,
+     "name": "router",
+     "type": "str"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": true,
+     "help": null,
+     "label": "Renormalize the chosen weights",
+     "max": null,
+     "min": null,
+     "name": "norm_topk",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1.0,
+     "help": null,
+     "label": "Output scaling",
+     "max": null,
+     "min": 0.0,
+     "name": "scaling",
+     "type": "float"
+    },
+    {
+     "choice_labels": null,
+     "choices": [
+      "silu",
+      "gelu"
+     ],
+     "default": "silu",
+     "help": "silu = SwiGLU (Llama, Qwen, DeepSeek); gelu = GeGLU (Gemma)",
+     "label": "Activation",
+     "max": null,
+     "min": null,
+     "name": "activation",
+     "type": "str"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1e-06,
+     "help": null,
+     "label": "Norm epsilon",
+     "max": null,
+     "min": 0.0,
+     "name": "eps",
+     "type": "float"
+    }
+   ],
+   "pros": "Many experts, but each token runs through only a few: much more capacity for the same compute per token.",
+   "type": "MoE",
+   "use": "Large LLMs (DeepSeek, Mixtral, Qwen3-MoE), where capacity matters more than memory."
+  },
+  {
+   "category": "attention",
+   "doc": "Multi-head self-attention over a (L, E) sequence.",
+   "formula": null,
+   "inputs": [],
+   "label": "MultiheadAttention",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 4,
+     "help": null,
+     "label": "Heads",
+     "max": null,
+     "min": 1.0,
+     "name": "num_heads",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0.0,
+     "help": null,
+     "label": "Dropout",
+     "max": 1.0,
+     "min": 0.0,
+     "name": "dropout",
+     "type": "float"
+    }
+   ],
+   "pros": "Every token gathers from every other one, in several heads at once: links between distant elements in a single step.",
+   "type": "MultiheadAttention",
+   "use": "Sequences where far-apart elements matter: text, sets, patches of a picture. Add positions, a norm and a residual around it, or take the attention block."
+  },
+  {
+   "category": "io",
+   "doc": "Marks the network output: one score per class.",
+   "formula": null,
+   "inputs": [],
+   "label": "Output",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": "On: the next token is scored at every position (L x vocab), as a GPT trains on every character at once. Off: one score per class.",
+     "label": "Every position (a language model)",
+     "max": null,
+     "min": null,
+     "name": "per_token",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": "On: the network's output can be anything — a generated image, a latent, 3-D points. An autoencoder, a VAE or a diffusion model trains here; other generators build and run.",
+     "label": "Any shape (a picture, a latent…)",
+     "max": null,
+     "min": null,
+     "name": "any_shape",
+     "type": "bool"
+    }
+   ],
+   "pros": "Marks what the network answers, so training knows what to compare with the right answer.",
+   "type": "Output",
+   "use": "The end of every network."
+  },
+  {
+   "category": "vision",
+   "doc": "Cuts an image into patches, one token per patch, with an optional class token and position table — how ViT, CLIP, DiT and DINO read a picture.",
+   "formula": null,
+   "inputs": [],
+   "label": "Patch embedding",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 16,
+     "help": null,
+     "label": "Patch size",
+     "max": null,
+     "min": 1.0,
+     "name": "patch_size",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 768,
+     "help": null,
+     "label": "Token size",
+     "max": null,
+     "min": 1.0,
+     "name": "dim",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": null,
+     "label": "Class token in front (ViT, CLIP)",
+     "max": null,
+     "min": null,
+     "name": "cls_token",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": [
+      "learned",
+      "sincos",
+      "none"
+     ],
+     "default": "learned",
+     "help": "learned (ViT, CLIP); sincos = DiT's fixed sine-cosine table; none",
+     "label": "Position table",
+     "max": null,
+     "min": null,
+     "name": "position",
+     "type": "str"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": "0 = the image's grid. DINO's table is for 14×14 patches; a bigger image gets it resized.",
+     "label": "Table made for a grid of",
+     "max": null,
+     "min": 0.0,
+     "name": "pos_grid",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": true,
+     "help": "CLIP's patch convolution has none",
+     "label": "Bias",
+     "max": null,
+     "min": null,
+     "name": "bias",
+     "type": "bool"
+    }
+   ],
+   "pros": "Turns a picture into a short sequence of tokens a transformer can read; the class token gathers a summary.",
+   "type": "PatchEmbed",
+   "use": "Vision transformers: ViT, the image side of CLIP, DiT, DINO."
+  },
+  {
+   "category": "sequence",
+   "doc": "Adds a position table to a (L, D) sequence: learned (CLIP's text encoder, Whisper's decoder) or fixed sinusoids (Whisper's encoder).",
+   "formula": null,
+   "inputs": [],
+   "label": "Position embedding",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": "0 = the sequence's length; a longer table also serves shorter sequences",
+     "label": "Table length",
+     "max": null,
+     "min": 0.0,
+     "name": "length",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": [
+      "learned",
+      "sinusoidal"
+     ],
+     "default": "learned",
+     "help": "learned, or fixed sinusoids (Whisper's encoder)",
+     "label": "Kind",
+     "max": null,
+     "min": null,
+     "name": "kind",
+     "type": "str"
+    }
+   ],
+   "pros": "Tells a transformer the order of the tokens: a learned table fits your data, sinusoids need no weights and take any length.",
+   "type": "PositionEmbedding",
+   "use": "After an embedding or patch tokens, in front of attention: text encoders, ViT, Whisper."
+  },
+  {
+   "category": "attention",
+   "doc": "Adds sinusoidal positional encoding to a (L, E) sequence (shape-preserving, no learnable parameters).",
+   "formula": null,
+   "inputs": [],
+   "label": "PositionalEncoding",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 512,
+     "help": null,
+     "label": "Max length",
+     "max": null,
+     "min": 1.0,
+     "name": "max_len",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0.0,
+     "help": null,
+     "label": "Dropout",
+     "max": 1.0,
+     "min": 0.0,
+     "name": "dropout",
+     "type": "float"
+    }
+   ],
+   "pros": "Fixed sinusoids: positions with no weights, for sequences of any length.",
+   "type": "PositionalEncoding",
+   "use": "The classic transformer and small sequence models."
+  },
+  {
+   "category": "diffusion",
+   "doc": "The guess of the clean latent from a noisy one and the predicted noise — one denoising step at once (no parameters).",
+   "formula": null,
+   "inputs": [
+    "noisy latent",
+    "predicted noise",
+    "timestep"
+   ],
+   "label": "Predict the clean latent",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1000,
+     "help": null,
+     "label": "Steps in the schedule",
+     "max": null,
+     "min": 1.0,
+     "name": "steps",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0.00085,
+     "help": null,
+     "label": "Noise at the first step",
+     "max": null,
+     "min": 0.0,
+     "name": "beta_start",
+     "type": "float"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0.012,
+     "help": null,
+     "label": "Noise at the last step",
+     "max": null,
+     "min": 0.0,
+     "name": "beta_end",
+     "type": "float"
+    },
+    {
+     "choice_labels": null,
+     "choices": [
+      "scaled_linear",
+      "linear"
+     ],
+     "default": "scaled_linear",
+     "help": "scaled_linear (Stable Diffusion) or linear (DDPM)",
+     "label": "Schedule",
+     "max": null,
+     "min": null,
+     "name": "schedule",
+     "type": "str"
+    }
+   ],
+   "pros": "Turns the predicted noise into a guess of the clean latent in one step, so you can see and score what the model sees.",
+   "type": "PredictClean",
+   "use": "Diffusion models: after the denoiser, to train on or check the clean result."
+  },
+  {
+   "category": "llm",
+   "doc": "Root-mean-square normalization over the last dimension — the norm of modern LLMs (no mean subtraction, no bias).",
+   "formula": null,
+   "inputs": [],
+   "label": "RMSNorm",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1e-06,
+     "help": null,
+     "label": "Norm epsilon",
+     "max": null,
+     "min": 0.0,
+     "name": "eps",
+     "type": "float"
+    }
+   ],
+   "pros": "Cheaper than LayerNorm (no mean, no bias) and just as steadying: the standard of LLMs.",
+   "type": "RMSNorm",
+   "use": "Modern LLMs (Llama, Qwen, Mistral, DeepSeek), in front of attention and the MLP."
+  },
+  {
+   "category": "sequence",
+   "doc": "Elman RNN over a (L, input_size) sequence.",
+   "formula": null,
+   "inputs": [],
+   "label": "RNN",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 64,
+     "help": null,
+     "label": "Hidden size",
+     "max": null,
+     "min": 1.0,
+     "name": "hidden_size",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1,
+     "help": null,
+     "label": "Layers",
+     "max": null,
+     "min": 1.0,
+     "name": "num_layers",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": "On: output the full sequence (L, hidden). Off: only the last step (hidden,).",
+     "label": "Return sequence",
+     "max": null,
+     "min": null,
+     "name": "return_sequence",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": "tanh",
+     "help": "tanh or relu",
+     "label": "Nonlinearity",
+     "max": null,
+     "min": null,
+     "name": "nonlinearity",
+     "type": "str"
+    }
+   ],
+   "pros": "The simplest recurrent layer: few weights, easy to follow.",
+   "type": "RNN",
+   "use": "Short sequences and learning how recurrence works; for long ones take an LSTM or a GRU."
+  },
+  {
+   "category": "activation",
+   "doc": "Rectified Linear Unit.",
+   "formula": {
+    "coeffs": [],
+    "formula": "max(x, 0)"
+   },
+   "inputs": [],
+   "label": "ReLU",
+   "params": [],
+   "pros": "Fast and simple, does not saturate for positive numbers: deep networks train well with it.",
+   "type": "ReLU",
+   "use": "The default activation of MLPs and CNNs."
+  },
+  {
+   "category": "diffusion",
+   "doc": "A VAE's sampling step: half of its input is a mean, half a log-variance.",
+   "formula": null,
+   "inputs": [],
+   "label": "VAE sampling",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1.0,
+     "help": "How strongly the codes are kept near N(0, I): 1 = a standard VAE, 0 = a plain autoencoder, more = smoother but blurrier pictures",
+     "label": "KL weight (beta)",
+     "max": null,
+     "min": 0.0,
+     "name": "kl_weight",
+     "type": "float"
+    }
+   ],
+   "pros": "Draws a random latent so that gradients still flow through it: the trick that makes a VAE trainable.",
+   "type": "Reparameterize",
+   "use": "The middle of a variational autoencoder (VAE), between the encoder and the decoder."
+  },
+  {
+   "category": "block",
+   "doc": "A sub-chain of layers repeated ``repeat`` times.",
+   "formula": null,
+   "inputs": [],
+   "label": "Block (repeat)",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": null,
+     "label": "Repeat ×N",
+     "max": null,
+     "min": 1.0,
+     "name": "repeat",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": "",
+     "help": "What you call this block (empty: Block ×N)",
+     "label": "Name",
+     "max": null,
+     "min": null,
+     "name": "name",
+     "type": "str"
+    }
+   ],
+   "pros": "Stacks the same block N times in one node: a deep network with no layers copied by hand.",
+   "type": "Repeat",
+   "use": "Transformer stacks, ResNet stages, any block that repeats."
+  },
+  {
+   "category": "activation",
+   "doc": "SiLU (swish): x · sigmoid(x) — the activation of diffusion models and of TripoSR's NeRF MLP.",
+   "formula": {
+    "coeffs": [],
+    "formula": "x * sigmoid(x)"
+   },
+   "inputs": [],
+   "label": "SiLU",
+   "params": [],
+   "pros": "Smooth and lets small negative values through; often a little better than ReLU in deep networks.",
+   "type": "SiLU",
+   "use": "Diffusion models, EfficientNet, YOLO, the gates of LLMs."
+  },
+  {
+   "category": "activation",
+   "doc": "Logistic sigmoid.",
+   "formula": {
+    "coeffs": [],
+    "formula": "1 / (1 + exp(-x))"
+   },
+   "inputs": [],
+   "label": "Sigmoid",
+   "params": [],
+   "pros": "Squeezes any number into 0…1, which reads as a probability or a gate.",
+   "type": "Sigmoid",
+   "use": "Yes/no answers, gates, pictures in 0…1 at the end of a decoder; deep inside a network it saturates, so take ReLU or GELU there."
+  },
+  {
+   "category": "vision",
+   "doc": "CLIP's score for an image and a text: the cosine of their embeddings times a learned temperature.",
+   "formula": null,
+   "inputs": [
+    "image",
+    "text"
+   ],
+   "label": "Similarity (CLIP)",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2.6592,
+     "help": "The score is the cosine times e^this; CLIP starts at log(1 / 0.07) = 2.6592",
+     "label": "Temperature (log)",
+     "max": null,
+     "min": null,
+     "name": "logit_scale",
+     "type": "float"
+    }
+   ],
+   "pros": "Scores how well a picture matches a text by the angle between their embeddings, with a learned temperature.",
+   "type": "Similarity",
+   "use": "CLIP-style models: searching pictures by text and back, zero-shot classification."
+  },
+  {
+   "category": "diffusion",
+   "doc": "FLUX's single-stream block: one set of weights for the whole [text; image] sequence, attention and MLP side by side.",
+   "formula": null,
+   "inputs": [
+    "tokens",
+    "condition"
+   ],
+   "label": "Single-stream block (FLUX)",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 24,
+     "help": null,
+     "label": "Heads",
+     "max": null,
+     "min": 1.0,
+     "name": "heads",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 128,
+     "help": null,
+     "label": "Head size",
+     "max": null,
+     "min": 2.0,
+     "name": "head_dim",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 512,
+     "help": "The sequence is [text; image]: how many of its first tokens are the text",
+     "label": "Text tokens in front",
+     "max": null,
+     "min": 0.0,
+     "name": "txt_len",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 4.0,
+     "help": null,
+     "label": "MLP width (× token size)",
+     "max": null,
+     "min": 0.1,
+     "name": "mlp_ratio",
+     "type": "float"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": [
+      16,
+      56,
+      56
+     ],
+     "help": "How the head size splits between the position axes (time, row, column); adds up to the head size",
+     "label": "Rotary axes",
+     "max": null,
+     "min": null,
+     "name": "axes",
+     "type": "intlist"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 10000.0,
+     "help": null,
+     "label": "RoPE base",
+     "max": null,
+     "min": 1.0,
+     "name": "theta",
+     "type": "float"
+    }
+   ],
+   "pros": "One set of weights for text and picture together, attention and MLP side by side: fewer weights and faster than the double-stream block.",
+   "type": "SingleStreamBlock",
+   "use": "FLUX-style denoisers: the later blocks, after the double-stream ones."
+  },
+  {
+   "category": "sequence",
+   "doc": "Keeps part of a sequence: tokens start … start + length (length 0 = to the end) — FLUX keeps the image tokens after its joint blocks.",
+   "formula": null,
+   "inputs": [],
+   "label": "Slice tokens",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": null,
+     "label": "From token",
+     "max": null,
+     "min": 0.0,
+     "name": "start",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": "0 = to the end",
+     "label": "How many",
+     "max": null,
+     "min": 0.0,
+     "name": "length",
+     "type": "int"
+    }
+   ],
+   "pros": "Keeps only the part of a sequence you need, with no weights.",
+   "type": "SliceTokens",
+   "use": "After joint text and picture blocks (keeping the picture tokens), taking the class token, cutting a context."
+  },
+  {
+   "category": "activation",
+   "doc": "Softmax over one axis (default: the last feature axis).",
+   "formula": null,
+   "inputs": [],
+   "label": "Softmax",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": -1,
+     "help": "Axis for softmax; -1 = last",
+     "label": "Dim",
+     "max": null,
+     "min": null,
+     "name": "dim",
+     "type": "int"
+    }
+   ],
+   "pros": "Turns scores into probabilities that add up to 1.",
+   "type": "Softmax",
+   "use": "Showing the probabilities of the classes; to train a classifier it is not needed, because the loss applies it itself."
+  },
+  {
+   "category": "activation",
+   "doc": "Hyperbolic tangent.",
+   "formula": {
+    "coeffs": [],
+    "formula": "tanh(x)"
+   },
+   "inputs": [],
+   "label": "Tanh",
+   "params": [],
+   "pros": "Squeezes numbers into -1…1 around zero: steadier than Sigmoid inside a network.",
+   "type": "Tanh",
+   "use": "Recurrent cells, answers in -1…1 (GAN pictures scaled to -1…1), small networks."
+  },
+  {
+   "category": "diffusion",
+   "doc": "A diffusion timestep as a vector: sinusoidal features, then Linear - SiLU - Linear (DiT, FLUX).",
+   "formula": null,
+   "inputs": [],
+   "label": "Timestep embedding",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 256,
+     "help": null,
+     "label": "Vector size",
+     "max": null,
+     "min": 1.0,
+     "name": "dim",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 256,
+     "help": null,
+     "label": "Sinusoid features",
+     "max": null,
+     "min": 2.0,
+     "name": "freq_dim",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1.0,
+     "help": "FLUX: 1000 (its timesteps run from 0 to 1)",
+     "label": "Time factor",
+     "max": null,
+     "min": null,
+     "name": "time_factor",
+     "type": "float"
+    }
+   ],
+   "pros": "Turns the timestep number into a rich vector, so the network knows how noisy its input is.",
+   "type": "TimestepEmbedding",
+   "use": "Every diffusion model: it feeds the condition of DiT, FLUX and U-Net blocks."
+  },
+  {
+   "category": "attention",
+   "doc": "One transformer-encoder block (self-attention + feed-forward, each with a residual connection and LayerNorm) over a (L, D) sequence.",
+   "formula": null,
+   "inputs": [],
+   "label": "TransformerEncoderLayer",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 4,
+     "help": null,
+     "label": "Heads",
+     "max": null,
+     "min": 1.0,
+     "name": "nhead",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 256,
+     "help": null,
+     "label": "FFN dim",
+     "max": null,
+     "min": 1.0,
+     "name": "dim_feedforward",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0.1,
+     "help": null,
+     "label": "Dropout",
+     "max": 1.0,
+     "min": 0.0,
+     "name": "dropout",
+     "type": "float"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": "relu",
+     "help": "relu or gelu",
+     "label": "Activation",
+     "max": null,
+     "min": null,
+     "name": "activation",
+     "type": "str"
+    }
+   ],
+   "pros": "A whole transformer layer in one node: attention and an MLP, with residuals and norms.",
+   "type": "TransformerEncoderLayer",
+   "use": "Encoders of text, series and sets; stack several of them (or wrap one in a repeated block)."
+  },
+  {
+   "category": "shape",
+   "doc": "Swaps the two axes of each example: (A, B) -> (B, A) — audio features (channels, time) become a sequence (time, channels).",
+   "formula": null,
+   "inputs": [],
+   "label": "Transpose",
+   "params": [],
+   "pros": "Swaps two axes for free, with no weights.",
+   "type": "Transpose",
+   "use": "Turning (channels, time) into (time, channels) in front of attention or a recurrent layer, and back."
+  },
+  {
+   "category": "3d",
+   "doc": "Reads the triplane at 3-D points: each point is projected onto the three planes and the features there are joined -> (N, 3·C), what a small MLP turns into density and colour.",
+   "formula": null,
+   "inputs": [
+    "triplane",
+    "points"
+   ],
+   "label": "Triplane sample",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0.87,
+     "help": "Points from -radius to +radius span the planes",
+     "label": "Scene radius",
+     "max": null,
+     "min": 0.0,
+     "name": "radius",
+     "type": "float"
+    }
+   ],
+   "pros": "Reads 3-D features at any point cheaply, from three flat planes instead of a full 3-D grid.",
+   "type": "TriplaneSample",
+   "use": "NeRF-style 3-D reconstruction (TripoSR): asking for density and colour at points."
+  },
+  {
+   "category": "3d",
+   "doc": "TripoSR's learned triplane: three planes (xy, xz, yz) of size×size cells, one token per cell -> (3·size·size, channels).",
+   "formula": null,
+   "inputs": [],
+   "label": "Triplane tokens",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 32,
+     "help": null,
+     "label": "Cells per side",
+     "max": null,
+     "min": 1.0,
+     "name": "size",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1024,
+     "help": null,
+     "label": "Token size",
+     "max": null,
+     "min": 1.0,
+     "name": "channels",
+     "type": "int"
+    }
+   ],
+   "pros": "A compact learned 3-D representation, as tokens a transformer can work on.",
+   "type": "TriplaneTokens",
+   "use": "Picture-to-3D models (TripoSR): the triplane they start from."
+  },
+  {
+   "category": "3d",
+   "doc": "TripoSR's backbone: the triplane tokens attend to each other and, by cross-attention, to the image.",
+   "formula": null,
+   "inputs": [
+    "triplane",
+    "image"
+   ],
+   "label": "Triplane transformer",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 16,
+     "help": null,
+     "label": "Layers",
+     "max": null,
+     "min": 1.0,
+     "name": "layers",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 16,
+     "help": null,
+     "label": "Heads",
+     "max": null,
+     "min": 1.0,
+     "name": "heads",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 64,
+     "help": null,
+     "label": "Head size",
+     "max": null,
+     "min": 1.0,
+     "name": "head_dim",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 32,
+     "help": null,
+     "label": "Norm groups",
+     "max": null,
+     "min": 1.0,
+     "name": "groups",
+     "type": "int"
+    }
+   ],
+   "pros": "Fills the triplane from a single picture by attending to it.",
+   "type": "TriplaneTransformer",
+   "use": "3-D reconstruction from one picture (the backbone of TripoSR)."
+  },
+  {
+   "category": "3d",
+   "doc": "Triplane tokens back into three feature planes, twice as fine (TripoSR's post-processor).",
+   "formula": null,
+   "inputs": [],
+   "label": "Triplane upsample",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 40,
+     "help": null,
+     "label": "Features per plane",
+     "max": null,
+     "min": 1.0,
+     "name": "out_channels",
+     "type": "int"
+    }
+   ],
+   "pros": "Turns triplane tokens back into planes twice as fine: finer 3-D detail.",
+   "type": "TriplaneUpsample",
+   "use": "After the triplane transformer, before sampling (TripoSR)."
+  },
+  {
+   "category": "diffusion",
+   "doc": "Stable Diffusion's denoiser: from a noisy latent, its timestep and a context it predicts the noise.",
+   "formula": null,
+   "inputs": [
+    "latent",
+    "timestep",
+    "context"
+   ],
+   "label": "U-Net (Stable Diffusion)",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 4,
+     "help": null,
+     "label": "Out channels",
+     "max": null,
+     "min": 1.0,
+     "name": "out_channels",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": [
+      320,
+      640,
+      1280,
+      1280
+     ],
+     "help": null,
+     "label": "Channels per level",
+     "max": null,
+     "min": null,
+     "name": "block_channels",
+     "type": "intlist"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": null,
+     "label": "ResNet blocks per level",
+     "max": null,
+     "min": 1.0,
+     "name": "layers_per_block",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": [
+      1,
+      1,
+      1,
+      0
+     ],
+     "help": "1 = the level reads the text (transformer blocks), 0 = convolutions only",
+     "label": "Cross-attention per level",
+     "max": null,
+     "min": null,
+     "name": "attention_levels",
+     "type": "intlist"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 8,
+     "help": null,
+     "label": "Heads",
+     "max": null,
+     "min": 1.0,
+     "name": "heads",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 32,
+     "help": null,
+     "label": "Norm groups",
+     "max": null,
+     "min": 1.0,
+     "name": "groups",
+     "type": "int"
+    }
+   ],
+   "pros": "A path down and a path up with skips: sees the whole picture and keeps the fine detail, steered by the timestep and a context.",
+   "type": "UNet2D",
+   "use": "Diffusion denoisers of pictures (Stable Diffusion) and tasks like segmentation."
+  },
+  {
+   "category": "vision",
+   "doc": "Patch tokens back into an image — the inverse of a patch embedding (DiT's last step).",
+   "formula": null,
+   "inputs": [],
+   "label": "Unpatchify",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": null,
+     "label": "Patch size",
+     "max": null,
+     "min": 1.0,
+     "name": "patch_size",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 4,
+     "help": null,
+     "label": "Image channels",
+     "max": null,
+     "min": 1.0,
+     "name": "channels",
+     "type": "int"
+    }
+   ],
+   "pros": "Puts patch tokens back together into a picture, with no weights.",
+   "type": "Unpatchify",
+   "use": "The end of a vision transformer that answers with a picture (DiT, masked autoencoders)."
+  },
+  {
+   "category": "conv",
+   "doc": "Makes a feature map larger: (C, H, W) -> (C, H·s, W·s), copying each pixel (nearest) or blending neighbours (bilinear) — how decoders grow a picture.",
+   "formula": null,
+   "inputs": [],
+   "label": "Upsample",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": null,
+     "label": "Scale",
+     "max": null,
+     "min": 1.0,
+     "name": "scale",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": [
+      "nearest",
+      "bilinear"
+     ],
+     "default": "nearest",
+     "help": null,
+     "label": "Mode",
+     "max": null,
+     "min": null,
+     "name": "mode",
+     "type": "str"
+    }
+   ],
+   "pros": "Enlarges a feature map with no weights and no checkerboard pattern.",
+   "type": "Upsample",
+   "use": "Decoders and U-Nets: Upsample + Conv2d instead of ConvTranspose2d."
+  },
+  {
+   "category": "diffusion",
+   "doc": "Stable Diffusion's VAE decoder: a latent -> the picture, 8 times larger per side (with 4 levels).",
+   "formula": null,
+   "inputs": [],
+   "label": "VAE decoder",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 3,
+     "help": null,
+     "label": "Picture channels",
+     "max": null,
+     "min": 1.0,
+     "name": "out_channels",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": [
+      128,
+      256,
+      512,
+      512
+     ],
+     "help": null,
+     "label": "Channels per level",
+     "max": null,
+     "min": null,
+     "name": "block_channels",
+     "type": "intlist"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": null,
+     "label": "ResNet blocks per level",
+     "max": null,
+     "min": 1.0,
+     "name": "layers_per_block",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 32,
+     "help": null,
+     "label": "Norm groups",
+     "max": null,
+     "min": 1.0,
+     "name": "groups",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0.18215,
+     "help": "Stable Diffusion multiplies the latent by 0.18215 (and divides before decoding)",
+     "label": "Latent scale",
+     "max": null,
+     "min": null,
+     "name": "scaling",
+     "type": "float"
+    }
+   ],
+   "pros": "Turns a small latent back into a full picture, so the rest of the network works in a space 48 times smaller.",
+   "type": "VAEDecoder",
+   "use": "The end of latent diffusion (Stable Diffusion) and of VAE generation."
+  },
+  {
+   "category": "diffusion",
+   "doc": "Stable Diffusion's VAE encoder: a picture -> its latent, 8 times smaller per side (with 4 levels) and 4 channels.",
+   "formula": null,
+   "inputs": [],
+   "label": "VAE encoder",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 4,
+     "help": null,
+     "label": "Latent channels",
+     "max": null,
+     "min": 1.0,
+     "name": "latent_channels",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": [
+      128,
+      256,
+      512,
+      512
+     ],
+     "help": null,
+     "label": "Channels per level",
+     "max": null,
+     "min": null,
+     "name": "block_channels",
+     "type": "intlist"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": null,
+     "label": "ResNet blocks per level",
+     "max": null,
+     "min": 1.0,
+     "name": "layers_per_block",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 32,
+     "help": null,
+     "label": "Norm groups",
+     "max": null,
+     "min": 1.0,
+     "name": "groups",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0.18215,
+     "help": "Stable Diffusion multiplies the latent by 0.18215 (and divides before decoding)",
+     "label": "Latent scale",
+     "max": null,
+     "min": null,
+     "name": "scaling",
+     "type": "float"
+    }
+   ],
+   "pros": "Squeezes a picture into a small latent (8 times smaller per side) that keeps what the eye cares about.",
+   "type": "VAEEncoder",
+   "use": "In front of latent diffusion (Stable Diffusion) and in VAE training."
+  }
+ ],
+ "optimizers": [
+  {
+   "best_for": "Seeing how training works; small models; a baseline to compare the others with.",
+   "decay": 0.0,
+   "family": "sgd",
+   "id": "sgd",
+   "lr": 0.05,
+   "name": "SGD",
+   "pros": "The simplest and most predictable; no extra memory; with a well-chosen learning rate it often generalizes best.",
+   "summary": "Plain stochastic gradient descent: every step moves the weights against the gradient of one batch, times the learning rate.",
+   "takes_decay": true,
+   "torch": "SGD",
+   "watch": "Slow in ravines and on plateaus; very sensitive to the learning rate (try 0.01–0.1)."
+  },
+  {
+   "best_for": "Image models (ResNet-style CNNs) trained for many epochs, often with a falling learning rate.",
+   "decay": 0.0,
+   "family": "sgd",
+   "id": "momentum",
+   "lr": 0.01,
+   "name": "SGD + momentum",
+   "pros": "Rolls over small bumps and noise, speeds up along steady directions; still light on memory — the classic for CNNs.",
+   "summary": "SGD with a running velocity (momentum 0.9): the steps follow the average direction of the recent gradients.",
+   "takes_decay": true,
+   "torch": "SGD",
+   "watch": "Needs a tuned learning rate (often 0.01–0.1) and more epochs than Adam to shine."
+  },
+  {
+   "best_for": "Wherever SGD with momentum fits: CNNs, long training.",
+   "decay": 0.0,
+   "family": "sgd",
+   "id": "nesterov",
+   "lr": 0.01,
+   "name": "SGD + Nesterov",
+   "pros": "Corrects overshooting earlier than plain momentum — usually a little faster and steadier.",
+   "summary": "Momentum that looks ahead: the gradient is taken where the velocity is about to carry the weights.",
+   "takes_decay": true,
+   "torch": "SGD",
+   "watch": "The same tuning as SGD with momentum."
+  },
+  {
+   "best_for": "The default: MLPs, transformers, RNNs, quick experiments, small datasets.",
+   "decay": 0.0,
+   "family": "adam",
+   "id": "adam",
+   "lr": 0.001,
+   "name": "Adam",
+   "pros": "Works out of the box on almost anything, forgiving about the learning rate (0.001 is a good start), quick early progress.",
+   "summary": "Adaptive moments: every weight gets a step size of its own from running averages of its gradient and of its square.",
+   "takes_decay": true,
+   "torch": "Adam",
+   "watch": "Can generalize a little worse than SGD on image classification; its weight decay is mixed into the gradient — AdamW regularizes properly."
+  },
+  {
+   "best_for": "Transformers and language models, fine-tuning, any model that needs weight decay; a better default than Adam for long training.",
+   "decay": 0.01,
+   "family": "adam",
+   "id": "adamw",
+   "lr": 0.001,
+   "name": "AdamW",
+   "pros": "Regularizes properly where Adam's weight decay does not — usually better on new data at the same speed; the standard for transformers.",
+   "summary": "Adam with decoupled weight decay: every step the weights shrink a little (0.01 by default), apart from the gradient step.",
+   "takes_decay": true,
+   "torch": "AdamW",
+   "watch": "Weight decay is one more setting (0.01–0.1 is usual); on very short runs it differs little from Adam."
+  },
+  {
+   "best_for": "When Adam's loss creeps back up or swings late in training.",
+   "decay": 0.0,
+   "family": "adam",
+   "id": "amsgrad",
+   "lr": 0.001,
+   "name": "Adam (AMSGrad)",
+   "pros": "Fixes a flaw in Adam's convergence on some problems; more cautious and steadier late in training.",
+   "summary": "Adam that never lets a weight's step grow back: it keeps the largest average of squared gradients seen.",
+   "takes_decay": true,
+   "torch": "Adam",
+   "watch": "Often no better than Adam in practice, and sometimes slower."
+  },
+  {
+   "best_for": "A drop-in for Adam when you want faster early progress (RNNs, MLPs).",
+   "decay": 0.0,
+   "family": "adam",
+   "id": "nadam",
+   "lr": 0.002,
+   "name": "NAdam",
+   "pros": "Often converges a little faster than Adam with the same settings.",
+   "summary": "Adam with Nesterov momentum: the update looks one step ahead.",
+   "takes_decay": true,
+   "torch": "NAdam",
+   "watch": "Like Adam, its weight decay is not decoupled; the gain is usually modest."
+  },
+  {
+   "best_for": "Long training from scratch, transformers, larger learning rates.",
+   "decay": 0.0,
+   "family": "adam",
+   "id": "radam",
+   "lr": 0.001,
+   "name": "RAdam",
+   "pros": "No separate warm-up to set up and no shaky start, which Adam can have; forgiving about the learning rate.",
+   "summary": "Rectified Adam: while Adam's estimate of the variance is still unreliable, it scales the adaptive step down — a warm-up built in.",
+   "takes_decay": true,
+   "torch": "RAdam",
+   "watch": "Its steps start small and grow over the first few hundred steps, so a short run learns little; over a long run it behaves much like Adam."
+  },
+  {
+   "best_for": "Embeddings and models with rare but large gradients (texts with big vocabularies).",
+   "decay": 0.0,
+   "family": "adam",
+   "id": "adamax",
+   "lr": 0.002,
+   "name": "Adamax",
+   "pros": "Very stable when gradients are sparse or now and then huge.",
+   "summary": "A variant of Adam that scales the steps by the largest recent gradient instead of the average square.",
+   "takes_decay": true,
+   "torch": "Adamax",
+   "watch": "Rarely better than Adam on ordinary tasks; starts well at 0.002."
+  },
+  {
+   "best_for": "RNNs and LSTMs, reinforcement learning, noisy objectives.",
+   "decay": 0.0,
+   "family": "adaptive",
+   "id": "rmsprop",
+   "lr": 0.001,
+   "name": "RMSprop",
+   "pros": "Copes well when the problem keeps changing; the classic for recurrent networks; light.",
+   "summary": "Divides each step by a running average of the squared gradient: big gradients get small steps, small ones bigger.",
+   "takes_decay": true,
+   "torch": "RMSprop",
+   "watch": "Sensitive to the learning rate (try 0.001); no correction of its early estimates."
+  },
+  {
+   "best_for": "Sparse data: bags of words, recommendations, embeddings of rare categories.",
+   "decay": 0.0,
+   "family": "adaptive",
+   "id": "adagrad",
+   "lr": 0.01,
+   "name": "Adagrad",
+   "pros": "Great for sparse features — rare ones keep large steps; only the learning rate to set.",
+   "summary": "Adds up every squared gradient for good: weights that change often get ever smaller steps.",
+   "takes_decay": true,
+   "torch": "Adagrad",
+   "watch": "Its steps shrink for ever, so long training slows to a crawl."
+  },
+  {
+   "best_for": "When you would rather not search for a learning rate; older RNN and MLP setups.",
+   "decay": 0.0,
+   "family": "adaptive",
+   "id": "adadelta",
+   "lr": 1.0,
+   "name": "Adadelta",
+   "pros": "Almost no learning rate to tune (1.0 works); its steps do not die out.",
+   "summary": "Adagrad without the ever-shrinking steps: it keeps running averages of both the gradients and the updates.",
+   "takes_decay": true,
+   "torch": "Adadelta",
+   "watch": "Usually slower than Adam; keep the learning rate near 1.0 — a small one makes it crawl."
+  },
+  {
+   "best_for": "Large language and translation models (T5-style), where the optimizer's memory matters.",
+   "decay": 0.0,
+   "family": "adaptive",
+   "id": "adafactor",
+   "lr": 0.01,
+   "name": "Adafactor",
+   "pros": "Light on memory — the optimizer's state for big matrices shrinks dramatically; built for large transformers.",
+   "summary": "Keeps row and column statistics instead of a full second moment per weight: Adam-like steps with far less memory.",
+   "takes_decay": true,
+   "torch": "Adafactor",
+   "watch": "On small models there is little to gain; it behaves differently from Adam, so settings do not carry over."
+  },
+  {
+   "best_for": "Convex or nearly convex problems, linear models, noisy SGD runs.",
+   "decay": 0.0,
+   "family": "sgd",
+   "id": "asgd",
+   "lr": 0.01,
+   "name": "ASGD",
+   "pros": "The averaged weights are less noisy and can do better on new data than the last ones.",
+   "summary": "SGD that also keeps an average of the weights over time (Polyak averaging).",
+   "takes_decay": true,
+   "torch": "ASGD",
+   "watch": "The average pays off over long training, and it is kept beside the weights: the app trains and measures the current ones."
+  },
+  {
+   "best_for": "Small datasets trained on all rows at once (set the batch size to the number of rows).",
+   "decay": 0.0,
+   "family": "full",
+   "id": "rprop",
+   "lr": 0.01,
+   "name": "Rprop",
+   "pros": "Blind to the size of the gradient, so badly scaled problems do not upset it; fast on small full-batch problems.",
+   "summary": "Looks only at the sign of the gradient: a weight's step grows while the sign stays and shrinks when it flips.",
+   "takes_decay": false,
+   "torch": "Rprop",
+   "watch": "Breaks down with small batches: noisy signs make the steps chaotic. No weight decay."
+  },
+  {
+   "best_for": "Small models trained on all rows at once: a regression on a small table, fitting a curve.",
+   "decay": 0.0,
+   "family": "full",
+   "id": "lbfgs",
+   "lr": 1.0,
+   "name": "L-BFGS",
+   "pros": "Very few steps to converge on smooth, small problems — classic optimization at its best.",
+   "summary": "A quasi-Newton method: it estimates the curvature from its recent steps and takes Newton-like steps, evaluating the loss several times per step.",
+   "takes_decay": false,
+   "torch": "LBFGS",
+   "watch": "Needs the same loss at every evaluation — no small batches, no Dropout; memory grows with its history; it cannot train a generative model. No weight decay."
+  }
+ ],
+ "other": {
+  "category": "training",
+  "code": "other",
+  "severity": "error",
+  "title": "Something went wrong",
+  "todo": "Read the message; if it does not help, undo the last change.",
+  "why": "The app met a problem it has no explanation for yet."
+ }
+}

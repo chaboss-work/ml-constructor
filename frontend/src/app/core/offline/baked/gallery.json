@@ -1,0 +1,7120 @@
+{
+ "clip": {
+  "edge_settings": [
+   {
+    "params": {
+     "mode": "first"
+    },
+    "source": "vision_layers",
+    "target": "post_norm",
+    "transform": "seq_pool"
+   },
+   {
+    "params": {
+     "mode": "last"
+    },
+    "source": "text_norm",
+    "target": "text_proj",
+    "transform": "seq_pool"
+   }
+  ],
+  "edges": [
+   [
+    "image",
+    "patches"
+   ],
+   [
+    "patches",
+    "pre_norm"
+   ],
+   [
+    "pre_norm",
+    "vision_layers"
+   ],
+   [
+    "vision_layers",
+    "post_norm"
+   ],
+   [
+    "post_norm",
+    "image_proj"
+   ],
+   [
+    "text",
+    "tokens"
+   ],
+   [
+    "tokens",
+    "positions"
+   ],
+   [
+    "positions",
+    "text_layers"
+   ],
+   [
+    "text_layers",
+    "text_norm"
+   ],
+   [
+    "text_norm",
+    "text_proj"
+   ],
+   [
+    "image_proj",
+    "score"
+   ],
+   [
+    "text_proj",
+    "score"
+   ],
+   [
+    "score",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "image",
+    "params": {
+     "name": "image",
+     "shape": [
+      3,
+      32,
+      32
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "patches",
+    "params": {
+     "bias": false,
+     "cls_token": true,
+     "dim": 64,
+     "patch_size": 8,
+     "position": "learned"
+    },
+    "type": "PatchEmbed"
+   },
+   {
+    "id": "pre_norm",
+    "params": {
+     "eps": 1e-05,
+     "last_axis": true
+    },
+    "type": "LayerNorm"
+   },
+   {
+    "id": "vision_layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "causal": false,
+        "eps": 1e-05,
+        "heads": 4,
+        "k_bias": true
+       },
+       "type": "AttentionBlock"
+      },
+      {
+       "params": {
+        "activation": "quick_gelu",
+        "eps": 1e-05,
+        "hidden": 128
+       },
+       "type": "MLPBlock"
+      }
+     ],
+     "repeat": 2
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "post_norm",
+    "params": {
+     "eps": 1e-05,
+     "last_axis": true
+    },
+    "type": "LayerNorm"
+   },
+   {
+    "id": "image_proj",
+    "params": {
+     "bias": false,
+     "out_features": 32
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "text",
+    "params": {
+     "name": "text",
+     "shape": [
+      16
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "tokens",
+    "params": {
+     "embedding_dim": 64,
+     "num_embeddings": 128
+    },
+    "type": "Embedding"
+   },
+   {
+    "id": "positions",
+    "params": {
+     "kind": "learned",
+     "length": 16
+    },
+    "type": "PositionEmbedding"
+   },
+   {
+    "id": "text_layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "causal": true,
+        "eps": 1e-05,
+        "heads": 4,
+        "k_bias": true
+       },
+       "type": "AttentionBlock"
+      },
+      {
+       "params": {
+        "activation": "quick_gelu",
+        "eps": 1e-05,
+        "hidden": 128
+       },
+       "type": "MLPBlock"
+      }
+     ],
+     "repeat": 2
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "text_norm",
+    "params": {
+     "eps": 1e-05,
+     "last_axis": true
+    },
+    "type": "LayerNorm"
+   },
+   {
+    "id": "text_proj",
+    "params": {
+     "bias": false,
+     "out_features": 32
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "score",
+    "params": {
+     "logit_scale": 2.6592
+    },
+    "type": "Similarity"
+   },
+   {
+    "id": "out",
+    "params": {},
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "synthetic",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 1,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.01,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 1024,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "clip_real": {
+  "edge_settings": [
+   {
+    "params": {
+     "mode": "first"
+    },
+    "source": "vision_layers",
+    "target": "post_norm",
+    "transform": "seq_pool"
+   },
+   {
+    "params": {
+     "mode": "last"
+    },
+    "source": "text_norm",
+    "target": "text_proj",
+    "transform": "seq_pool"
+   }
+  ],
+  "edges": [
+   [
+    "image",
+    "patches"
+   ],
+   [
+    "patches",
+    "pre_norm"
+   ],
+   [
+    "pre_norm",
+    "vision_layers"
+   ],
+   [
+    "vision_layers",
+    "post_norm"
+   ],
+   [
+    "post_norm",
+    "image_proj"
+   ],
+   [
+    "text",
+    "tokens"
+   ],
+   [
+    "tokens",
+    "positions"
+   ],
+   [
+    "positions",
+    "text_layers"
+   ],
+   [
+    "text_layers",
+    "text_norm"
+   ],
+   [
+    "text_norm",
+    "text_proj"
+   ],
+   [
+    "image_proj",
+    "score"
+   ],
+   [
+    "text_proj",
+    "score"
+   ],
+   [
+    "score",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "image",
+    "params": {
+     "name": "image",
+     "shape": [
+      3,
+      224,
+      224
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "patches",
+    "params": {
+     "bias": false,
+     "cls_token": true,
+     "dim": 1024,
+     "patch_size": 14,
+     "position": "learned"
+    },
+    "type": "PatchEmbed"
+   },
+   {
+    "id": "pre_norm",
+    "params": {
+     "eps": 1e-05,
+     "last_axis": true
+    },
+    "type": "LayerNorm"
+   },
+   {
+    "id": "vision_layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "causal": false,
+        "eps": 1e-05,
+        "heads": 16,
+        "k_bias": true
+       },
+       "type": "AttentionBlock"
+      },
+      {
+       "params": {
+        "activation": "quick_gelu",
+        "eps": 1e-05,
+        "hidden": 4096
+       },
+       "type": "MLPBlock"
+      }
+     ],
+     "repeat": 24
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "post_norm",
+    "params": {
+     "eps": 1e-05,
+     "last_axis": true
+    },
+    "type": "LayerNorm"
+   },
+   {
+    "id": "image_proj",
+    "params": {
+     "bias": false,
+     "out_features": 768
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "text",
+    "params": {
+     "name": "text",
+     "shape": [
+      77
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "tokens",
+    "params": {
+     "embedding_dim": 768,
+     "num_embeddings": 49408
+    },
+    "type": "Embedding"
+   },
+   {
+    "id": "positions",
+    "params": {
+     "kind": "learned",
+     "length": 77
+    },
+    "type": "PositionEmbedding"
+   },
+   {
+    "id": "text_layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "causal": true,
+        "eps": 1e-05,
+        "heads": 12,
+        "k_bias": true
+       },
+       "type": "AttentionBlock"
+      },
+      {
+       "params": {
+        "activation": "quick_gelu",
+        "eps": 1e-05,
+        "hidden": 3072
+       },
+       "type": "MLPBlock"
+      }
+     ],
+     "repeat": 12
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "text_norm",
+    "params": {
+     "eps": 1e-05,
+     "last_axis": true
+    },
+    "type": "LayerNorm"
+   },
+   {
+    "id": "text_proj",
+    "params": {
+     "bias": false,
+     "out_features": 768
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "score",
+    "params": {
+     "logit_scale": 2.6592
+    },
+    "type": "Similarity"
+   },
+   {
+    "id": "out",
+    "params": {},
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "synthetic",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 1,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.01,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 1024,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "cnn": {
+  "edge_settings": [],
+  "edges": [
+   [
+    "in",
+    "conv1"
+   ],
+   [
+    "conv1",
+    "bn1"
+   ],
+   [
+    "bn1",
+    "act1"
+   ],
+   [
+    "act1",
+    "pool1"
+   ],
+   [
+    "pool1",
+    "conv2"
+   ],
+   [
+    "conv2",
+    "bn2"
+   ],
+   [
+    "bn2",
+    "act2"
+   ],
+   [
+    "act2",
+    "pool2"
+   ],
+   [
+    "pool2",
+    "flat"
+   ],
+   [
+    "flat",
+    "fc1"
+   ],
+   [
+    "fc1",
+    "act3"
+   ],
+   [
+    "act3",
+    "drop"
+   ],
+   [
+    "drop",
+    "fc2"
+   ],
+   [
+    "fc2",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "in",
+    "params": {
+     "shape": [
+      1,
+      28,
+      28
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "conv1",
+    "params": {
+     "kernel_size": 3,
+     "out_channels": 16,
+     "padding": 1,
+     "stride": 1
+    },
+    "type": "Conv2d"
+   },
+   {
+    "id": "bn1",
+    "params": {},
+    "type": "BatchNorm2d"
+   },
+   {
+    "id": "act1",
+    "params": {},
+    "type": "ReLU"
+   },
+   {
+    "id": "pool1",
+    "params": {
+     "kernel_size": 2,
+     "stride": 2
+    },
+    "type": "MaxPool2d"
+   },
+   {
+    "id": "conv2",
+    "params": {
+     "kernel_size": 3,
+     "out_channels": 32,
+     "padding": 1,
+     "stride": 1
+    },
+    "type": "Conv2d"
+   },
+   {
+    "id": "bn2",
+    "params": {},
+    "type": "BatchNorm2d"
+   },
+   {
+    "id": "act2",
+    "params": {},
+    "type": "ReLU"
+   },
+   {
+    "id": "pool2",
+    "params": {
+     "kernel_size": 2,
+     "stride": 2
+    },
+    "type": "MaxPool2d"
+   },
+   {
+    "id": "flat",
+    "params": {},
+    "type": "Flatten"
+   },
+   {
+    "id": "fc1",
+    "params": {
+     "bias": true,
+     "out_features": 64
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "act3",
+    "params": {},
+    "type": "ReLU"
+   },
+   {
+    "id": "drop",
+    "params": {
+     "p": 0.25
+    },
+    "type": "Dropout"
+   },
+   {
+    "id": "fc2",
+    "params": {
+     "bias": true,
+     "out_features": 10
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "out",
+    "params": {},
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "synthetic",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 4,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.01,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 512,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "deepseek_v3": {
+  "edge_settings": [
+   {
+    "params": {
+     "mode": "last"
+    },
+    "source": "norm",
+    "target": "head",
+    "transform": "seq_pool"
+   }
+  ],
+  "edges": [
+   [
+    "in",
+    "emb"
+   ],
+   [
+    "emb",
+    "dense_layers"
+   ],
+   [
+    "dense_layers",
+    "moe_layers"
+   ],
+   [
+    "moe_layers",
+    "norm"
+   ],
+   [
+    "norm",
+    "head"
+   ],
+   [
+    "head",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "in",
+    "params": {
+     "shape": [
+      16
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "emb",
+    "params": {
+     "embedding_dim": 64,
+     "num_embeddings": 32
+    },
+    "type": "Embedding"
+   },
+   {
+    "id": "dense_layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "eps": 1e-06,
+        "heads": 4,
+        "kv_lora_rank": 16,
+        "q_lora_rank": 32,
+        "qk_nope_dim": 8,
+        "qk_rope_dim": 8,
+        "rope_theta": 10000.0,
+        "v_dim": 8
+       },
+       "type": "LatentAttention"
+      },
+      {
+       "params": {
+        "activation": "silu",
+        "eps": 1e-06,
+        "hidden": 128
+       },
+       "type": "GatedMLP"
+      }
+     ],
+     "repeat": 1
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "moe_layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "eps": 1e-06,
+        "heads": 4,
+        "kv_lora_rank": 16,
+        "q_lora_rank": 32,
+        "qk_nope_dim": 8,
+        "qk_rope_dim": 8,
+        "rope_theta": 10000.0,
+        "v_dim": 8
+       },
+       "type": "LatentAttention"
+      },
+      {
+       "params": {
+        "eps": 1e-06,
+        "expert_hidden": 32,
+        "experts": 8,
+        "norm_topk": true,
+        "router": "sigmoid",
+        "scaling": 2.5,
+        "shared_experts": 1,
+        "top_k": 2
+       },
+       "type": "MoE"
+      }
+     ],
+     "repeat": 1
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "norm",
+    "params": {
+     "eps": 1e-06
+    },
+    "type": "RMSNorm"
+   },
+   {
+    "id": "head",
+    "params": {
+     "tie_embedding": false,
+     "vocab": 32
+    },
+    "type": "LMHead"
+   },
+   {
+    "id": "out",
+    "params": {},
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "tokens",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 8,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.003,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 6000,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "deepseek_v3_real": {
+  "edge_settings": [
+   {
+    "params": {
+     "mode": "last"
+    },
+    "source": "norm",
+    "target": "head",
+    "transform": "seq_pool"
+   }
+  ],
+  "edges": [
+   [
+    "in",
+    "emb"
+   ],
+   [
+    "emb",
+    "dense_layers"
+   ],
+   [
+    "dense_layers",
+    "moe_layers"
+   ],
+   [
+    "moe_layers",
+    "norm"
+   ],
+   [
+    "norm",
+    "head"
+   ],
+   [
+    "head",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "in",
+    "params": {
+     "shape": [
+      16
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "emb",
+    "params": {
+     "embedding_dim": 7168,
+     "num_embeddings": 129280
+    },
+    "type": "Embedding"
+   },
+   {
+    "id": "dense_layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "eps": 1e-06,
+        "heads": 128,
+        "kv_lora_rank": 512,
+        "q_lora_rank": 1536,
+        "qk_nope_dim": 128,
+        "qk_rope_dim": 64,
+        "rope_theta": 10000.0,
+        "v_dim": 128
+       },
+       "type": "LatentAttention"
+      },
+      {
+       "params": {
+        "activation": "silu",
+        "eps": 1e-06,
+        "hidden": 18432
+       },
+       "type": "GatedMLP"
+      }
+     ],
+     "repeat": 3
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "moe_layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "eps": 1e-06,
+        "heads": 128,
+        "kv_lora_rank": 512,
+        "q_lora_rank": 1536,
+        "qk_nope_dim": 128,
+        "qk_rope_dim": 64,
+        "rope_theta": 10000.0,
+        "v_dim": 128
+       },
+       "type": "LatentAttention"
+      },
+      {
+       "params": {
+        "eps": 1e-06,
+        "expert_hidden": 2048,
+        "experts": 256,
+        "norm_topk": true,
+        "router": "sigmoid",
+        "scaling": 2.5,
+        "shared_experts": 1,
+        "top_k": 8
+       },
+       "type": "MoE"
+      }
+     ],
+     "repeat": 58
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "norm",
+    "params": {
+     "eps": 1e-06
+    },
+    "type": "RMSNorm"
+   },
+   {
+    "id": "head",
+    "params": {
+     "tie_embedding": false,
+     "vocab": 129280
+    },
+    "type": "LMHead"
+   },
+   {
+    "id": "out",
+    "params": {},
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "tokens",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 8,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.003,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 6000,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "digit_diffusion": {
+  "edge_settings": [
+   {
+    "params": {},
+    "source": "digit_emb",
+    "target": "unet",
+    "transform": "flatten"
+   }
+  ],
+  "edges": [
+   [
+    "digit",
+    "digit_emb"
+   ],
+   [
+    "noisy",
+    "unet"
+   ],
+   [
+    "timestep",
+    "unet"
+   ],
+   [
+    "digit_emb",
+    "unet"
+   ],
+   [
+    "unet",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "noisy",
+    "params": {
+     "name": "noisy image",
+     "shape": [
+      1,
+      28,
+      28
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "timestep",
+    "params": {
+     "name": "timestep",
+     "shape": [
+      1
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "digit",
+    "params": {
+     "name": "digit",
+     "shape": [
+      1
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "digit_emb",
+    "params": {
+     "embedding_dim": 64,
+     "num_embeddings": 11
+    },
+    "type": "Embedding"
+   },
+   {
+    "id": "unet",
+    "params": {
+     "attention_levels": [
+      0,
+      0,
+      1
+     ],
+     "block_channels": [
+      16,
+      32,
+      32
+     ],
+     "groups": 8,
+     "heads": 4,
+     "layers_per_block": 1,
+     "out_channels": 1
+    },
+    "type": "UNet2D"
+   },
+   {
+    "id": "out",
+    "params": {
+     "any_shape": true
+    },
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "mnist",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 16,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.002,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 20000,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "digit_vae": {
+  "edge_settings": [
+   {
+    "params": {
+     "channels": 64,
+     "height": 7,
+     "width": 7
+    },
+    "source": "act3",
+    "target": "dec1",
+    "transform": "to_image"
+   }
+  ],
+  "edges": [
+   [
+    "image",
+    "enc1"
+   ],
+   [
+    "enc1",
+    "act1"
+   ],
+   [
+    "act1",
+    "enc2"
+   ],
+   [
+    "enc2",
+    "act2"
+   ],
+   [
+    "act2",
+    "to_code"
+   ],
+   [
+    "to_code",
+    "sample"
+   ],
+   [
+    "sample",
+    "from_code"
+   ],
+   [
+    "from_code",
+    "act3"
+   ],
+   [
+    "act3",
+    "dec1"
+   ],
+   [
+    "dec1",
+    "act4"
+   ],
+   [
+    "act4",
+    "dec2"
+   ],
+   [
+    "dec2",
+    "squash"
+   ],
+   [
+    "squash",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "image",
+    "params": {
+     "name": "image",
+     "shape": [
+      1,
+      28,
+      28
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "enc1",
+    "params": {
+     "kernel_size": 4,
+     "out_channels": 32,
+     "padding": 1,
+     "stride": 2
+    },
+    "type": "Conv2d"
+   },
+   {
+    "id": "act1",
+    "params": {},
+    "type": "SiLU"
+   },
+   {
+    "id": "enc2",
+    "params": {
+     "kernel_size": 4,
+     "out_channels": 64,
+     "padding": 1,
+     "stride": 2
+    },
+    "type": "Conv2d"
+   },
+   {
+    "id": "act2",
+    "params": {},
+    "type": "SiLU"
+   },
+   {
+    "id": "to_code",
+    "params": {
+     "out_features": 32
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "sample",
+    "params": {
+     "kl_weight": 1.0
+    },
+    "type": "Reparameterize"
+   },
+   {
+    "id": "from_code",
+    "params": {
+     "out_features": 3136
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "act3",
+    "params": {},
+    "type": "SiLU"
+   },
+   {
+    "id": "dec1",
+    "params": {
+     "kernel_size": 4,
+     "out_channels": 32,
+     "padding": 1,
+     "stride": 2
+    },
+    "type": "ConvTranspose2d"
+   },
+   {
+    "id": "act4",
+    "params": {},
+    "type": "SiLU"
+   },
+   {
+    "id": "dec2",
+    "params": {
+     "kernel_size": 4,
+     "out_channels": 1,
+     "padding": 1,
+     "stride": 2
+    },
+    "type": "ConvTranspose2d"
+   },
+   {
+    "id": "squash",
+    "params": {},
+    "type": "Sigmoid"
+   },
+   {
+    "id": "out",
+    "params": {
+     "any_shape": true
+    },
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 128,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "mnist",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 20,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.001,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 20000,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "dit": {
+  "edge_settings": [],
+  "edges": [
+   [
+    "latent",
+    "patches"
+   ],
+   [
+    "timestep",
+    "t_embed"
+   ],
+   [
+    "label",
+    "y_embed"
+   ],
+   [
+    "t_embed",
+    "condition"
+   ],
+   [
+    "y_embed",
+    "condition"
+   ],
+   [
+    "patches",
+    "blocks"
+   ],
+   [
+    "condition",
+    "blocks"
+   ],
+   [
+    "blocks",
+    "final_norm"
+   ],
+   [
+    "condition",
+    "final_norm"
+   ],
+   [
+    "final_norm",
+    "final"
+   ],
+   [
+    "final",
+    "unpatchify"
+   ],
+   [
+    "unpatchify",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "latent",
+    "params": {
+     "name": "noisy latent",
+     "shape": [
+      4,
+      8,
+      8
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "patches",
+    "params": {
+     "cls_token": false,
+     "dim": 64,
+     "patch_size": 2,
+     "position": "sincos"
+    },
+    "type": "PatchEmbed"
+   },
+   {
+    "id": "timestep",
+    "params": {
+     "name": "timestep",
+     "shape": [
+      1
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "t_embed",
+    "params": {
+     "dim": 64,
+     "freq_dim": 256
+    },
+    "type": "TimestepEmbedding"
+   },
+   {
+    "id": "label",
+    "params": {
+     "name": "class",
+     "shape": [
+      1
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "y_embed",
+    "params": {
+     "embedding_dim": 64,
+     "num_embeddings": 11
+    },
+    "type": "Embedding"
+   },
+   {
+    "id": "condition",
+    "params": {},
+    "type": "Add"
+   },
+   {
+    "id": "blocks",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "heads": 4,
+        "mlp_ratio": 4.0
+       },
+       "type": "DiTBlock"
+      }
+     ],
+     "repeat": 2
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "final_norm",
+    "params": {},
+    "type": "AdaLayerNorm"
+   },
+   {
+    "id": "final",
+    "params": {
+     "out_features": 32,
+     "per_token": true
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "unpatchify",
+    "params": {
+     "channels": 8,
+     "patch_size": 2
+    },
+    "type": "Unpatchify"
+   },
+   {
+    "id": "out",
+    "params": {
+     "any_shape": true
+    },
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "synthetic",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 1,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.01,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 1024,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "dit_real": {
+  "edge_settings": [],
+  "edges": [
+   [
+    "latent",
+    "patches"
+   ],
+   [
+    "timestep",
+    "t_embed"
+   ],
+   [
+    "label",
+    "y_embed"
+   ],
+   [
+    "t_embed",
+    "condition"
+   ],
+   [
+    "y_embed",
+    "condition"
+   ],
+   [
+    "patches",
+    "blocks"
+   ],
+   [
+    "condition",
+    "blocks"
+   ],
+   [
+    "blocks",
+    "final_norm"
+   ],
+   [
+    "condition",
+    "final_norm"
+   ],
+   [
+    "final_norm",
+    "final"
+   ],
+   [
+    "final",
+    "unpatchify"
+   ],
+   [
+    "unpatchify",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "latent",
+    "params": {
+     "name": "noisy latent",
+     "shape": [
+      4,
+      32,
+      32
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "patches",
+    "params": {
+     "cls_token": false,
+     "dim": 1152,
+     "patch_size": 2,
+     "position": "sincos"
+    },
+    "type": "PatchEmbed"
+   },
+   {
+    "id": "timestep",
+    "params": {
+     "name": "timestep",
+     "shape": [
+      1
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "t_embed",
+    "params": {
+     "dim": 1152,
+     "freq_dim": 256
+    },
+    "type": "TimestepEmbedding"
+   },
+   {
+    "id": "label",
+    "params": {
+     "name": "class",
+     "shape": [
+      1
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "y_embed",
+    "params": {
+     "embedding_dim": 1152,
+     "num_embeddings": 1001
+    },
+    "type": "Embedding"
+   },
+   {
+    "id": "condition",
+    "params": {},
+    "type": "Add"
+   },
+   {
+    "id": "blocks",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "heads": 16,
+        "mlp_ratio": 4.0
+       },
+       "type": "DiTBlock"
+      }
+     ],
+     "repeat": 28
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "final_norm",
+    "params": {},
+    "type": "AdaLayerNorm"
+   },
+   {
+    "id": "final",
+    "params": {
+     "out_features": 32,
+     "per_token": true
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "unpatchify",
+    "params": {
+     "channels": 8,
+     "patch_size": 2
+    },
+    "type": "Unpatchify"
+   },
+   {
+    "id": "out",
+    "params": {
+     "any_shape": true
+    },
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "synthetic",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 1,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.01,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 1024,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "flux": {
+  "edge_settings": [],
+  "edges": [
+   [
+    "image",
+    "img_in"
+   ],
+   [
+    "text",
+    "txt_in"
+   ],
+   [
+    "pooled",
+    "vec_in"
+   ],
+   [
+    "vec_in",
+    "vec_act"
+   ],
+   [
+    "vec_act",
+    "vec_out"
+   ],
+   [
+    "timestep",
+    "time_in"
+   ],
+   [
+    "time_in",
+    "condition"
+   ],
+   [
+    "vec_out",
+    "condition"
+   ],
+   [
+    "txt_in",
+    "joint"
+   ],
+   [
+    "img_in",
+    "joint"
+   ],
+   [
+    "joint",
+    "double_blocks"
+   ],
+   [
+    "condition",
+    "double_blocks"
+   ],
+   [
+    "double_blocks",
+    "single_blocks"
+   ],
+   [
+    "condition",
+    "single_blocks"
+   ],
+   [
+    "single_blocks",
+    "image_only"
+   ],
+   [
+    "image_only",
+    "final_norm"
+   ],
+   [
+    "condition",
+    "final_norm"
+   ],
+   [
+    "final_norm",
+    "final"
+   ],
+   [
+    "final",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "image",
+    "params": {
+     "name": "image tokens",
+     "shape": [
+      16,
+      16
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "img_in",
+    "params": {
+     "out_features": 64,
+     "per_token": true
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "text",
+    "params": {
+     "name": "text (T5)",
+     "shape": [
+      8,
+      32
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "txt_in",
+    "params": {
+     "out_features": 64,
+     "per_token": true
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "pooled",
+    "params": {
+     "name": "pooled text (CLIP)",
+     "shape": [
+      16
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "vec_in",
+    "params": {
+     "out_features": 64
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "vec_act",
+    "params": {},
+    "type": "SiLU"
+   },
+   {
+    "id": "vec_out",
+    "params": {
+     "out_features": 64
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "timestep",
+    "params": {
+     "name": "timestep",
+     "shape": [
+      1
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "time_in",
+    "params": {
+     "dim": 64,
+     "freq_dim": 256,
+     "time_factor": 1000.0
+    },
+    "type": "TimestepEmbedding"
+   },
+   {
+    "id": "condition",
+    "params": {},
+    "type": "Add"
+   },
+   {
+    "id": "joint",
+    "params": {
+     "dim": 0
+    },
+    "type": "Concat"
+   },
+   {
+    "id": "double_blocks",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "axes": [
+         8,
+         12,
+         12
+        ],
+        "head_dim": 32,
+        "heads": 2,
+        "mlp_ratio": 4.0,
+        "theta": 10000.0,
+        "txt_len": 8
+       },
+       "type": "DoubleStreamBlock"
+      }
+     ],
+     "repeat": 2
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "single_blocks",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "axes": [
+         8,
+         12,
+         12
+        ],
+        "head_dim": 32,
+        "heads": 2,
+        "mlp_ratio": 4.0,
+        "theta": 10000.0,
+        "txt_len": 8
+       },
+       "type": "SingleStreamBlock"
+      }
+     ],
+     "repeat": 2
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "image_only",
+    "params": {
+     "start": 8
+    },
+    "type": "SliceTokens"
+   },
+   {
+    "id": "final_norm",
+    "params": {},
+    "type": "AdaLayerNorm"
+   },
+   {
+    "id": "final",
+    "params": {
+     "out_features": 16,
+     "per_token": true
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "out",
+    "params": {
+     "any_shape": true
+    },
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "synthetic",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 1,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.01,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 1024,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "flux_real": {
+  "edge_settings": [],
+  "edges": [
+   [
+    "image",
+    "img_in"
+   ],
+   [
+    "text",
+    "txt_in"
+   ],
+   [
+    "pooled",
+    "vec_in"
+   ],
+   [
+    "vec_in",
+    "vec_act"
+   ],
+   [
+    "vec_act",
+    "vec_out"
+   ],
+   [
+    "timestep",
+    "time_in"
+   ],
+   [
+    "time_in",
+    "condition"
+   ],
+   [
+    "vec_out",
+    "condition"
+   ],
+   [
+    "txt_in",
+    "joint"
+   ],
+   [
+    "img_in",
+    "joint"
+   ],
+   [
+    "joint",
+    "double_blocks"
+   ],
+   [
+    "condition",
+    "double_blocks"
+   ],
+   [
+    "double_blocks",
+    "single_blocks"
+   ],
+   [
+    "condition",
+    "single_blocks"
+   ],
+   [
+    "single_blocks",
+    "image_only"
+   ],
+   [
+    "image_only",
+    "final_norm"
+   ],
+   [
+    "condition",
+    "final_norm"
+   ],
+   [
+    "final_norm",
+    "final"
+   ],
+   [
+    "final",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "image",
+    "params": {
+     "name": "image tokens",
+     "shape": [
+      4096,
+      64
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "img_in",
+    "params": {
+     "out_features": 3072,
+     "per_token": true
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "text",
+    "params": {
+     "name": "text (T5)",
+     "shape": [
+      512,
+      4096
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "txt_in",
+    "params": {
+     "out_features": 3072,
+     "per_token": true
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "pooled",
+    "params": {
+     "name": "pooled text (CLIP)",
+     "shape": [
+      768
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "vec_in",
+    "params": {
+     "out_features": 3072
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "vec_act",
+    "params": {},
+    "type": "SiLU"
+   },
+   {
+    "id": "vec_out",
+    "params": {
+     "out_features": 3072
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "timestep",
+    "params": {
+     "name": "timestep",
+     "shape": [
+      1
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "time_in",
+    "params": {
+     "dim": 3072,
+     "freq_dim": 256,
+     "time_factor": 1000.0
+    },
+    "type": "TimestepEmbedding"
+   },
+   {
+    "id": "condition",
+    "params": {},
+    "type": "Add"
+   },
+   {
+    "id": "joint",
+    "params": {
+     "dim": 0
+    },
+    "type": "Concat"
+   },
+   {
+    "id": "double_blocks",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "axes": [
+         16,
+         56,
+         56
+        ],
+        "head_dim": 128,
+        "heads": 24,
+        "mlp_ratio": 4.0,
+        "theta": 10000.0,
+        "txt_len": 512
+       },
+       "type": "DoubleStreamBlock"
+      }
+     ],
+     "repeat": 19
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "single_blocks",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "axes": [
+         16,
+         56,
+         56
+        ],
+        "head_dim": 128,
+        "heads": 24,
+        "mlp_ratio": 4.0,
+        "theta": 10000.0,
+        "txt_len": 512
+       },
+       "type": "SingleStreamBlock"
+      }
+     ],
+     "repeat": 38
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "image_only",
+    "params": {
+     "start": 512
+    },
+    "type": "SliceTokens"
+   },
+   {
+    "id": "final_norm",
+    "params": {},
+    "type": "AdaLayerNorm"
+   },
+   {
+    "id": "final",
+    "params": {
+     "out_features": 64,
+     "per_token": true
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "out",
+    "params": {
+     "any_shape": true
+    },
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "synthetic",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 1,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.01,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 1024,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "gemma3": {
+  "edge_settings": [
+   {
+    "params": {
+     "mode": "last"
+    },
+    "source": "norm",
+    "target": "head",
+    "transform": "seq_pool"
+   }
+  ],
+  "edges": [
+   [
+    "in",
+    "emb"
+   ],
+   [
+    "emb",
+    "layers"
+   ],
+   [
+    "layers",
+    "norm"
+   ],
+   [
+    "norm",
+    "head"
+   ],
+   [
+    "head",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "in",
+    "params": {
+     "shape": [
+      16
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "emb",
+    "params": {
+     "embedding_dim": 64,
+     "num_embeddings": 32
+    },
+    "type": "Embedding"
+   },
+   {
+    "id": "layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "eps": 1e-06,
+        "head_dim": 32,
+        "heads": 2,
+        "kv_heads": 1,
+        "post_norm": true,
+        "qk_norm": true,
+        "rope_theta": 10000.0,
+        "sliding_window": 8
+       },
+       "type": "GQAttention"
+      },
+      {
+       "params": {
+        "activation": "gelu",
+        "eps": 1e-06,
+        "hidden": 192,
+        "post_norm": true
+       },
+       "type": "GatedMLP"
+      },
+      {
+       "params": {
+        "eps": 1e-06,
+        "head_dim": 32,
+        "heads": 2,
+        "kv_heads": 1,
+        "post_norm": true,
+        "qk_norm": true,
+        "rope_theta": 10000.0,
+        "sliding_window": 8
+       },
+       "type": "GQAttention"
+      },
+      {
+       "params": {
+        "activation": "gelu",
+        "eps": 1e-06,
+        "hidden": 192,
+        "post_norm": true
+       },
+       "type": "GatedMLP"
+      },
+      {
+       "params": {
+        "eps": 1e-06,
+        "head_dim": 32,
+        "heads": 2,
+        "kv_heads": 1,
+        "post_norm": true,
+        "qk_norm": true,
+        "rope_theta": 1000000.0
+       },
+       "type": "GQAttention"
+      },
+      {
+       "params": {
+        "activation": "gelu",
+        "eps": 1e-06,
+        "hidden": 192,
+        "post_norm": true
+       },
+       "type": "GatedMLP"
+      }
+     ],
+     "repeat": 1
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "norm",
+    "params": {
+     "eps": 1e-06
+    },
+    "type": "RMSNorm"
+   },
+   {
+    "id": "head",
+    "params": {
+     "tie_embedding": true,
+     "vocab": 32
+    },
+    "type": "LMHead"
+   },
+   {
+    "id": "out",
+    "params": {},
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "tokens",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 8,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.003,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 6000,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "gemma3_real": {
+  "edge_settings": [
+   {
+    "params": {
+     "mode": "last"
+    },
+    "source": "norm",
+    "target": "head",
+    "transform": "seq_pool"
+   }
+  ],
+  "edges": [
+   [
+    "in",
+    "emb"
+   ],
+   [
+    "emb",
+    "layers"
+   ],
+   [
+    "layers",
+    "layers_tail"
+   ],
+   [
+    "layers_tail",
+    "norm"
+   ],
+   [
+    "norm",
+    "head"
+   ],
+   [
+    "head",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "in",
+    "params": {
+     "shape": [
+      16
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "emb",
+    "params": {
+     "embedding_dim": 1152,
+     "num_embeddings": 262144
+    },
+    "type": "Embedding"
+   },
+   {
+    "id": "layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "eps": 1e-06,
+        "head_dim": 256,
+        "heads": 4,
+        "kv_heads": 1,
+        "post_norm": true,
+        "qk_norm": true,
+        "rope_theta": 10000.0,
+        "sliding_window": 512
+       },
+       "type": "GQAttention"
+      },
+      {
+       "params": {
+        "activation": "gelu",
+        "eps": 1e-06,
+        "hidden": 6912,
+        "post_norm": true
+       },
+       "type": "GatedMLP"
+      },
+      {
+       "params": {
+        "eps": 1e-06,
+        "head_dim": 256,
+        "heads": 4,
+        "kv_heads": 1,
+        "post_norm": true,
+        "qk_norm": true,
+        "rope_theta": 10000.0,
+        "sliding_window": 512
+       },
+       "type": "GQAttention"
+      },
+      {
+       "params": {
+        "activation": "gelu",
+        "eps": 1e-06,
+        "hidden": 6912,
+        "post_norm": true
+       },
+       "type": "GatedMLP"
+      },
+      {
+       "params": {
+        "eps": 1e-06,
+        "head_dim": 256,
+        "heads": 4,
+        "kv_heads": 1,
+        "post_norm": true,
+        "qk_norm": true,
+        "rope_theta": 10000.0,
+        "sliding_window": 512
+       },
+       "type": "GQAttention"
+      },
+      {
+       "params": {
+        "activation": "gelu",
+        "eps": 1e-06,
+        "hidden": 6912,
+        "post_norm": true
+       },
+       "type": "GatedMLP"
+      },
+      {
+       "params": {
+        "eps": 1e-06,
+        "head_dim": 256,
+        "heads": 4,
+        "kv_heads": 1,
+        "post_norm": true,
+        "qk_norm": true,
+        "rope_theta": 10000.0,
+        "sliding_window": 512
+       },
+       "type": "GQAttention"
+      },
+      {
+       "params": {
+        "activation": "gelu",
+        "eps": 1e-06,
+        "hidden": 6912,
+        "post_norm": true
+       },
+       "type": "GatedMLP"
+      },
+      {
+       "params": {
+        "eps": 1e-06,
+        "head_dim": 256,
+        "heads": 4,
+        "kv_heads": 1,
+        "post_norm": true,
+        "qk_norm": true,
+        "rope_theta": 10000.0,
+        "sliding_window": 512
+       },
+       "type": "GQAttention"
+      },
+      {
+       "params": {
+        "activation": "gelu",
+        "eps": 1e-06,
+        "hidden": 6912,
+        "post_norm": true
+       },
+       "type": "GatedMLP"
+      },
+      {
+       "params": {
+        "eps": 1e-06,
+        "head_dim": 256,
+        "heads": 4,
+        "kv_heads": 1,
+        "post_norm": true,
+        "qk_norm": true,
+        "rope_theta": 1000000.0
+       },
+       "type": "GQAttention"
+      },
+      {
+       "params": {
+        "activation": "gelu",
+        "eps": 1e-06,
+        "hidden": 6912,
+        "post_norm": true
+       },
+       "type": "GatedMLP"
+      }
+     ],
+     "repeat": 4
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "layers_tail",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "eps": 1e-06,
+        "head_dim": 256,
+        "heads": 4,
+        "kv_heads": 1,
+        "post_norm": true,
+        "qk_norm": true,
+        "rope_theta": 10000.0,
+        "sliding_window": 512
+       },
+       "type": "GQAttention"
+      },
+      {
+       "params": {
+        "activation": "gelu",
+        "eps": 1e-06,
+        "hidden": 6912,
+        "post_norm": true
+       },
+       "type": "GatedMLP"
+      },
+      {
+       "params": {
+        "eps": 1e-06,
+        "head_dim": 256,
+        "heads": 4,
+        "kv_heads": 1,
+        "post_norm": true,
+        "qk_norm": true,
+        "rope_theta": 10000.0,
+        "sliding_window": 512
+       },
+       "type": "GQAttention"
+      },
+      {
+       "params": {
+        "activation": "gelu",
+        "eps": 1e-06,
+        "hidden": 6912,
+        "post_norm": true
+       },
+       "type": "GatedMLP"
+      }
+     ],
+     "repeat": 1
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "norm",
+    "params": {
+     "eps": 1e-06
+    },
+    "type": "RMSNorm"
+   },
+   {
+    "id": "head",
+    "params": {
+     "tie_embedding": true,
+     "vocab": 262144
+    },
+    "type": "LMHead"
+   },
+   {
+    "id": "out",
+    "params": {},
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "tokens",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 8,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.003,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 6000,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "gpt": {
+  "edge_settings": [],
+  "edges": [
+   [
+    "in",
+    "emb"
+   ],
+   [
+    "emb",
+    "pos"
+   ],
+   [
+    "pos",
+    "blocks"
+   ],
+   [
+    "blocks",
+    "norm"
+   ],
+   [
+    "norm",
+    "flat"
+   ],
+   [
+    "flat",
+    "fc"
+   ],
+   [
+    "fc",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "in",
+    "params": {
+     "shape": [
+      16
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "emb",
+    "params": {
+     "embedding_dim": 64,
+     "num_embeddings": 256
+    },
+    "type": "Embedding"
+   },
+   {
+    "id": "pos",
+    "params": {
+     "dropout": 0.0,
+     "max_len": 512
+    },
+    "type": "PositionalEncoding"
+   },
+   {
+    "id": "blocks",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "activation": "gelu",
+        "dim_feedforward": 256,
+        "dropout": 0.1,
+        "nhead": 4
+       },
+       "type": "TransformerEncoderLayer"
+      }
+     ],
+     "repeat": 2
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "norm",
+    "params": {},
+    "type": "LayerNorm"
+   },
+   {
+    "id": "flat",
+    "params": {},
+    "type": "Flatten"
+   },
+   {
+    "id": "fc",
+    "params": {
+     "bias": true,
+     "out_features": 10
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "out",
+    "params": {},
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "synthetic",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 5,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.005,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 512,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "growing_cnn": {
+  "edge_settings": [],
+  "edges": [
+   [
+    "in",
+    "conv1"
+   ],
+   [
+    "conv1",
+    "act1"
+   ],
+   [
+    "act1",
+    "pool1"
+   ],
+   [
+    "pool1",
+    "conv2"
+   ],
+   [
+    "conv2",
+    "act2"
+   ],
+   [
+    "act2",
+    "pool2"
+   ],
+   [
+    "pool2",
+    "flat"
+   ],
+   [
+    "flat",
+    "enc"
+   ],
+   [
+    "enc",
+    "grow"
+   ],
+   [
+    "grow",
+    "head"
+   ],
+   [
+    "head",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "in",
+    "params": {
+     "shape": [
+      1,
+      28,
+      28
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "conv1",
+    "params": {
+     "kernel_size": 3,
+     "out_channels": 16,
+     "padding": 1,
+     "stride": 1
+    },
+    "type": "Conv2d"
+   },
+   {
+    "id": "act1",
+    "params": {},
+    "type": "ReLU"
+   },
+   {
+    "id": "pool1",
+    "params": {
+     "kernel_size": 2,
+     "stride": 2
+    },
+    "type": "MaxPool2d"
+   },
+   {
+    "id": "conv2",
+    "params": {
+     "kernel_size": 3,
+     "out_channels": 32,
+     "padding": 1,
+     "stride": 1
+    },
+    "type": "Conv2d"
+   },
+   {
+    "id": "act2",
+    "params": {},
+    "type": "ReLU"
+   },
+   {
+    "id": "pool2",
+    "params": {
+     "kernel_size": 2,
+     "stride": 2
+    },
+    "type": "MaxPool2d"
+   },
+   {
+    "id": "flat",
+    "params": {},
+    "type": "Flatten"
+   },
+   {
+    "id": "enc",
+    "params": {
+     "bias": true,
+     "out_features": 32
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "grow",
+    "params": {
+     "algorithm": "gng",
+     "max_nodes": 64,
+     "output": "prototype",
+     "schedule": "joint"
+    },
+    "type": "GrowingNet"
+   },
+   {
+    "id": "head",
+    "params": {
+     "bias": true,
+     "out_features": 10
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "out",
+    "params": {},
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "mnist",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 4,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.003,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 4000,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "llama3": {
+  "edge_settings": [
+   {
+    "params": {
+     "mode": "last"
+    },
+    "source": "norm",
+    "target": "head",
+    "transform": "seq_pool"
+   }
+  ],
+  "edges": [
+   [
+    "in",
+    "emb"
+   ],
+   [
+    "emb",
+    "layers"
+   ],
+   [
+    "layers",
+    "norm"
+   ],
+   [
+    "norm",
+    "head"
+   ],
+   [
+    "head",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "in",
+    "params": {
+     "shape": [
+      16
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "emb",
+    "params": {
+     "embedding_dim": 64,
+     "num_embeddings": 32
+    },
+    "type": "Embedding"
+   },
+   {
+    "id": "layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "eps": 1e-06,
+        "head_dim": 16,
+        "heads": 4,
+        "kv_heads": 2,
+        "qk_norm": false,
+        "rope_theta": 500000.0
+       },
+       "type": "GQAttention"
+      },
+      {
+       "params": {
+        "activation": "silu",
+        "eps": 1e-06,
+        "hidden": 192
+       },
+       "type": "GatedMLP"
+      }
+     ],
+     "repeat": 2
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "norm",
+    "params": {
+     "eps": 1e-06
+    },
+    "type": "RMSNorm"
+   },
+   {
+    "id": "head",
+    "params": {
+     "tie_embedding": false,
+     "vocab": 32
+    },
+    "type": "LMHead"
+   },
+   {
+    "id": "out",
+    "params": {},
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "tokens",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 8,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.003,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 6000,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "llama3_real": {
+  "edge_settings": [
+   {
+    "params": {
+     "mode": "last"
+    },
+    "source": "norm",
+    "target": "head",
+    "transform": "seq_pool"
+   }
+  ],
+  "edges": [
+   [
+    "in",
+    "emb"
+   ],
+   [
+    "emb",
+    "layers"
+   ],
+   [
+    "layers",
+    "norm"
+   ],
+   [
+    "norm",
+    "head"
+   ],
+   [
+    "head",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "in",
+    "params": {
+     "shape": [
+      16
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "emb",
+    "params": {
+     "embedding_dim": 4096,
+     "num_embeddings": 128256
+    },
+    "type": "Embedding"
+   },
+   {
+    "id": "layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "eps": 1e-05,
+        "head_dim": 128,
+        "heads": 32,
+        "kv_heads": 8,
+        "qk_norm": false,
+        "rope_theta": 500000.0
+       },
+       "type": "GQAttention"
+      },
+      {
+       "params": {
+        "activation": "silu",
+        "eps": 1e-05,
+        "hidden": 14336
+       },
+       "type": "GatedMLP"
+      }
+     ],
+     "repeat": 32
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "norm",
+    "params": {
+     "eps": 1e-05
+    },
+    "type": "RMSNorm"
+   },
+   {
+    "id": "head",
+    "params": {
+     "tie_embedding": false,
+     "vocab": 128256
+    },
+    "type": "LMHead"
+   },
+   {
+    "id": "out",
+    "params": {},
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "tokens",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 8,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.003,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 6000,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "mistral": {
+  "edge_settings": [
+   {
+    "params": {
+     "mode": "last"
+    },
+    "source": "norm",
+    "target": "head",
+    "transform": "seq_pool"
+   }
+  ],
+  "edges": [
+   [
+    "in",
+    "emb"
+   ],
+   [
+    "emb",
+    "layers"
+   ],
+   [
+    "layers",
+    "norm"
+   ],
+   [
+    "norm",
+    "head"
+   ],
+   [
+    "head",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "in",
+    "params": {
+     "shape": [
+      16
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "emb",
+    "params": {
+     "embedding_dim": 64,
+     "num_embeddings": 32
+    },
+    "type": "Embedding"
+   },
+   {
+    "id": "layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "eps": 1e-06,
+        "head_dim": 16,
+        "heads": 4,
+        "kv_heads": 2,
+        "qk_norm": false,
+        "rope_theta": 1000000.0,
+        "sliding_window": 8
+       },
+       "type": "GQAttention"
+      },
+      {
+       "params": {
+        "activation": "silu",
+        "eps": 1e-06,
+        "hidden": 192
+       },
+       "type": "GatedMLP"
+      }
+     ],
+     "repeat": 2
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "norm",
+    "params": {
+     "eps": 1e-06
+    },
+    "type": "RMSNorm"
+   },
+   {
+    "id": "head",
+    "params": {
+     "tie_embedding": false,
+     "vocab": 32
+    },
+    "type": "LMHead"
+   },
+   {
+    "id": "out",
+    "params": {},
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "tokens",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 8,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.003,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 6000,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "mistral_real": {
+  "edge_settings": [
+   {
+    "params": {
+     "mode": "last"
+    },
+    "source": "norm",
+    "target": "head",
+    "transform": "seq_pool"
+   }
+  ],
+  "edges": [
+   [
+    "in",
+    "emb"
+   ],
+   [
+    "emb",
+    "layers"
+   ],
+   [
+    "layers",
+    "norm"
+   ],
+   [
+    "norm",
+    "head"
+   ],
+   [
+    "head",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "in",
+    "params": {
+     "shape": [
+      16
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "emb",
+    "params": {
+     "embedding_dim": 4096,
+     "num_embeddings": 32768
+    },
+    "type": "Embedding"
+   },
+   {
+    "id": "layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "eps": 1e-05,
+        "head_dim": 128,
+        "heads": 32,
+        "kv_heads": 8,
+        "qk_norm": false,
+        "rope_theta": 1000000.0
+       },
+       "type": "GQAttention"
+      },
+      {
+       "params": {
+        "activation": "silu",
+        "eps": 1e-05,
+        "hidden": 14336
+       },
+       "type": "GatedMLP"
+      }
+     ],
+     "repeat": 32
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "norm",
+    "params": {
+     "eps": 1e-05
+    },
+    "type": "RMSNorm"
+   },
+   {
+    "id": "head",
+    "params": {
+     "tie_embedding": false,
+     "vocab": 32768
+    },
+    "type": "LMHead"
+   },
+   {
+    "id": "out",
+    "params": {},
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "tokens",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 8,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.003,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 6000,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "mixtral": {
+  "edge_settings": [
+   {
+    "params": {
+     "mode": "last"
+    },
+    "source": "norm",
+    "target": "head",
+    "transform": "seq_pool"
+   }
+  ],
+  "edges": [
+   [
+    "in",
+    "emb"
+   ],
+   [
+    "emb",
+    "layers"
+   ],
+   [
+    "layers",
+    "norm"
+   ],
+   [
+    "norm",
+    "head"
+   ],
+   [
+    "head",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "in",
+    "params": {
+     "shape": [
+      16
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "emb",
+    "params": {
+     "embedding_dim": 64,
+     "num_embeddings": 32
+    },
+    "type": "Embedding"
+   },
+   {
+    "id": "layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "eps": 1e-06,
+        "head_dim": 16,
+        "heads": 4,
+        "kv_heads": 2,
+        "qk_norm": false,
+        "rope_theta": 1000000.0
+       },
+       "type": "GQAttention"
+      },
+      {
+       "params": {
+        "eps": 1e-06,
+        "expert_hidden": 64,
+        "experts": 8,
+        "norm_topk": true,
+        "router": "softmax",
+        "scaling": 1.0,
+        "shared_experts": 0,
+        "top_k": 2
+       },
+       "type": "MoE"
+      }
+     ],
+     "repeat": 2
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "norm",
+    "params": {
+     "eps": 1e-06
+    },
+    "type": "RMSNorm"
+   },
+   {
+    "id": "head",
+    "params": {
+     "tie_embedding": false,
+     "vocab": 32
+    },
+    "type": "LMHead"
+   },
+   {
+    "id": "out",
+    "params": {},
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "tokens",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 8,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.003,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 6000,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "mixtral_real": {
+  "edge_settings": [
+   {
+    "params": {
+     "mode": "last"
+    },
+    "source": "norm",
+    "target": "head",
+    "transform": "seq_pool"
+   }
+  ],
+  "edges": [
+   [
+    "in",
+    "emb"
+   ],
+   [
+    "emb",
+    "layers"
+   ],
+   [
+    "layers",
+    "norm"
+   ],
+   [
+    "norm",
+    "head"
+   ],
+   [
+    "head",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "in",
+    "params": {
+     "shape": [
+      16
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "emb",
+    "params": {
+     "embedding_dim": 4096,
+     "num_embeddings": 32000
+    },
+    "type": "Embedding"
+   },
+   {
+    "id": "layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "eps": 1e-05,
+        "head_dim": 128,
+        "heads": 32,
+        "kv_heads": 8,
+        "qk_norm": false,
+        "rope_theta": 1000000.0
+       },
+       "type": "GQAttention"
+      },
+      {
+       "params": {
+        "eps": 1e-05,
+        "expert_hidden": 14336,
+        "experts": 8,
+        "norm_topk": true,
+        "router": "softmax",
+        "scaling": 1.0,
+        "shared_experts": 0,
+        "top_k": 2
+       },
+       "type": "MoE"
+      }
+     ],
+     "repeat": 32
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "norm",
+    "params": {
+     "eps": 1e-05
+    },
+    "type": "RMSNorm"
+   },
+   {
+    "id": "head",
+    "params": {
+     "tie_embedding": false,
+     "vocab": 32000
+    },
+    "type": "LMHead"
+   },
+   {
+    "id": "out",
+    "params": {},
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "tokens",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 8,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.003,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 6000,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "mlp": {
+  "edge_settings": [],
+  "edges": [
+   [
+    "in",
+    "fc1"
+   ],
+   [
+    "fc1",
+    "act1"
+   ],
+   [
+    "act1",
+    "drop"
+   ],
+   [
+    "drop",
+    "fc2"
+   ],
+   [
+    "fc2",
+    "act2"
+   ],
+   [
+    "act2",
+    "fc3"
+   ],
+   [
+    "fc3",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "in",
+    "params": {
+     "shape": [
+      64
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "fc1",
+    "params": {
+     "bias": true,
+     "out_features": 128
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "act1",
+    "params": {},
+    "type": "ReLU"
+   },
+   {
+    "id": "drop",
+    "params": {
+     "p": 0.1
+    },
+    "type": "Dropout"
+   },
+   {
+    "id": "fc2",
+    "params": {
+     "bias": true,
+     "out_features": 64
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "act2",
+    "params": {},
+    "type": "ReLU"
+   },
+   {
+    "id": "fc3",
+    "params": {
+     "bias": true,
+     "out_features": 10
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "out",
+    "params": {},
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "synthetic",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 6,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.01,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 512,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "phi4": {
+  "edge_settings": [
+   {
+    "params": {
+     "mode": "last"
+    },
+    "source": "norm",
+    "target": "head",
+    "transform": "seq_pool"
+   }
+  ],
+  "edges": [
+   [
+    "in",
+    "emb"
+   ],
+   [
+    "emb",
+    "layers"
+   ],
+   [
+    "layers",
+    "norm"
+   ],
+   [
+    "norm",
+    "head"
+   ],
+   [
+    "head",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "in",
+    "params": {
+     "shape": [
+      16
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "emb",
+    "params": {
+     "embedding_dim": 64,
+     "num_embeddings": 32
+    },
+    "type": "Embedding"
+   },
+   {
+    "id": "layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "eps": 1e-06,
+        "head_dim": 16,
+        "heads": 4,
+        "kv_heads": 1,
+        "qk_norm": false,
+        "rope_theta": 250000.0
+       },
+       "type": "GQAttention"
+      },
+      {
+       "params": {
+        "activation": "silu",
+        "eps": 1e-06,
+        "hidden": 224
+       },
+       "type": "GatedMLP"
+      }
+     ],
+     "repeat": 2
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "norm",
+    "params": {
+     "eps": 1e-06
+    },
+    "type": "RMSNorm"
+   },
+   {
+    "id": "head",
+    "params": {
+     "tie_embedding": false,
+     "vocab": 32
+    },
+    "type": "LMHead"
+   },
+   {
+    "id": "out",
+    "params": {},
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "tokens",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 8,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.003,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 6000,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "phi4_real": {
+  "edge_settings": [
+   {
+    "params": {
+     "mode": "last"
+    },
+    "source": "norm",
+    "target": "head",
+    "transform": "seq_pool"
+   }
+  ],
+  "edges": [
+   [
+    "in",
+    "emb"
+   ],
+   [
+    "emb",
+    "layers"
+   ],
+   [
+    "layers",
+    "norm"
+   ],
+   [
+    "norm",
+    "head"
+   ],
+   [
+    "head",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "in",
+    "params": {
+     "shape": [
+      16
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "emb",
+    "params": {
+     "embedding_dim": 5120,
+     "num_embeddings": 100352
+    },
+    "type": "Embedding"
+   },
+   {
+    "id": "layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "eps": 1e-05,
+        "head_dim": 128,
+        "heads": 40,
+        "kv_heads": 10,
+        "qk_norm": false,
+        "rope_theta": 250000.0
+       },
+       "type": "GQAttention"
+      },
+      {
+       "params": {
+        "activation": "silu",
+        "eps": 1e-05,
+        "hidden": 17920
+       },
+       "type": "GatedMLP"
+      }
+     ],
+     "repeat": 40
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "norm",
+    "params": {
+     "eps": 1e-05
+    },
+    "type": "RMSNorm"
+   },
+   {
+    "id": "head",
+    "params": {
+     "tie_embedding": false,
+     "vocab": 100352
+    },
+    "type": "LMHead"
+   },
+   {
+    "id": "out",
+    "params": {},
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "tokens",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 8,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.003,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 6000,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "qwen3": {
+  "edge_settings": [
+   {
+    "params": {
+     "mode": "last"
+    },
+    "source": "norm",
+    "target": "head",
+    "transform": "seq_pool"
+   }
+  ],
+  "edges": [
+   [
+    "in",
+    "emb"
+   ],
+   [
+    "emb",
+    "layers"
+   ],
+   [
+    "layers",
+    "norm"
+   ],
+   [
+    "norm",
+    "head"
+   ],
+   [
+    "head",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "in",
+    "params": {
+     "shape": [
+      16
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "emb",
+    "params": {
+     "embedding_dim": 64,
+     "num_embeddings": 32
+    },
+    "type": "Embedding"
+   },
+   {
+    "id": "layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "eps": 1e-06,
+        "head_dim": 16,
+        "heads": 4,
+        "kv_heads": 2,
+        "qk_norm": true,
+        "rope_theta": 1000000.0
+       },
+       "type": "GQAttention"
+      },
+      {
+       "params": {
+        "activation": "silu",
+        "eps": 1e-06,
+        "hidden": 192
+       },
+       "type": "GatedMLP"
+      }
+     ],
+     "repeat": 2
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "norm",
+    "params": {
+     "eps": 1e-06
+    },
+    "type": "RMSNorm"
+   },
+   {
+    "id": "head",
+    "params": {
+     "tie_embedding": false,
+     "vocab": 32
+    },
+    "type": "LMHead"
+   },
+   {
+    "id": "out",
+    "params": {},
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "tokens",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 8,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.003,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 6000,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "qwen3_moe": {
+  "edge_settings": [
+   {
+    "params": {
+     "mode": "last"
+    },
+    "source": "norm",
+    "target": "head",
+    "transform": "seq_pool"
+   }
+  ],
+  "edges": [
+   [
+    "in",
+    "emb"
+   ],
+   [
+    "emb",
+    "layers"
+   ],
+   [
+    "layers",
+    "norm"
+   ],
+   [
+    "norm",
+    "head"
+   ],
+   [
+    "head",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "in",
+    "params": {
+     "shape": [
+      16
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "emb",
+    "params": {
+     "embedding_dim": 64,
+     "num_embeddings": 32
+    },
+    "type": "Embedding"
+   },
+   {
+    "id": "layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "eps": 1e-06,
+        "head_dim": 16,
+        "heads": 4,
+        "kv_heads": 2,
+        "qk_norm": true,
+        "rope_theta": 1000000.0
+       },
+       "type": "GQAttention"
+      },
+      {
+       "params": {
+        "eps": 1e-06,
+        "expert_hidden": 32,
+        "experts": 8,
+        "norm_topk": true,
+        "router": "softmax",
+        "scaling": 1.0,
+        "shared_experts": 0,
+        "top_k": 2
+       },
+       "type": "MoE"
+      }
+     ],
+     "repeat": 2
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "norm",
+    "params": {
+     "eps": 1e-06
+    },
+    "type": "RMSNorm"
+   },
+   {
+    "id": "head",
+    "params": {
+     "tie_embedding": false,
+     "vocab": 32
+    },
+    "type": "LMHead"
+   },
+   {
+    "id": "out",
+    "params": {},
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "tokens",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 8,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.003,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 6000,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "qwen3_moe_real": {
+  "edge_settings": [
+   {
+    "params": {
+     "mode": "last"
+    },
+    "source": "norm",
+    "target": "head",
+    "transform": "seq_pool"
+   }
+  ],
+  "edges": [
+   [
+    "in",
+    "emb"
+   ],
+   [
+    "emb",
+    "layers"
+   ],
+   [
+    "layers",
+    "norm"
+   ],
+   [
+    "norm",
+    "head"
+   ],
+   [
+    "head",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "in",
+    "params": {
+     "shape": [
+      16
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "emb",
+    "params": {
+     "embedding_dim": 2048,
+     "num_embeddings": 151936
+    },
+    "type": "Embedding"
+   },
+   {
+    "id": "layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "eps": 1e-06,
+        "head_dim": 128,
+        "heads": 32,
+        "kv_heads": 4,
+        "qk_norm": true,
+        "rope_theta": 1000000.0
+       },
+       "type": "GQAttention"
+      },
+      {
+       "params": {
+        "eps": 1e-06,
+        "expert_hidden": 768,
+        "experts": 128,
+        "norm_topk": true,
+        "router": "softmax",
+        "scaling": 1.0,
+        "shared_experts": 0,
+        "top_k": 8
+       },
+       "type": "MoE"
+      }
+     ],
+     "repeat": 48
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "norm",
+    "params": {
+     "eps": 1e-06
+    },
+    "type": "RMSNorm"
+   },
+   {
+    "id": "head",
+    "params": {
+     "tie_embedding": false,
+     "vocab": 151936
+    },
+    "type": "LMHead"
+   },
+   {
+    "id": "out",
+    "params": {},
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "tokens",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 8,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.003,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 6000,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "qwen3_real": {
+  "edge_settings": [
+   {
+    "params": {
+     "mode": "last"
+    },
+    "source": "norm",
+    "target": "head",
+    "transform": "seq_pool"
+   }
+  ],
+  "edges": [
+   [
+    "in",
+    "emb"
+   ],
+   [
+    "emb",
+    "layers"
+   ],
+   [
+    "layers",
+    "norm"
+   ],
+   [
+    "norm",
+    "head"
+   ],
+   [
+    "head",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "in",
+    "params": {
+     "shape": [
+      16
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "emb",
+    "params": {
+     "embedding_dim": 4096,
+     "num_embeddings": 151936
+    },
+    "type": "Embedding"
+   },
+   {
+    "id": "layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "eps": 1e-06,
+        "head_dim": 128,
+        "heads": 32,
+        "kv_heads": 8,
+        "qk_norm": true,
+        "rope_theta": 1000000.0
+       },
+       "type": "GQAttention"
+      },
+      {
+       "params": {
+        "activation": "silu",
+        "eps": 1e-06,
+        "hidden": 12288
+       },
+       "type": "GatedMLP"
+      }
+     ],
+     "repeat": 36
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "norm",
+    "params": {
+     "eps": 1e-06
+    },
+    "type": "RMSNorm"
+   },
+   {
+    "id": "head",
+    "params": {
+     "tie_embedding": false,
+     "vocab": 151936
+    },
+    "type": "LMHead"
+   },
+   {
+    "id": "out",
+    "params": {},
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "tokens",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 8,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.003,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 6000,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "resnet": {
+  "edge_settings": [],
+  "edges": [
+   [
+    "in",
+    "stem_conv"
+   ],
+   [
+    "stem_conv",
+    "stem_bn"
+   ],
+   [
+    "stem_bn",
+    "stem_act"
+   ],
+   [
+    "stem_act",
+    "b1_conv1"
+   ],
+   [
+    "b1_conv1",
+    "b1_bn1"
+   ],
+   [
+    "b1_bn1",
+    "b1_act1"
+   ],
+   [
+    "b1_act1",
+    "b1_conv2"
+   ],
+   [
+    "b1_conv2",
+    "b1_bn2"
+   ],
+   [
+    "b1_bn2",
+    "b1_add"
+   ],
+   [
+    "stem_act",
+    "b1_add"
+   ],
+   [
+    "b1_add",
+    "b1_act2"
+   ],
+   [
+    "b1_act2",
+    "pool"
+   ],
+   [
+    "pool",
+    "b2_conv1"
+   ],
+   [
+    "b2_conv1",
+    "b2_bn1"
+   ],
+   [
+    "b2_bn1",
+    "b2_act1"
+   ],
+   [
+    "b2_act1",
+    "b2_conv2"
+   ],
+   [
+    "b2_conv2",
+    "b2_bn2"
+   ],
+   [
+    "pool",
+    "b2_proj"
+   ],
+   [
+    "b2_bn2",
+    "b2_add"
+   ],
+   [
+    "b2_proj",
+    "b2_add"
+   ],
+   [
+    "b2_add",
+    "b2_act2"
+   ],
+   [
+    "b2_act2",
+    "gap"
+   ],
+   [
+    "gap",
+    "flat"
+   ],
+   [
+    "flat",
+    "fc"
+   ],
+   [
+    "fc",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "in",
+    "params": {
+     "shape": [
+      1,
+      28,
+      28
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "stem_conv",
+    "params": {
+     "kernel_size": 3,
+     "out_channels": 16,
+     "padding": 1,
+     "stride": 1
+    },
+    "type": "Conv2d"
+   },
+   {
+    "id": "stem_bn",
+    "params": {},
+    "type": "BatchNorm2d"
+   },
+   {
+    "id": "stem_act",
+    "params": {},
+    "type": "ReLU"
+   },
+   {
+    "id": "b1_conv1",
+    "params": {
+     "kernel_size": 3,
+     "out_channels": 16,
+     "padding": 1,
+     "stride": 1
+    },
+    "type": "Conv2d"
+   },
+   {
+    "id": "b1_bn1",
+    "params": {},
+    "type": "BatchNorm2d"
+   },
+   {
+    "id": "b1_act1",
+    "params": {},
+    "type": "ReLU"
+   },
+   {
+    "id": "b1_conv2",
+    "params": {
+     "kernel_size": 3,
+     "out_channels": 16,
+     "padding": 1,
+     "stride": 1
+    },
+    "type": "Conv2d"
+   },
+   {
+    "id": "b1_bn2",
+    "params": {},
+    "type": "BatchNorm2d"
+   },
+   {
+    "id": "b1_add",
+    "params": {},
+    "type": "Add"
+   },
+   {
+    "id": "b1_act2",
+    "params": {},
+    "type": "ReLU"
+   },
+   {
+    "id": "pool",
+    "params": {
+     "kernel_size": 2,
+     "stride": 2
+    },
+    "type": "MaxPool2d"
+   },
+   {
+    "id": "b2_conv1",
+    "params": {
+     "kernel_size": 3,
+     "out_channels": 32,
+     "padding": 1,
+     "stride": 1
+    },
+    "type": "Conv2d"
+   },
+   {
+    "id": "b2_bn1",
+    "params": {},
+    "type": "BatchNorm2d"
+   },
+   {
+    "id": "b2_act1",
+    "params": {},
+    "type": "ReLU"
+   },
+   {
+    "id": "b2_conv2",
+    "params": {
+     "kernel_size": 3,
+     "out_channels": 32,
+     "padding": 1,
+     "stride": 1
+    },
+    "type": "Conv2d"
+   },
+   {
+    "id": "b2_bn2",
+    "params": {},
+    "type": "BatchNorm2d"
+   },
+   {
+    "id": "b2_proj",
+    "params": {
+     "kernel_size": 1,
+     "out_channels": 32,
+     "padding": 0,
+     "stride": 1
+    },
+    "type": "Conv2d"
+   },
+   {
+    "id": "b2_add",
+    "params": {},
+    "type": "Add"
+   },
+   {
+    "id": "b2_act2",
+    "params": {},
+    "type": "ReLU"
+   },
+   {
+    "id": "gap",
+    "params": {
+     "output_size": [
+      1,
+      1
+     ]
+    },
+    "type": "AdaptiveAvgPool2d"
+   },
+   {
+    "id": "flat",
+    "params": {},
+    "type": "Flatten"
+   },
+   {
+    "id": "fc",
+    "params": {
+     "bias": true,
+     "out_features": 10
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "out",
+    "params": {},
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "synthetic",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 8,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.01,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 512,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "stable_diffusion": {
+  "edge_settings": [],
+  "edges": [
+   [
+    "image",
+    "vae_encoder"
+   ],
+   [
+    "vae_encoder",
+    "add_noise"
+   ],
+   [
+    "noise",
+    "add_noise"
+   ],
+   [
+    "timestep",
+    "add_noise"
+   ],
+   [
+    "text",
+    "tokens"
+   ],
+   [
+    "tokens",
+    "positions"
+   ],
+   [
+    "positions",
+    "text_layers"
+   ],
+   [
+    "text_layers",
+    "text_norm"
+   ],
+   [
+    "add_noise",
+    "unet"
+   ],
+   [
+    "timestep",
+    "unet"
+   ],
+   [
+    "text_norm",
+    "unet"
+   ],
+   [
+    "add_noise",
+    "predict_clean"
+   ],
+   [
+    "unet",
+    "predict_clean"
+   ],
+   [
+    "timestep",
+    "predict_clean"
+   ],
+   [
+    "predict_clean",
+    "vae_decoder"
+   ],
+   [
+    "vae_decoder",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "image",
+    "params": {
+     "name": "image",
+     "shape": [
+      3,
+      32,
+      32
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "vae_encoder",
+    "params": {
+     "block_channels": [
+      32,
+      64
+     ],
+     "groups": 8,
+     "latent_channels": 4,
+     "layers_per_block": 1,
+     "scaling": 0.18215
+    },
+    "type": "VAEEncoder"
+   },
+   {
+    "id": "noise",
+    "params": {
+     "name": "noise",
+     "shape": [
+      4,
+      16,
+      16
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "timestep",
+    "params": {
+     "name": "timestep",
+     "shape": [
+      1
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "add_noise",
+    "params": {},
+    "type": "AddNoise"
+   },
+   {
+    "id": "text",
+    "params": {
+     "name": "text",
+     "shape": [
+      16
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "tokens",
+    "params": {
+     "embedding_dim": 64,
+     "num_embeddings": 128
+    },
+    "type": "Embedding"
+   },
+   {
+    "id": "positions",
+    "params": {
+     "kind": "learned",
+     "length": 16
+    },
+    "type": "PositionEmbedding"
+   },
+   {
+    "id": "text_layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "causal": true,
+        "eps": 1e-05,
+        "heads": 4,
+        "k_bias": true
+       },
+       "type": "AttentionBlock"
+      },
+      {
+       "params": {
+        "activation": "quick_gelu",
+        "eps": 1e-05,
+        "hidden": 128
+       },
+       "type": "MLPBlock"
+      }
+     ],
+     "repeat": 2
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "text_norm",
+    "params": {
+     "eps": 1e-05,
+     "last_axis": true
+    },
+    "type": "LayerNorm"
+   },
+   {
+    "id": "unet",
+    "params": {
+     "attention_levels": [
+      1,
+      0
+     ],
+     "block_channels": [
+      32,
+      64
+     ],
+     "groups": 8,
+     "heads": 4,
+     "layers_per_block": 1,
+     "out_channels": 4
+    },
+    "type": "UNet2D"
+   },
+   {
+    "id": "predict_clean",
+    "params": {},
+    "type": "PredictClean"
+   },
+   {
+    "id": "vae_decoder",
+    "params": {
+     "block_channels": [
+      32,
+      64
+     ],
+     "groups": 8,
+     "layers_per_block": 1,
+     "out_channels": 3,
+     "scaling": 0.18215
+    },
+    "type": "VAEDecoder"
+   },
+   {
+    "id": "out",
+    "params": {
+     "any_shape": true
+    },
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "synthetic",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 1,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.01,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 1024,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "stable_diffusion_real": {
+  "edge_settings": [],
+  "edges": [
+   [
+    "image",
+    "vae_encoder"
+   ],
+   [
+    "vae_encoder",
+    "add_noise"
+   ],
+   [
+    "noise",
+    "add_noise"
+   ],
+   [
+    "timestep",
+    "add_noise"
+   ],
+   [
+    "text",
+    "tokens"
+   ],
+   [
+    "tokens",
+    "positions"
+   ],
+   [
+    "positions",
+    "text_layers"
+   ],
+   [
+    "text_layers",
+    "text_norm"
+   ],
+   [
+    "add_noise",
+    "unet"
+   ],
+   [
+    "timestep",
+    "unet"
+   ],
+   [
+    "text_norm",
+    "unet"
+   ],
+   [
+    "add_noise",
+    "predict_clean"
+   ],
+   [
+    "unet",
+    "predict_clean"
+   ],
+   [
+    "timestep",
+    "predict_clean"
+   ],
+   [
+    "predict_clean",
+    "vae_decoder"
+   ],
+   [
+    "vae_decoder",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "image",
+    "params": {
+     "name": "image",
+     "shape": [
+      3,
+      512,
+      512
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "vae_encoder",
+    "params": {
+     "block_channels": [
+      128,
+      256,
+      512,
+      512
+     ],
+     "groups": 32,
+     "latent_channels": 4,
+     "layers_per_block": 2,
+     "scaling": 0.18215
+    },
+    "type": "VAEEncoder"
+   },
+   {
+    "id": "noise",
+    "params": {
+     "name": "noise",
+     "shape": [
+      4,
+      64,
+      64
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "timestep",
+    "params": {
+     "name": "timestep",
+     "shape": [
+      1
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "add_noise",
+    "params": {},
+    "type": "AddNoise"
+   },
+   {
+    "id": "text",
+    "params": {
+     "name": "text",
+     "shape": [
+      77
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "tokens",
+    "params": {
+     "embedding_dim": 768,
+     "num_embeddings": 49408
+    },
+    "type": "Embedding"
+   },
+   {
+    "id": "positions",
+    "params": {
+     "kind": "learned",
+     "length": 77
+    },
+    "type": "PositionEmbedding"
+   },
+   {
+    "id": "text_layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "causal": true,
+        "eps": 1e-05,
+        "heads": 12,
+        "k_bias": true
+       },
+       "type": "AttentionBlock"
+      },
+      {
+       "params": {
+        "activation": "quick_gelu",
+        "eps": 1e-05,
+        "hidden": 3072
+       },
+       "type": "MLPBlock"
+      }
+     ],
+     "repeat": 12
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "text_norm",
+    "params": {
+     "eps": 1e-05,
+     "last_axis": true
+    },
+    "type": "LayerNorm"
+   },
+   {
+    "id": "unet",
+    "params": {
+     "attention_levels": [
+      1,
+      1,
+      1,
+      0
+     ],
+     "block_channels": [
+      320,
+      640,
+      1280,
+      1280
+     ],
+     "groups": 32,
+     "heads": 8,
+     "layers_per_block": 2,
+     "out_channels": 4
+    },
+    "type": "UNet2D"
+   },
+   {
+    "id": "predict_clean",
+    "params": {},
+    "type": "PredictClean"
+   },
+   {
+    "id": "vae_decoder",
+    "params": {
+     "block_channels": [
+      128,
+      256,
+      512,
+      512
+     ],
+     "groups": 32,
+     "layers_per_block": 2,
+     "out_channels": 3,
+     "scaling": 0.18215
+    },
+    "type": "VAEDecoder"
+   },
+   {
+    "id": "out",
+    "params": {
+     "any_shape": true
+    },
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "synthetic",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 1,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.01,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 1024,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "triposr": {
+  "edge_settings": [],
+  "edges": [
+   [
+    "image",
+    "patches"
+   ],
+   [
+    "patches",
+    "image_layers"
+   ],
+   [
+    "image_layers",
+    "image_tokens"
+   ],
+   [
+    "image_tokens",
+    "triplane"
+   ],
+   [
+    "triplane",
+    "backbone"
+   ],
+   [
+    "image_tokens",
+    "backbone"
+   ],
+   [
+    "backbone",
+    "planes"
+   ],
+   [
+    "planes",
+    "sample"
+   ],
+   [
+    "points",
+    "sample"
+   ],
+   [
+    "sample",
+    "mlp_in"
+   ],
+   [
+    "mlp_in",
+    "mlp_act"
+   ],
+   [
+    "mlp_act",
+    "mlp_hidden"
+   ],
+   [
+    "mlp_hidden",
+    "density_rgb"
+   ],
+   [
+    "density_rgb",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "image",
+    "params": {
+     "name": "image",
+     "shape": [
+      3,
+      64,
+      64
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "patches",
+    "params": {
+     "cls_token": true,
+     "dim": 64,
+     "patch_size": 8,
+     "pos_grid": 0,
+     "position": "learned"
+    },
+    "type": "PatchEmbed"
+   },
+   {
+    "id": "image_layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "causal": false,
+        "eps": 1e-06,
+        "heads": 4,
+        "k_bias": true
+       },
+       "type": "AttentionBlock"
+      },
+      {
+       "params": {
+        "activation": "gelu",
+        "eps": 1e-06,
+        "hidden": 128
+       },
+       "type": "MLPBlock"
+      }
+     ],
+     "repeat": 2
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "image_tokens",
+    "params": {
+     "eps": 1e-06,
+     "last_axis": true
+    },
+    "type": "LayerNorm"
+   },
+   {
+    "id": "triplane",
+    "params": {
+     "channels": 64,
+     "size": 8
+    },
+    "type": "TriplaneTokens"
+   },
+   {
+    "id": "backbone",
+    "params": {
+     "groups": 8,
+     "head_dim": 16,
+     "heads": 4,
+     "layers": 2
+    },
+    "type": "TriplaneTransformer"
+   },
+   {
+    "id": "planes",
+    "params": {
+     "out_channels": 8
+    },
+    "type": "TriplaneUpsample"
+   },
+   {
+    "id": "points",
+    "params": {
+     "name": "3-D points",
+     "shape": [
+      256,
+      3
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "sample",
+    "params": {
+     "radius": 0.87
+    },
+    "type": "TriplaneSample"
+   },
+   {
+    "id": "mlp_in",
+    "params": {
+     "out_features": 32,
+     "per_token": true
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "mlp_act",
+    "params": {},
+    "type": "SiLU"
+   },
+   {
+    "id": "mlp_hidden",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "out_features": 32,
+        "per_token": true
+       },
+       "type": "Linear"
+      },
+      {
+       "params": {},
+       "type": "SiLU"
+      }
+     ],
+     "repeat": 2
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "density_rgb",
+    "params": {
+     "out_features": 4,
+     "per_token": true
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "out",
+    "params": {
+     "any_shape": true
+    },
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "synthetic",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 1,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.01,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 1024,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "triposr_real": {
+  "edge_settings": [],
+  "edges": [
+   [
+    "image",
+    "patches"
+   ],
+   [
+    "patches",
+    "image_layers"
+   ],
+   [
+    "image_layers",
+    "image_tokens"
+   ],
+   [
+    "image_tokens",
+    "triplane"
+   ],
+   [
+    "triplane",
+    "backbone"
+   ],
+   [
+    "image_tokens",
+    "backbone"
+   ],
+   [
+    "backbone",
+    "planes"
+   ],
+   [
+    "planes",
+    "sample"
+   ],
+   [
+    "points",
+    "sample"
+   ],
+   [
+    "sample",
+    "mlp_in"
+   ],
+   [
+    "mlp_in",
+    "mlp_act"
+   ],
+   [
+    "mlp_act",
+    "mlp_hidden"
+   ],
+   [
+    "mlp_hidden",
+    "density_rgb"
+   ],
+   [
+    "density_rgb",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "image",
+    "params": {
+     "name": "image",
+     "shape": [
+      3,
+      512,
+      512
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "patches",
+    "params": {
+     "cls_token": true,
+     "dim": 768,
+     "patch_size": 16,
+     "pos_grid": 14,
+     "position": "learned"
+    },
+    "type": "PatchEmbed"
+   },
+   {
+    "id": "image_layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "causal": false,
+        "eps": 1e-12,
+        "heads": 12,
+        "k_bias": true
+       },
+       "type": "AttentionBlock"
+      },
+      {
+       "params": {
+        "activation": "gelu",
+        "eps": 1e-12,
+        "hidden": 3072
+       },
+       "type": "MLPBlock"
+      }
+     ],
+     "repeat": 12
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "image_tokens",
+    "params": {
+     "eps": 1e-12,
+     "last_axis": true
+    },
+    "type": "LayerNorm"
+   },
+   {
+    "id": "triplane",
+    "params": {
+     "channels": 1024,
+     "size": 32
+    },
+    "type": "TriplaneTokens"
+   },
+   {
+    "id": "backbone",
+    "params": {
+     "groups": 32,
+     "head_dim": 64,
+     "heads": 16,
+     "layers": 16
+    },
+    "type": "TriplaneTransformer"
+   },
+   {
+    "id": "planes",
+    "params": {
+     "out_channels": 40
+    },
+    "type": "TriplaneUpsample"
+   },
+   {
+    "id": "points",
+    "params": {
+     "name": "3-D points",
+     "shape": [
+      4096,
+      3
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "sample",
+    "params": {
+     "radius": 0.87
+    },
+    "type": "TriplaneSample"
+   },
+   {
+    "id": "mlp_in",
+    "params": {
+     "out_features": 64,
+     "per_token": true
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "mlp_act",
+    "params": {},
+    "type": "SiLU"
+   },
+   {
+    "id": "mlp_hidden",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "out_features": 64,
+        "per_token": true
+       },
+       "type": "Linear"
+      },
+      {
+       "params": {},
+       "type": "SiLU"
+      }
+     ],
+     "repeat": 8
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "density_rgb",
+    "params": {
+     "out_features": 4,
+     "per_token": true
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "out",
+    "params": {
+     "any_shape": true
+    },
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "synthetic",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 1,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.01,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 1024,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "vit": {
+  "edge_settings": [
+   {
+    "params": {
+     "mode": "first"
+    },
+    "source": "norm",
+    "target": "head",
+    "transform": "seq_pool"
+   }
+  ],
+  "edges": [
+   [
+    "image",
+    "patches"
+   ],
+   [
+    "patches",
+    "layers"
+   ],
+   [
+    "layers",
+    "norm"
+   ],
+   [
+    "norm",
+    "head"
+   ],
+   [
+    "head",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "image",
+    "params": {
+     "name": "image",
+     "shape": [
+      1,
+      28,
+      28
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "patches",
+    "params": {
+     "cls_token": true,
+     "dim": 64,
+     "patch_size": 7,
+     "position": "learned"
+    },
+    "type": "PatchEmbed"
+   },
+   {
+    "id": "layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "causal": false,
+        "eps": 1e-06,
+        "heads": 4,
+        "k_bias": true
+       },
+       "type": "AttentionBlock"
+      },
+      {
+       "params": {
+        "activation": "gelu",
+        "eps": 1e-06,
+        "hidden": 128
+       },
+       "type": "MLPBlock"
+      }
+     ],
+     "repeat": 3
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "norm",
+    "params": {
+     "eps": 1e-06,
+     "last_axis": true
+    },
+    "type": "LayerNorm"
+   },
+   {
+    "id": "head",
+    "params": {
+     "bias": true,
+     "out_features": 10
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "out",
+    "params": {},
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "mnist",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 10,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.002,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 8000,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "vit_real": {
+  "edge_settings": [
+   {
+    "params": {
+     "mode": "first"
+    },
+    "source": "norm",
+    "target": "head",
+    "transform": "seq_pool"
+   }
+  ],
+  "edges": [
+   [
+    "image",
+    "patches"
+   ],
+   [
+    "patches",
+    "layers"
+   ],
+   [
+    "layers",
+    "norm"
+   ],
+   [
+    "norm",
+    "head"
+   ],
+   [
+    "head",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "image",
+    "params": {
+     "name": "image",
+     "shape": [
+      3,
+      224,
+      224
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "patches",
+    "params": {
+     "cls_token": true,
+     "dim": 768,
+     "patch_size": 16,
+     "position": "learned"
+    },
+    "type": "PatchEmbed"
+   },
+   {
+    "id": "layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "causal": false,
+        "eps": 1e-12,
+        "heads": 12,
+        "k_bias": true
+       },
+       "type": "AttentionBlock"
+      },
+      {
+       "params": {
+        "activation": "gelu",
+        "eps": 1e-12,
+        "hidden": 3072
+       },
+       "type": "MLPBlock"
+      }
+     ],
+     "repeat": 12
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "norm",
+    "params": {
+     "eps": 1e-12,
+     "last_axis": true
+    },
+    "type": "LayerNorm"
+   },
+   {
+    "id": "head",
+    "params": {
+     "bias": true,
+     "out_features": 1000
+    },
+    "type": "Linear"
+   },
+   {
+    "id": "out",
+    "params": {},
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "synthetic",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 1,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.01,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 1024,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "whisper": {
+  "edge_settings": [],
+  "edges": [
+   [
+    "audio",
+    "conv1"
+   ],
+   [
+    "conv1",
+    "gelu1"
+   ],
+   [
+    "gelu1",
+    "conv2"
+   ],
+   [
+    "conv2",
+    "gelu2"
+   ],
+   [
+    "gelu2",
+    "to_sequence"
+   ],
+   [
+    "to_sequence",
+    "audio_positions"
+   ],
+   [
+    "audio_positions",
+    "encoder"
+   ],
+   [
+    "encoder",
+    "audio_features"
+   ],
+   [
+    "text",
+    "tokens"
+   ],
+   [
+    "tokens",
+    "text_positions"
+   ],
+   [
+    "text_positions",
+    "decoder"
+   ],
+   [
+    "audio_features",
+    "decoder"
+   ],
+   [
+    "decoder",
+    "norm"
+   ],
+   [
+    "norm",
+    "head"
+   ],
+   [
+    "head",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "audio",
+    "params": {
+     "name": "audio (log-mel)",
+     "shape": [
+      16,
+      64
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "conv1",
+    "params": {
+     "kernel_size": 3,
+     "out_channels": 64,
+     "padding": 1,
+     "stride": 1
+    },
+    "type": "Conv1d"
+   },
+   {
+    "id": "gelu1",
+    "params": {},
+    "type": "GELU"
+   },
+   {
+    "id": "conv2",
+    "params": {
+     "kernel_size": 3,
+     "out_channels": 64,
+     "padding": 1,
+     "stride": 2
+    },
+    "type": "Conv1d"
+   },
+   {
+    "id": "gelu2",
+    "params": {},
+    "type": "GELU"
+   },
+   {
+    "id": "to_sequence",
+    "params": {},
+    "type": "Transpose"
+   },
+   {
+    "id": "audio_positions",
+    "params": {
+     "kind": "sinusoidal",
+     "length": 32
+    },
+    "type": "PositionEmbedding"
+   },
+   {
+    "id": "encoder",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "causal": false,
+        "eps": 1e-05,
+        "heads": 4,
+        "k_bias": false
+       },
+       "type": "AttentionBlock"
+      },
+      {
+       "params": {
+        "activation": "gelu",
+        "eps": 1e-05,
+        "hidden": 128
+       },
+       "type": "MLPBlock"
+      }
+     ],
+     "repeat": 2
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "audio_features",
+    "params": {
+     "eps": 1e-05,
+     "last_axis": true
+    },
+    "type": "LayerNorm"
+   },
+   {
+    "id": "text",
+    "params": {
+     "name": "text so far",
+     "shape": [
+      16
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "tokens",
+    "params": {
+     "embedding_dim": 64,
+     "num_embeddings": 64
+    },
+    "type": "Embedding"
+   },
+   {
+    "id": "text_positions",
+    "params": {
+     "kind": "learned",
+     "length": 16
+    },
+    "type": "PositionEmbedding"
+   },
+   {
+    "id": "decoder",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "causal": true,
+        "eps": 1e-05,
+        "heads": 4,
+        "k_bias": false
+       },
+       "type": "AttentionBlock"
+      },
+      {
+       "params": {
+        "eps": 1e-05,
+        "heads": 4,
+        "k_bias": false
+       },
+       "type": "CrossAttentionBlock"
+      },
+      {
+       "params": {
+        "activation": "gelu",
+        "eps": 1e-05,
+        "hidden": 128
+       },
+       "type": "MLPBlock"
+      }
+     ],
+     "repeat": 2
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "norm",
+    "params": {
+     "eps": 1e-05,
+     "last_axis": true
+    },
+    "type": "LayerNorm"
+   },
+   {
+    "id": "head",
+    "params": {
+     "tie_embedding": true,
+     "vocab": 64
+    },
+    "type": "LMHead"
+   },
+   {
+    "id": "out",
+    "params": {
+     "per_token": true
+    },
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "synthetic",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 1,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.01,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 1024,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "whisper_real": {
+  "edge_settings": [],
+  "edges": [
+   [
+    "audio",
+    "conv1"
+   ],
+   [
+    "conv1",
+    "gelu1"
+   ],
+   [
+    "gelu1",
+    "conv2"
+   ],
+   [
+    "conv2",
+    "gelu2"
+   ],
+   [
+    "gelu2",
+    "to_sequence"
+   ],
+   [
+    "to_sequence",
+    "audio_positions"
+   ],
+   [
+    "audio_positions",
+    "encoder"
+   ],
+   [
+    "encoder",
+    "audio_features"
+   ],
+   [
+    "text",
+    "tokens"
+   ],
+   [
+    "tokens",
+    "text_positions"
+   ],
+   [
+    "text_positions",
+    "decoder"
+   ],
+   [
+    "audio_features",
+    "decoder"
+   ],
+   [
+    "decoder",
+    "norm"
+   ],
+   [
+    "norm",
+    "head"
+   ],
+   [
+    "head",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "audio",
+    "params": {
+     "name": "audio (log-mel)",
+     "shape": [
+      128,
+      3000
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "conv1",
+    "params": {
+     "kernel_size": 3,
+     "out_channels": 1280,
+     "padding": 1,
+     "stride": 1
+    },
+    "type": "Conv1d"
+   },
+   {
+    "id": "gelu1",
+    "params": {},
+    "type": "GELU"
+   },
+   {
+    "id": "conv2",
+    "params": {
+     "kernel_size": 3,
+     "out_channels": 1280,
+     "padding": 1,
+     "stride": 2
+    },
+    "type": "Conv1d"
+   },
+   {
+    "id": "gelu2",
+    "params": {},
+    "type": "GELU"
+   },
+   {
+    "id": "to_sequence",
+    "params": {},
+    "type": "Transpose"
+   },
+   {
+    "id": "audio_positions",
+    "params": {
+     "kind": "sinusoidal",
+     "length": 1500
+    },
+    "type": "PositionEmbedding"
+   },
+   {
+    "id": "encoder",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "causal": false,
+        "eps": 1e-05,
+        "heads": 20,
+        "k_bias": false
+       },
+       "type": "AttentionBlock"
+      },
+      {
+       "params": {
+        "activation": "gelu",
+        "eps": 1e-05,
+        "hidden": 5120
+       },
+       "type": "MLPBlock"
+      }
+     ],
+     "repeat": 32
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "audio_features",
+    "params": {
+     "eps": 1e-05,
+     "last_axis": true
+    },
+    "type": "LayerNorm"
+   },
+   {
+    "id": "text",
+    "params": {
+     "name": "text so far",
+     "shape": [
+      448
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "tokens",
+    "params": {
+     "embedding_dim": 1280,
+     "num_embeddings": 51866
+    },
+    "type": "Embedding"
+   },
+   {
+    "id": "text_positions",
+    "params": {
+     "kind": "learned",
+     "length": 448
+    },
+    "type": "PositionEmbedding"
+   },
+   {
+    "id": "decoder",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "causal": true,
+        "eps": 1e-05,
+        "heads": 20,
+        "k_bias": false
+       },
+       "type": "AttentionBlock"
+      },
+      {
+       "params": {
+        "eps": 1e-05,
+        "heads": 20,
+        "k_bias": false
+       },
+       "type": "CrossAttentionBlock"
+      },
+      {
+       "params": {
+        "activation": "gelu",
+        "eps": 1e-05,
+        "hidden": 5120
+       },
+       "type": "MLPBlock"
+      }
+     ],
+     "repeat": 32
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "norm",
+    "params": {
+     "eps": 1e-05,
+     "last_axis": true
+    },
+    "type": "LayerNorm"
+   },
+   {
+    "id": "head",
+    "params": {
+     "tie_embedding": true,
+     "vocab": 51866
+    },
+    "type": "LMHead"
+   },
+   {
+    "id": "out",
+    "params": {
+     "per_token": true
+    },
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "synthetic",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 1,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.01,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 1024,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": null,
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ },
+ "your_gpt": {
+  "edge_settings": [],
+  "edges": [
+   [
+    "in",
+    "emb"
+   ],
+   [
+    "emb",
+    "layers"
+   ],
+   [
+    "layers",
+    "norm"
+   ],
+   [
+    "norm",
+    "head"
+   ],
+   [
+    "head",
+    "out"
+   ]
+  ],
+  "nodes": [
+   {
+    "id": "in",
+    "params": {
+     "shape": [
+      64
+     ]
+    },
+    "type": "Input"
+   },
+   {
+    "id": "emb",
+    "params": {
+     "embedding_dim": 96,
+     "num_embeddings": 96
+    },
+    "type": "Embedding"
+   },
+   {
+    "id": "layers",
+    "params": {
+     "layers": [
+      {
+       "params": {
+        "head_dim": 24,
+        "heads": 4,
+        "kv_heads": 2,
+        "rope_theta": 10000.0
+       },
+       "type": "GQAttention"
+      },
+      {
+       "params": {
+        "hidden": 256
+       },
+       "type": "GatedMLP"
+      }
+     ],
+     "repeat": 3
+    },
+    "type": "Repeat"
+   },
+   {
+    "id": "norm",
+    "params": {},
+    "type": "RMSNorm"
+   },
+   {
+    "id": "head",
+    "params": {
+     "vocab": 96
+    },
+    "type": "LMHead"
+   },
+   {
+    "id": "out",
+    "params": {
+     "per_token": true
+    },
+    "type": "Output"
+   }
+  ],
+  "train": {
+   "batch_size": 64,
+   "bpe_vocab": 512,
+   "candles": null,
+   "checkpoint": false,
+   "custom_rows": null,
+   "dataset": "text",
+   "device": "cpu",
+   "diffusion_steps": 1000,
+   "early_stop": 0,
+   "epochs": 6,
+   "guidance": 1.0,
+   "init_run": null,
+   "lr": 0.003,
+   "mapping": null,
+   "num_classes": 10,
+   "optimizer": "adam",
+   "recon_loss": "auto",
+   "resume": false,
+   "sample_steps": 50,
+   "samples": 12000,
+   "seed": 0,
+   "steps": null,
+   "table": null,
+   "task": "auto",
+   "test_fraction": 0.1,
+   "text": "The Little Network That Learned to Write\n\nOnce there was a little network that lived inside a laptop. It had no eyes and no hands, only numbers, and every night it dreamed of letters. The laptop was small and warm, and the little network liked to sit in the quiet between the fan and the screen and listen to the keys.\n\nOne day a person opened the laptop and gave the network a long text. The text was full of words: words about rivers and roads, about bread and snow, about friends who walk home together when the lamps are lit. The network did not understand a single word. It saw only a line of characters, one after another, like beads on a long string.\n\n\"Read it,\" said the person. \"Read it, and try to guess the next letter.\"\n\nSo the network began. It looked at the first letters and guessed the next one. It was wrong. It guessed again, and it was wrong again. Each time it was wrong, it changed its numbers a little, the way a river changes its bed a little with every spring. The person watched the loss go down, slowly, like the sun going down behind the hills.\n\nAfter a while the network noticed things. After a dot there was often a space, and after the space a capital letter. After the letter q there was almost always the letter u. The word the came again and again, and so did and, and so did little. When a line began with a quote, the quote came back a few words later. The network did not know what these things meant, but it knew that they were true.\n\nThe person said, \"Now let me show you what you have not seen.\" And the person took some pages away and kept them hidden. The network had never read those pages. It tried to guess their letters too, and sometimes it was right. The person smiled. \"That is the real test,\" the person said. \"Anyone can repeat what they have read. To guess well on a page you have never seen, you must have learned something.\"\n\nThe network trained for a long time. It learned that rivers flow and roads wind, that bread is warm and snow is cold, that friends walk home together when the lamps are lit. It learned that a sentence has a beginning and an end, and that the end usually comes with a dot. It learned that some words like to stand next to each other, and that other words never meet.\n\nThen the person typed a few words and said, \"Go on.\" The network looked at the words and guessed the next letter, and then the next, and then the next. At first it wrote strange things, words that were almost words, like a child who sings a song before knowing it. But the more it learned, the more its words looked like the words in the long text. It wrote about a river that runs past a little house. It wrote about a road that goes over the hill and down to the sea. It wrote about two friends who walk home together when the lamps are lit.\n\n\"You are writing,\" said the person.\n\n\"I am guessing,\" said the network, if a network could speak. \"I am only guessing the next letter, one at a time.\"\n\n\"That is all writing is, at the beginning,\" said the person. \"One letter, then the next. One word, then the next. You learned it from the text, and the text came from people, and now a little of it lives in you.\"\n\nThe little network was very happy. It did not know many words, and it did not know the world. But it knew the shape of the text it had read, the way a river knows the shape of its valley. And every night, when the laptop was closed and the fan was quiet, it dreamed of letters, one after another, like beads on a long string, and it guessed which one would come next.\n\nIn the morning the person came back with a new text. This one was about the sea: about boats and nets, about the wind that comes before the rain, about a lighthouse that stands alone on a rock and turns its light all night. The network read it, letter by letter, and guessed, and was wrong, and changed its numbers a little, and guessed again. The loss went down. The hidden pages stayed hidden. And slowly, the little network learned to write about the sea.\n\nThe end.\n",
+   "tokenizer": "char",
+   "val_fraction": 0.2,
+   "weight_decay": null
+  }
+ }
+}

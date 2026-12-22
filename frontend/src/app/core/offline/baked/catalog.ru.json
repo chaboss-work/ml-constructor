@@ -1,0 +1,6189 @@
+{
+ "architectures": [
+  {
+   "category": "basics",
+   "description": "Классификатор из 3 полносвязных слоёв.",
+   "hf_url": null,
+   "id": "mlp",
+   "input_shape": [
+    64
+   ],
+   "name": "MLP",
+   "node_count": 8,
+   "real_id": null,
+   "real_name": null,
+   "real_params": null,
+   "scale": null,
+   "tags": [
+    "dense",
+    "classifier",
+    "tabular"
+   ]
+  },
+  {
+   "category": "vision",
+   "description": "Свёрточный классификатор: 2 свёрточных блока + полносвязная часть на выходе.",
+   "hf_url": null,
+   "id": "cnn",
+   "input_shape": [
+    1,
+    28,
+    28
+   ],
+   "name": "Простая CNN",
+   "node_count": 15,
+   "real_id": null,
+   "real_name": null,
+   "real_params": null,
+   "scale": null,
+   "tags": [
+    "conv",
+    "image",
+    "classifier"
+   ]
+  },
+  {
+   "category": "vision",
+   "description": "Сеть с обходными связями на настоящих слоях Add (2 блока с обходной связью).",
+   "hf_url": null,
+   "id": "resnet",
+   "input_shape": [
+    1,
+    28,
+    28
+   ],
+   "name": "ResNet",
+   "node_count": 24,
+   "real_id": null,
+   "real_name": null,
+   "real_params": null,
+   "scale": null,
+   "tags": [
+    "conv",
+    "residual",
+    "skip",
+    "image"
+   ]
+  },
+  {
+   "category": "sequence",
+   "description": "Трансформер: эмбеддинг + кодирование позиций + N блоков энкодера (Repeat).",
+   "hf_url": null,
+   "id": "gpt",
+   "input_shape": [
+    16
+   ],
+   "name": "GPT (крошечный)",
+   "node_count": 8,
+   "real_id": null,
+   "real_name": null,
+   "real_params": null,
+   "scale": null,
+   "tags": [
+    "transformer",
+    "attention",
+    "embedding",
+    "repeat"
+   ]
+  },
+  {
+   "category": "language",
+   "description": "Маленький GPT, которого вы учите своему тексту: вставьте текст в разделе «Данные» (датасет «Ваш текст»), обучите, а потом дайте ему писать. Один символ = один токен; пример текста уже есть.",
+   "hf_url": null,
+   "id": "your_gpt",
+   "input_shape": [
+    64
+   ],
+   "name": "Ваш GPT (ваш текст)",
+   "node_count": 6,
+   "real_id": null,
+   "real_name": null,
+   "real_params": null,
+   "scale": null,
+   "tags": [
+    "llm",
+    "gpt",
+    "text",
+    "generate",
+    "gqa",
+    "rope",
+    "swiglu"
+   ]
+  },
+  {
+   "category": "generation",
+   "description": "Маленький VAE: учит цифры MNIST, сжимая каждую в код из 16 чисел и восстанавливая обратно; потом случайные коды становятся новыми цифрами. Нажмите «Обучить», затем «Нарисовать».",
+   "hf_url": null,
+   "id": "digit_vae",
+   "input_shape": [
+    1,
+    28,
+    28
+   ],
+   "name": "VAE цифр (рисует цифры)",
+   "node_count": 14,
+   "real_id": null,
+   "real_name": null,
+   "real_params": null,
+   "scale": null,
+   "tags": [
+    "vae",
+    "autoencoder",
+    "generate",
+    "mnist"
+   ]
+  },
+  {
+   "category": "growing",
+   "description": "Небольшая CNN превращает каждую цифру в 32 числа, растущая сеть (GNG) выращивает среди них прототипы и ставит на место каждого вектора ближайший прототип (градиент идёт к CNN насквозь), а Linear читает его — всё учится вместе на MNIST; инспектор говорит, что выросло.",
+   "hf_url": null,
+   "id": "growing_cnn",
+   "input_shape": [
+    1,
+    28,
+    28
+   ],
+   "name": "Энкодер + растущая сеть",
+   "node_count": 12,
+   "real_id": null,
+   "real_name": null,
+   "real_params": null,
+   "scale": null,
+   "tags": [
+    "growing",
+    "gng",
+    "encoder",
+    "mnist",
+    "classifier"
+   ]
+  },
+  {
+   "category": "generation",
+   "description": "Маленькая диффузионная модель: U-Net учится видеть шум в зашумлённых цифрах MNIST, а потом превращает чистый шум в цифру, которую вы попросите. Нажмите «Обучить», затем «Нарисовать».",
+   "hf_url": null,
+   "id": "digit_diffusion",
+   "input_shape": [
+    1,
+    28,
+    28
+   ],
+   "name": "Диффузия цифр (рисует цифры)",
+   "node_count": 6,
+   "real_id": null,
+   "real_name": null,
+   "real_params": null,
+   "scale": null,
+   "tags": [
+    "diffusion",
+    "u-net",
+    "generate",
+    "mnist",
+    "guidance"
+   ]
+  },
+  {
+   "category": "language",
+   "description": "Qwen3 от Alibaba: внимание с группировкой запросов и нормализацией запросов/ключей, RoPE, SwiGLU, RMSNorm.",
+   "hf_url": "https://huggingface.co/Qwen/Qwen3-8B",
+   "id": "qwen3",
+   "input_shape": [
+    16
+   ],
+   "name": "Qwen3 (мини)",
+   "node_count": 6,
+   "real_id": "qwen3_real",
+   "real_name": "Qwen3-8B",
+   "real_params": 8190735360,
+   "scale": "mini",
+   "tags": [
+    "llm",
+    "decoder",
+    "gqa",
+    "rope",
+    "swiglu"
+   ]
+  },
+  {
+   "category": "language",
+   "description": "Qwen3 со смесью экспертов: каждый токен идёт к 8 из 128 экспертов (из 30 млрд параметров активны 3 млрд).",
+   "hf_url": "https://huggingface.co/Qwen/Qwen3-30B-A3B",
+   "id": "qwen3_moe",
+   "input_shape": [
+    16
+   ],
+   "name": "Qwen3-MoE (мини)",
+   "node_count": 6,
+   "real_id": "qwen3_moe_real",
+   "real_name": "Qwen3-30B-A3B",
+   "real_params": 30532122624,
+   "scale": "mini",
+   "tags": [
+    "llm",
+    "decoder",
+    "gqa",
+    "rope",
+    "moe"
+   ]
+  },
+  {
+   "category": "language",
+   "description": "Многоголовое латентное внимание (MLA) и смесь из 256 экспертов плюс один общий; R1 — та же сеть, обученная рассуждать.",
+   "hf_url": "https://huggingface.co/deepseek-ai/DeepSeek-V3",
+   "id": "deepseek_v3",
+   "input_shape": [
+    16
+   ],
+   "name": "DeepSeek-V3 / R1 (мини)",
+   "node_count": 7,
+   "real_id": "deepseek_v3_real",
+   "real_name": "DeepSeek-V3",
+   "real_params": 671000000000,
+   "scale": "mini",
+   "tags": [
+    "llm",
+    "decoder",
+    "mla",
+    "rope",
+    "moe"
+   ]
+  },
+  {
+   "category": "language",
+   "description": "Llama 3 от Meta: внимание с группировкой запросов, RoPE (база 500 000), SwiGLU, RMSNorm.",
+   "hf_url": "https://huggingface.co/meta-llama/Llama-3.1-8B",
+   "id": "llama3",
+   "input_shape": [
+    16
+   ],
+   "name": "Llama 3 (мини)",
+   "node_count": 6,
+   "real_id": "llama3_real",
+   "real_name": "Llama-3.1-8B",
+   "real_params": 8030261248,
+   "scale": "mini",
+   "tags": [
+    "llm",
+    "decoder",
+    "gqa",
+    "rope",
+    "swiglu"
+   ]
+  },
+  {
+   "category": "language",
+   "description": "Mistral 7B: внимание с группировкой запросов и SwiGLU; мини-версия использует скользящее окно, как v0.1.",
+   "hf_url": "https://huggingface.co/mistralai/Mistral-7B-v0.3",
+   "id": "mistral",
+   "input_shape": [
+    16
+   ],
+   "name": "Mistral (мини)",
+   "node_count": 6,
+   "real_id": "mistral_real",
+   "real_name": "Mistral-7B-v0.3",
+   "real_params": 7248023552,
+   "scale": "mini",
+   "tags": [
+    "llm",
+    "decoder",
+    "gqa",
+    "rope",
+    "swiglu"
+   ]
+  },
+  {
+   "category": "language",
+   "description": "Смесь экспертов от Mistral: 8 экспертов-MLP в каждом слое, каждый токен идёт к двум из них.",
+   "hf_url": "https://huggingface.co/mistralai/Mixtral-8x7B-v0.1",
+   "id": "mixtral",
+   "input_shape": [
+    16
+   ],
+   "name": "Mixtral (мини)",
+   "node_count": 6,
+   "real_id": "mixtral_real",
+   "real_name": "Mixtral-8x7B",
+   "real_params": 46702792704,
+   "scale": "mini",
+   "tags": [
+    "llm",
+    "decoder",
+    "gqa",
+    "rope",
+    "moe"
+   ]
+  },
+  {
+   "category": "language",
+   "description": "Gemma 3 от Google: 5 локальных слоёв (со скользящим окном) на 1 глобальный, нормализация запросов/ключей, нормализация до и после каждого блока, GeGLU, выходной слой, привязанный к эмбеддингу.",
+   "hf_url": "https://huggingface.co/google/gemma-3-1b-pt",
+   "id": "gemma3",
+   "input_shape": [
+    16
+   ],
+   "name": "Gemma 3 (мини)",
+   "node_count": 6,
+   "real_id": "gemma3_real",
+   "real_name": "Gemma-3-1B",
+   "real_params": 999885952,
+   "scale": "mini",
+   "tags": [
+    "llm",
+    "decoder",
+    "gqa",
+    "rope",
+    "geglu",
+    "sliding-window",
+    "tied-head"
+   ]
+  },
+  {
+   "category": "language",
+   "description": "Phi-4 от Microsoft: плотная модель на 14 млрд параметров (без смеси экспертов), 4 головы запросов на одну голову ключей/значений, SwiGLU.",
+   "hf_url": "https://huggingface.co/microsoft/phi-4",
+   "id": "phi4",
+   "input_shape": [
+    16
+   ],
+   "name": "Phi-4 (мини)",
+   "node_count": 6,
+   "real_id": "phi4_real",
+   "real_name": "Phi-4",
+   "real_params": 14659507200,
+   "scale": "mini",
+   "tags": [
+    "llm",
+    "decoder",
+    "gqa",
+    "rope",
+    "swiglu"
+   ]
+  },
+  {
+   "category": "vision",
+   "description": "Vision Transformer от Google: картинка нарезается на патчи 16×16, по токену на патч, и их читает трансформер; ответ даёт токен класса. Мини-версия учится здесь на MNIST.",
+   "hf_url": "https://huggingface.co/google/vit-base-patch16-224",
+   "id": "vit",
+   "input_shape": [
+    1,
+    28,
+    28
+   ],
+   "name": "ViT (мини)",
+   "node_count": 6,
+   "real_id": "vit_real",
+   "real_name": "ViT-B/16",
+   "real_params": 86567656,
+   "scale": "mini",
+   "tags": [
+    "vision",
+    "transformer",
+    "patches",
+    "classifier"
+   ]
+  },
+  {
+   "category": "vision",
+   "description": "CLIP от OpenAI: трансформер картинок и трансформер текста переводят картинку и подпись в одно пространство; оценка показывает, насколько они подходят друг другу. Его текстовая половина — текстовый энкодер Stable Diffusion.",
+   "hf_url": "https://huggingface.co/openai/clip-vit-large-patch14",
+   "id": "clip",
+   "input_shape": [
+    3,
+    32,
+    32
+   ],
+   "name": "CLIP (мини)",
+   "node_count": 14,
+   "real_id": "clip_real",
+   "real_name": "CLIP ViT-L/14",
+   "real_params": 427616513,
+   "scale": "mini",
+   "tags": [
+    "vision",
+    "text",
+    "contrastive",
+    "two-towers",
+    "quick-gelu"
+   ]
+  },
+  {
+   "category": "generation",
+   "description": "Из текста в картинку: текстовый энкодер CLIP, U-Net, который убирает шум из латента, читая текст, и VAE, который превращает латенты в картинки. Здесь — как один шаг очистки от шума: картинка → латент + шум → догадка U-Net → картинка.",
+   "hf_url": "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5",
+   "id": "stable_diffusion",
+   "input_shape": [
+    3,
+    32,
+    32
+   ],
+   "name": "Stable Diffusion (мини)",
+   "node_count": 14,
+   "real_id": "stable_diffusion_real",
+   "real_name": "Stable Diffusion 1.5",
+   "real_params": 1066235307,
+   "scale": "mini",
+   "tags": [
+    "diffusion",
+    "u-net",
+    "vae",
+    "cross-attention",
+    "text-to-image"
+   ]
+  },
+  {
+   "category": "generation",
+   "description": "Diffusion Transformer от Meta: зашумлённый латент нарезается на патчи, и шум убирают блоки трансформера; каждым управляют шаг диффузии и класс через адаптивные нормализации (adaLN-Zero). На этой схеме построены Sora и Stable Diffusion 3.",
+   "hf_url": "https://huggingface.co/facebook/DiT-XL-2-256",
+   "id": "dit",
+   "input_shape": [
+    4,
+    8,
+    8
+   ],
+   "name": "DiT (мини)",
+   "node_count": 12,
+   "real_id": "dit_real",
+   "real_name": "DiT-XL/2",
+   "real_params": 675129632,
+   "scale": "mini",
+   "tags": [
+    "diffusion",
+    "transformer",
+    "adaln-zero",
+    "class-conditional"
+   ]
+  },
+  {
+   "category": "generation",
+   "description": "FLUX.1 от Black Forest Labs: токены текста и картинки в одной последовательности — 19 двухпоточных блоков (раздельные веса, общее внимание), затем 38 однопоточных; ими управляют шаг диффузии и общий вектор текста. Версия [dev] добавляет вход guidance (усиление подсказки) — 11 901 408 320 параметров.",
+   "hf_url": "https://huggingface.co/black-forest-labs/FLUX.1-schnell",
+   "id": "flux",
+   "input_shape": [
+    16,
+    16
+   ],
+   "name": "FLUX.1 (мини)",
+   "node_count": 18,
+   "real_id": "flux_real",
+   "real_name": "FLUX.1 [schnell]",
+   "real_params": 11891178560,
+   "scale": "mini",
+   "tags": [
+    "diffusion",
+    "flow",
+    "transformer",
+    "mmdit",
+    "rope"
+   ]
+  },
+  {
+   "category": "3d",
+   "description": "Из одной картинки — 3D-объект: трансформер картинок DINO, трансформер, который по картинке превращает обучаемые токены триплана в три плоскости признаков, и маленький MLP, который выдаёт плотность и цвет в любой 3D-точке.",
+   "hf_url": "https://huggingface.co/stabilityai/TripoSR",
+   "id": "triposr",
+   "input_shape": [
+    3,
+    64,
+    64
+   ],
+   "name": "TripoSR (мини)",
+   "node_count": 14,
+   "real_id": "triposr_real",
+   "real_name": "TripoSR",
+   "real_params": 418685036,
+   "scale": "mini",
+   "tags": [
+    "3d",
+    "triplane",
+    "nerf",
+    "image-to-3d",
+    "cross-attention"
+   ]
+  },
+  {
+   "category": "audio",
+   "description": "Whisper от OpenAI: речь в текст. Две свёртки и трансформер кодируют 30 секунд звука; текстовый декодер пишет слова, читая звук через перекрёстное внимание.",
+   "hf_url": "https://huggingface.co/openai/whisper-large-v3",
+   "id": "whisper",
+   "input_shape": [
+    16,
+    64
+   ],
+   "name": "Whisper (мини)",
+   "node_count": 16,
+   "real_id": "whisper_real",
+   "real_name": "Whisper large-v3",
+   "real_params": 1543490560,
+   "scale": "mini",
+   "tags": [
+    "speech",
+    "audio",
+    "encoder-decoder",
+    "cross-attention",
+    "tied-head"
+   ]
+  }
+ ],
+ "datasets": [
+  {
+   "description": "Гауссовы скопления, которые легко разделить: по одному центру на класс плюс шум. Классы линейно разделимы, поэтому любая сеть выучит их быстро.",
+   "id": "blobs",
+   "input_shape": null,
+   "kind": "synthetic",
+   "name": "Гауссовы облака"
+  },
+  {
+   "description": "Класс — это расстояние от начала координат (радиус = класс). Граница кривая, нелинейная: нужен скрытый слой, одного Linear мало.",
+   "id": "shells",
+   "input_shape": null,
+   "kind": "synthetic",
+   "name": "Концентрические кольца"
+  },
+  {
+   "description": "Задача языковой модели в миниатюре: последовательности номеров токенов, в которых повторяется короткий шаблон; метка — следующий токен. Нужны Input [L] и Embedding.",
+   "id": "tokens",
+   "input_shape": null,
+   "kind": "synthetic",
+   "name": "Следующий токен"
+  },
+  {
+   "description": "Научите языковую модель своему тексту: она учится продолжать его по одному символу, а потом продолжает начало, которое напишете вы. Нужны Input [L], Embedding и LM head.",
+   "id": "text",
+   "input_shape": null,
+   "kind": "custom",
+   "name": "Ваш текст"
+  },
+  {
+   "description": "Ваша собственная таблица: откройте файл CSV, TSV или JSON или вставьте её, посмотрите и поправьте — и подключите её колонки к сети (Данные → Связи). По умолчанию все числовые и категориальные колонки, кроме последней, идут на вход, а последняя — цель: классы или число для предсказания.",
+   "id": "custom",
+   "input_shape": null,
+   "kind": "custom",
+   "name": "Ваши данные"
+  },
+  {
+   "description": "Ценовые свечи из вашей таблицы (время, открытие, максимум, минимум, закрытие, объём — например, CSV, выгруженный с биржи или из торгового терминала): окна признаков последних свечей и то, что цена делает через несколько свечей, — её направление или доходность. Разбиение — по порядку во времени. Учебный пример, а не торговая система и не финансовый совет.",
+   "id": "candles",
+   "input_shape": null,
+   "kind": "custom",
+   "name": "Свечи"
+  },
+  {
+   "description": "Рукописные цифры, 28×28 в оттенках серого, 10 классов. Нужен Input [1, 28, 28]. Скачивается сам (~11 MB) при первом использовании.",
+   "id": "mnist",
+   "input_shape": [
+    1,
+    28,
+    28
+   ],
+   "kind": "real",
+   "name": "MNIST (цифры)"
+  },
+  {
+   "description": "Цветные картинки, 32×32 RGB, 10 классов. Нужен Input [3, 32, 32]. Скачивается сам (~170 MB) при первом использовании; на CPU обучается медленно.",
+   "id": "cifar10",
+   "input_shape": [
+    3,
+    32,
+    32
+   ],
+   "kind": "real",
+   "name": "CIFAR-10"
+  }
+ ],
+ "errors": {
+  "categories": {
+   "data": "Данные",
+   "params": "Настройки",
+   "shapes": "Формы",
+   "training": "Обучение",
+   "wiring": "Связи"
+  },
+  "entries": [
+   {
+    "category": "wiring",
+    "code": "duplicate_id",
+    "fixes": [],
+    "severity": "error",
+    "terms": [],
+    "title": "У двух нод одно и то же имя",
+    "todo": "Переименуйте одну из них.",
+    "why": "Связь запоминает соединённые ноды по именам (id), поэтому у каждой ноды имя должно быть своё. Если два имени совпадают, непонятно, что с чем соединено."
+   },
+   {
+    "category": "wiring",
+    "code": "unknown_node",
+    "fixes": [],
+    "severity": "error",
+    "terms": [],
+    "title": "Связь ведёт к ноде, которой нет",
+    "todo": "Удалите связь.",
+    "why": "Связь указывает на ноду, которую удалили или которой не было вовсе, поэтому данным некуда идти."
+   },
+   {
+    "category": "wiring",
+    "code": "cycle",
+    "fixes": [],
+    "severity": "error",
+    "terms": [],
+    "title": "Связи идут по кругу",
+    "todo": "Удалите одну из связей в петле.",
+    "why": "Данные идут в одну сторону — от Input к Output. В петле слой вечно ждал бы собственного выхода."
+   },
+   {
+    "category": "wiring",
+    "code": "no_input",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "shape",
+     "C×H×W",
+     "vector",
+     "token ids"
+    ],
+    "title": "В сети нет Input",
+    "todo": "Добавьте Input и соедините его с первым слоем.",
+    "why": "Input задаёт [[форму|shape]] одного примера: картинка [[C×H×W|C×H×W]], [[вектор|vector]], [[номера токенов|token ids]]. Из неё вычисляются все остальные формы в сети."
+   },
+   {
+    "category": "wiring",
+    "code": "several_outputs",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "merge"
+    ],
+    "title": "У сети несколько концов",
+    "todo": "Сведите висящие концы в Output или удалите лишнюю ветку.",
+    "why": "Сеть даёт один ответ, поэтому все ветки должны сходиться в один Output. Ветки можно объединить [[слиянием|merge]] (Add или Concat)."
+   },
+   {
+    "category": "wiring",
+    "code": "input_has_input",
+    "fixes": [],
+    "severity": "error",
+    "terms": [],
+    "title": "К Input что-то подключено",
+    "todo": "Удалите связь, которая входит в Input.",
+    "why": "Через Input данные попадают в сеть, а в сам Input ничего входить не может."
+   },
+   {
+    "category": "wiring",
+    "code": "no_connection",
+    "fixes": [],
+    "severity": "error",
+    "terms": [],
+    "title": "У этого слоя нет входа",
+    "todo": "Подключите предыдущий слой к его верхнему порту или удалите этот слой.",
+    "why": "Слой обрабатывает данные, которые к нему приходят. Если к его верхнему порту ничего не подключено, ему нечего делать, а все формы после него остаются неизвестными."
+   },
+   {
+    "category": "wiring",
+    "code": "too_many_inputs",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "shape"
+    ],
+    "title": "В слой с одним входом ведут несколько связей",
+    "todo": "Объедините ветки слоем Add или Concat либо оставьте одну связь.",
+    "why": "Большинство слоёв принимает один поток данных. Сначала ветки нужно объединить: Add складывает данные одной [[формы|shape]], Concat ставит их рядом."
+   },
+   {
+    "category": "wiring",
+    "code": "merge_needs_two",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "merge"
+    ],
+    "title": "Add / Concat нужны хотя бы две ветки",
+    "todo": "Подключите к нему вторую ветку или удалите его и соедините слои напрямую.",
+    "why": "[[Слияние|merge]] объединяет ветки, а с одним входом объединять нечего."
+   },
+   {
+    "category": "wiring",
+    "code": "ports_count",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "timestep"
+    ],
+    "title": "Этому слою нужно другое число входов",
+    "todo": "Подключите ровно нужные ему входы в том порядке, который указан в сообщении.",
+    "why": "Он принимает сразу несколько разных входов — например, зашумлённую картинку, [[шаг диффузии|timestep]] и текст — и различает их по порядку подключения связей: первая связь идёт в первый вход и так далее."
+   },
+   {
+    "category": "wiring",
+    "code": "block_needs_input",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "Repeat block"
+    ],
+    "title": "Блоку нужен ещё один вход",
+    "todo": "Сначала подключите основные данные, потом этот вход.",
+    "why": "Один из слоёв внутри этого [[блока Repeat|Repeat block]] принимает второй вход (условие, звук…). Блок получает его один раз — второй связью — и передаёт каждой копии."
+   },
+   {
+    "category": "shapes",
+    "code": "wrong_rank",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "vector",
+     "C×H×W",
+     "sequence",
+     "shape",
+     "connection transform"
+    ],
+    "title": "Данные приходят не в том виде",
+    "todo": "Пусть форму поменяет связь («Авто» или выбранное вами [[преобразование|connection transform]]) — или подключите к слою другой слой с подходящим выходом.",
+    "why": "Каждый слой принимает данные определённого вида: Linear — [[вектор|vector]], Conv2d — картинку [[C×H×W|C×H×W]], внимание — [[последовательность|sequence]]. А сюда приходят данные другой [[формы|shape]]."
+   },
+   {
+    "category": "shapes",
+    "code": "wrong_shape",
+    "fixes": [],
+    "severity": "error",
+    "terms": [],
+    "title": "Данные не подходят этому слою",
+    "todo": "Измените настройки этого слоя или слоёв перед ним, чтобы размеры совпали.",
+    "why": "Вид данных правильный, но размер для этого слоя не тот: например, сторона картинки не делится на целое число патчей или у эмбеддинга другой размер."
+   },
+   {
+    "category": "shapes",
+    "code": "pinned_transform",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "connection transform"
+    ],
+    "title": "Преобразование связи не подходит",
+    "todo": "Верните связи режим «Авто» или выберите подходящее преобразование.",
+    "why": "Для этой связи вручную выбрано [[преобразование|connection transform]]. Приходящие данные через него не проходят — или выходят в таком виде, который следующий слой не принимает."
+   },
+   {
+    "category": "shapes",
+    "code": "no_auto_transform",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "Auto"
+    ],
+    "title": "Эту связь не подогнать автоматически",
+    "todo": "Выберите преобразование для связи, измените настройки слоя или подключите к нему слой с подходящим выходом.",
+    "why": "Режим «[[Авто|Auto]]» подгоняет данные, когда это не меняет их смысла: развернуть картинку в вектор, прочитать её как последовательность. Здесь ни одно такое изменение не даёт того, что нужно слою (или обучаемая проекция вышла бы слишком большой)."
+   },
+   {
+    "category": "shapes",
+    "code": "merge_shapes",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "shape"
+    ],
+    "title": "Ветки нельзя объединить",
+    "todo": "Задайте преобразование на одной из входящих в него связей, измените слои перед ним или выберите другую ось.",
+    "why": "Add складывает ветки число за числом, поэтому у них должна быть одинаковая [[форма|shape]]. Concat ставит их рядом вдоль одной оси, поэтому все остальные оси должны совпадать."
+   },
+   {
+    "category": "shapes",
+    "code": "too_small",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "kernel",
+     "stride",
+     "padding"
+    ],
+    "title": "Картинка слишком мала для этого слоя",
+    "todo": "Уменьшите размер ядра или шаг (stride), добавьте [[дополнение (padding)|padding]] или удалите слой пулинга перед ним.",
+    "why": "Если [[ядро|kernel]] больше картинки, от неё ничего не остаётся, а каждый слой с [[шагом|stride]] 2 уменьшает картинку вдвое: после нескольких таких слоёв от цифры 28×28 остаётся один пиксель."
+   },
+   {
+    "category": "shapes",
+    "code": "output_not_classes",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "vector",
+     "class scores"
+    ],
+    "title": "На выходе не оценки классов",
+    "todo": "Поставьте в конец сети Flatten и Linear с одним выходом на каждый класс.",
+    "why": "Чтобы классифицировать, сеть должна заканчиваться [[вектором|vector]] с одним числом на каждый класс — [[оценками классов|class scores]]."
+   },
+   {
+    "category": "params",
+    "code": "not_divisible",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "head"
+    ],
+    "title": "Одна настройка не делится на другую нацело",
+    "todo": "Выберите число частей, на которое размер делится нацело (кнопки ниже так и сделают).",
+    "why": "Некоторые слои делят свои числа на равные части: внимание — на [[головы|head]], GroupNorm — на группы, картинку — на патчи. Размер должен делиться на число частей без остатка."
+   },
+   {
+    "category": "params",
+    "code": "param_range",
+    "fixes": [],
+    "severity": "error",
+    "terms": [],
+    "title": "Настройка вне допустимого диапазона",
+    "todo": "Задайте значение в допустимом диапазоне.",
+    "why": "Некоторые настройки имеют смысл только в определённых пределах: размер — не меньше 1, вероятность — от 0 до 1, а экспертов нельзя выбрать больше, чем их всего."
+   },
+   {
+    "category": "params",
+    "code": "param_choice",
+    "fixes": [],
+    "severity": "error",
+    "terms": [],
+    "title": "Слой не знает такого значения настройки",
+    "todo": "Выберите одно из значений, перечисленных в сообщении.",
+    "why": "У этой настройки есть несколько допустимых значений, и указанного среди них нет."
+   },
+   {
+    "category": "params",
+    "code": "param_list",
+    "fixes": [],
+    "severity": "error",
+    "terms": [],
+    "title": "Список в настройке задан неверно",
+    "todo": "Введите целые числа через запятую или верните значение по умолчанию.",
+    "why": "Эта настройка — список целых чисел (например, число каналов на каждом уровне), а в ней сейчас что-то другое."
+   },
+   {
+    "category": "params",
+    "code": "settings_conflict",
+    "fixes": [],
+    "severity": "error",
+    "terms": [],
+    "title": "Настройки слоя противоречат друг другу",
+    "todo": "Измените одну из настроек, названных в сообщении.",
+    "why": "Две настройки слоя несовместимы — например, размеры осей RoPE в сумме не дают размер головы. Связями это не исправить: настройки должны согласоваться между собой."
+   },
+   {
+    "category": "params",
+    "code": "input_shape",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "shape"
+    ],
+    "title": "Форма Input задана неверно",
+    "todo": "Введите форму одного примера.",
+    "why": "[[Форма|shape]] Input — это размер одного примера, и каждое число в ней должно быть не меньше 1: 784 для вектора, 1, 28, 28 для чёрно-белой картинки."
+   },
+   {
+    "category": "params",
+    "code": "block_empty",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "Repeat block"
+    ],
+    "title": "Блок Repeat пуст",
+    "todo": "Добавьте в блок слой или удалите блок.",
+    "why": "[[Блок Repeat|Repeat block]] копирует свои внутренние слои несколько раз, а если внутри пусто, копировать нечего."
+   },
+   {
+    "category": "params",
+    "code": "block_bad_inner",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "Repeat block",
+     "merge"
+    ],
+    "title": "Этот слой нельзя поместить в блок Repeat",
+    "todo": "Уберите этот слой из блока.",
+    "why": "[[Блок Repeat|Repeat block]] — это прямая цепочка обычных слоёв. У Input, Output и [[слияния|merge]] должны быть свои связи, поэтому внутри блока их не скопировать."
+   },
+   {
+    "category": "params",
+    "code": "unknown_layer",
+    "fixes": [],
+    "severity": "error",
+    "terms": [],
+    "title": "Эта версия не знает такого типа слоя",
+    "todo": "Удалите ноду или замените её на известный слой.",
+    "why": "В проекте указан слой, которого нет в этой версии приложения: проект сделан в более новой версии или название написано с ошибкой."
+   },
+   {
+    "category": "params",
+    "code": "tie_no_embedding",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "embedding"
+    ],
+    "title": "Слой LM head привязан к Embedding, которого нет",
+    "todo": "Выключите «Привязать к Embedding» или добавьте Embedding в начало сети.",
+    "why": "Привязанный слой LM head использует таблицу [[эмбеддинга|embedding]] как собственные веса — а Embedding в сети нет."
+   },
+   {
+    "category": "params",
+    "code": "tie_size",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "embedding",
+     "vocabulary"
+    ],
+    "title": "Размеры привязанного LM head и Embedding не совпадают",
+    "todo": "Задайте LM head такой же словарь, как у эмбеддинга, или снимите привязку.",
+    "why": "Привязка даёт [[эмбеддингу|embedding]] и LM head одну общую таблицу, поэтому им нужны один и тот же [[словарь|vocabulary]] и одинаковый размер вектора."
+   },
+   {
+    "category": "params",
+    "code": "bad_transform",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "connection transform"
+    ],
+    "title": "У связи неизвестное преобразование",
+    "todo": "Верните связи режим «Авто».",
+    "why": "Для связи задано [[преобразование|connection transform]], которого в этой версии нет."
+   },
+   {
+    "category": "params",
+    "code": "transform_param",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "connection transform"
+    ],
+    "title": "Настройка связи задана неверно",
+    "todo": "Верните связи режим «Авто» или выберите одну из предложенных настроек.",
+    "why": "В [[преобразовании|connection transform]] этой связи есть настройка, которая не работает с приходящими данными, — например, целевая форма вмещает другое число значений."
+   },
+   {
+    "category": "data",
+    "code": "dataset_shape",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "channel",
+     "shape"
+    ],
+    "title": "Данные не подходят к Input",
+    "todo": "Задайте в Input форму датасета или выберите датасет, который подстраивается под любую форму.",
+    "why": "У настоящих датасетов картинки фиксированного размера: цифры MNIST — 1×28×28 (чёрно-белые, один [[канал|channel]]), фото CIFAR-10 — 3×32×32. Input должен задавать ровно такую [[форму|shape]]."
+   },
+   {
+    "category": "data",
+    "code": "dataset_classes",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "class scores"
+    ],
+    "title": "У сети меньше выходов, чем классов в данных",
+    "todo": "Сделайте у последнего слоя по одному выходу на класс.",
+    "why": "В данных больше классов, чем [[оценок классов|class scores]] у сети: классы без своей оценки сеть никогда не сможет угадать."
+   },
+   {
+    "category": "data",
+    "code": "dataset_needs_tokens",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "token ids",
+     "embedding"
+    ],
+    "title": "Этим данным нужна сеть, которая принимает номера токенов",
+    "todo": "Возьмите языковую модель из библиотеки или выберите датасет под эту сеть.",
+    "why": "Датасеты «Следующий токен» и «Ваш текст» подают в сеть [[номера токенов|token ids]]: Input должен принимать по одному числу на позицию (Input [L]), а сразу за ним — [[эмбеддинг|embedding]]."
+   },
+   {
+    "category": "data",
+    "code": "tokens_too_short",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "token"
+    ],
+    "title": "Последовательности слишком короткие",
+    "todo": "Сделайте Input длиннее (для начала подойдёт 16).",
+    "why": "Для предсказания следующего токена нужно хотя бы 3 [[токена|token]] в строке — иначе не видно закономерности, которую надо продолжить."
+   },
+   {
+    "category": "data",
+    "code": "text_missing",
+    "fixes": [
+     {
+      "label": "Взять пример текста",
+      "ops": [
+       {
+        "action": "use_example_text",
+        "op": "ui"
+       }
+      ]
+     },
+     {
+      "label": "Открыть «Данные»",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Текста пока нет",
+    "todo": "Откройте «Данные» и вставьте или загрузите текст — или возьмите пример.",
+    "why": "Датасет «Ваш текст» учит сеть на тексте, который вы дадите, — а его пока нет."
+   },
+   {
+    "category": "data",
+    "code": "text_too_short",
+    "fixes": [
+     {
+      "label": "Открыть «Данные»",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Текст слишком короткий",
+    "todo": "Вставьте больше текста или сделайте Input короче.",
+    "why": "Обучение режет текст на окна длиной с Input, и из короткого текста таких окон выходит слишком мало, чтобы было на чём учиться."
+   },
+   {
+    "category": "data",
+    "code": "text_file_unknown",
+    "fixes": [
+     {
+      "label": "Открыть «Данные»",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Этот документ не прочитать",
+    "todo": "Откройте PDF, DOCX или .txt — или вставьте сам текст.",
+    "why": "«Свой текст» читает обычный текст, PDF и DOCX; файл узнаётся по первым байтам, а здесь ни то ни другое."
+   },
+   {
+    "category": "data",
+    "code": "text_file_broken",
+    "fixes": [
+     {
+      "label": "Открыть «Данные»",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Документ не удалось прочитать",
+    "todo": "Сохраните документ заново (или его текст в .txt) и откройте снова.",
+    "why": "Это PDF или DOCX, но внутри что-то повреждено или обрезано."
+   },
+   {
+    "category": "data",
+    "code": "text_file_empty",
+    "fixes": [
+     {
+      "label": "Открыть «Данные»",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "В документе нет текста",
+    "todo": "Сначала распознайте текст (OCR) или откройте другой экземпляр книги.",
+    "why": "Отсканированная книга — это картинки страниц: в файле нет букв, пока программа их не распознает (OCR)."
+   },
+   {
+    "category": "data",
+    "code": "text_file_protected",
+    "fixes": [
+     {
+      "label": "Открыть «Данные»",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "PDF защищён",
+    "todo": "Откройте PDF, сохраните копию без пароля и откройте её.",
+    "why": "Его текст закрыт паролем, поэтому прочитать его нельзя."
+   },
+   {
+    "category": "data",
+    "code": "text_file_too_big",
+    "fixes": [
+     {
+      "label": "Открыть «Данные»",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Документ слишком большой",
+    "todo": "Сохраните часть книги или её текст в .txt.",
+    "why": "Этот сервер читает документы до 30 МБ."
+   },
+   {
+    "category": "data",
+    "code": "candles_missing",
+    "fixes": [
+     {
+      "label": "Открыть «Данные»",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Свечей пока нет",
+    "todo": "Откройте «Данные» и загрузите CSV со свечами, выгруженный с биржи или из терминала (время, открытие, максимум, минимум, закрытие, объём).",
+    "why": "«Свечи» читают вашу таблицу как ценовые свечи: таблица пуста или сеть обучалась не на свечах."
+   },
+   {
+    "category": "data",
+    "code": "candles_columns",
+    "fixes": [
+     {
+      "label": "Открыть «Данные»",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Не хватает столбца свечей",
+    "todo": "Назовите столбцы (time, open, high, low, close, volume или время, открытие, максимум, минимум, закрытие, объём) или выберите их в «Данные → Свечи».",
+    "why": "Свечам нужны хотя бы время и цена закрытия. Столбцы находятся по названиям или выбираются вручную."
+   },
+   {
+    "category": "data",
+    "code": "candles_too_short",
+    "fixes": [
+     {
+      "label": "Открыть «Данные»",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Слишком мало свечей",
+    "todo": "Откройте больше свечей или сократите окно, период либо горизонт.",
+    "why": "Окну нужны свои свечи, свечи перед ними — для признаков и свечи после него — для метки: из слишком малого числа свечей выходит меньше 20 окон для обучения."
+   },
+   {
+    "category": "data",
+    "code": "custom_missing",
+    "fixes": [
+     {
+      "label": "Открыть «Данные»",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Строк пока нет",
+    "todo": "Откройте «Данные» и вставьте или загрузите строки: в каждой строке сначала признаки, потом класс — целое число.",
+    "why": "Датасет «Ваши данные» учит сеть на строках, которые вы дадите, — а их пока нет."
+   },
+   {
+    "category": "data",
+    "code": "custom_too_many",
+    "fixes": [
+     {
+      "label": "Открыть «Данные»",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Слишком много строк",
+    "todo": "Оставьте меньше строк.",
+    "why": "Этот сервер принимает не больше 10 000 вставленных строк."
+   },
+   {
+    "category": "data",
+    "code": "custom_row_length",
+    "fixes": [
+     {
+      "label": "Открыть «Данные»",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [
+     "shape"
+    ],
+    "title": "В строке неверное число значений",
+    "todo": "Исправьте строку или задайте в Input столько признаков, сколько их в ваших строках.",
+    "why": "Каждая строка — это признаки одного примера, а за ними его класс. Число признаков должно совпадать с [[формой|shape]] Input (Input размером 4: 4 признака + 1 класс = 5 значений)."
+   },
+   {
+    "category": "data",
+    "code": "custom_value",
+    "fixes": [
+     {
+      "label": "Открыть «Данные»",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "В строке есть что-то кроме чисел",
+    "todo": "Исправьте или удалите эту строку.",
+    "why": "Для обучения нужны обычные числа: на пустой ячейке, NaN или бесконечности учиться нельзя."
+   },
+   {
+    "category": "data",
+    "code": "custom_label",
+    "fixes": [
+     {
+      "label": "Открыть «Данные»",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Класс — не целое число",
+    "todo": "Исправьте последнее значение в этой строке.",
+    "why": "Последнее значение в каждой строке — это её класс, целое число: 0, 1, 2…"
+   },
+   {
+    "category": "data",
+    "code": "custom_label_range",
+    "fixes": [
+     {
+      "label": "Открыть «Данные»",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [
+     "class scores"
+    ],
+    "title": "У сети нет оценки для такого класса",
+    "todo": "Сделайте у последнего слоя больше выходов или исправьте строку.",
+    "why": "Номера классов идут от 0 до числа [[оценок классов|class scores]] у сети минус один."
+   },
+   {
+    "category": "data",
+    "code": "mapping_no_target",
+    "fixes": [
+     {
+      "label": "Открыть «Данные»",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Цель не выбрана",
+    "todo": "Откройте «Данные» → «Связи» и перетащите колонку на «Цель».",
+    "why": "Цель — колонка, которую сеть учится выдавать: класс для категории, значение для числа."
+   },
+   {
+    "category": "data",
+    "code": "mapping_unknown_column",
+    "fixes": [
+     {
+      "label": "Открыть «Данные»",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Подключённой колонки больше нет",
+    "todo": "Откройте «Данные» → «Связи» и подключите эту колонку заново.",
+    "why": "В связях указана колонка, которой в таблице больше нет: её переименовали или удалили."
+   },
+   {
+    "category": "data",
+    "code": "mapping_no_inputs",
+    "fixes": [
+     {
+      "label": "Открыть «Данные»",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Ни одна колонка не подключена ко входу",
+    "todo": "Откройте «Данные» → «Связи» и перетащите на вход колонки, на которых сеть будет учиться.",
+    "why": "Сеть учится на колонках, подключённых к её Input, а подключённых нет."
+   },
+   {
+    "category": "data",
+    "code": "mapping_target_input",
+    "fixes": [
+     {
+      "label": "Открыть «Данные»",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Цель подключена и ко входу",
+    "todo": "Уберите цель со входа.",
+    "why": "Сеть, которой дали ответ, учится его копировать, и на новых строках ей не на что опереться."
+   },
+   {
+    "category": "data",
+    "code": "mapping_not_numeric",
+    "fixes": [
+     {
+      "label": "Открыть «Данные»",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Ко входу подключена текстовая колонка",
+    "todo": "Уберите колонку со входа или сделайте её категорией, если в ней немного разных значений.",
+    "why": "Сеть читает числа, а свободный текст здесь в числа не превращается."
+   },
+   {
+    "category": "data",
+    "code": "mapping_missing",
+    "fixes": [
+     {
+      "label": "Открыть «Данные»",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "В колонке на входе есть пустые ячейки",
+    "todo": "Выберите, чем заполнить пустые ячейки (средним, медианой, самым частым значением, нулём), или уберите эти строки.",
+    "why": "Обучению нужно число для каждого признака в каждой строке."
+   },
+   {
+    "category": "data",
+    "code": "mapping_log_negative",
+    "fixes": [
+     {
+      "label": "Открыть «Данные»",
+      "ops": [
+       {
+        "action": "open_data",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Логарифм значения меньше нуля",
+    "todo": "Выключите у этой колонки логарифм.",
+    "why": "log(1 + x) определён только для значений от нуля и выше."
+   },
+   {
+    "category": "data",
+    "code": "regression_output",
+    "fixes": [],
+    "severity": "error",
+    "terms": [],
+    "title": "Чтобы предсказывать число, нужен один выход",
+    "todo": "Дайте последнему слою 1 выход.",
+    "why": "Предсказывая число, сеть выдаёт одно значение на строку: у её последнего слоя один выход."
+   },
+   {
+    "category": "data",
+    "code": "unknown_dataset",
+    "fixes": [],
+    "severity": "error",
+    "terms": [],
+    "title": "В проекте указан неизвестный датасет",
+    "todo": "Выберите датасет из списка.",
+    "why": "В этой версии нет датасета, указанного в проекте."
+   },
+   {
+    "category": "data",
+    "code": "every_position",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "token"
+    ],
+    "title": "Сеть оценивает каждую позицию, а в данных одна метка на строку",
+    "todo": "Выключите у Output «Каждая позиция» или обучите сеть на датасете «Ваш текст».",
+    "why": "Языковая модель может угадывать следующий [[токен|token]] сразу на каждой позиции, но в этих данных один ответ на строку."
+   },
+   {
+    "category": "data",
+    "code": "class_rows",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "embedding"
+    ],
+    "title": "В эмбеддинге классов меньше строк, чем классов в данных",
+    "todo": "Сделайте в эмбеддинге по строке на каждый класс плюс ещё одну.",
+    "why": "Диффузия превращает класс в вектор с помощью [[эмбеддинга|embedding]]. В нём нужна строка на каждый класс (и ещё одна — чтобы рисовать без класса)."
+   },
+   {
+    "category": "training",
+    "code": "too_big",
+    "fixes": [
+     {
+      "label": "Открыть библиотеку (у каждого флагмана есть мини-версия)",
+      "ops": [
+       {
+        "action": "open_library",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [
+     "parameter"
+    ],
+    "title": "Сеть слишком большая для обучения здесь",
+    "todo": "Откройте её мини-версию из библиотеки или уменьшите слои.",
+    "why": "В этой сети больше [[параметров|parameter]], чем может обучить этот сервер. Она здесь, чтобы её рассмотреть: все слои и формы настоящей модели."
+   },
+   {
+    "category": "training",
+    "code": "task_inputs",
+    "fixes": [
+     {
+      "label": "Прогнать вместо обучения",
+      "ops": [
+       {
+        "action": "run_once",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [
+     "timestep"
+    ],
+    "title": "Эту сеть здесь не обучить",
+    "todo": "Прогоните её один раз на случайных входах или измените её входы.",
+    "why": "Здесь можно обучить сеть с одним входом (чтобы она классифицировала его или восстанавливала) или диффузионную модель — у неё на входе зашумлённая картинка, [[шаг диффузии|timestep]] и, может быть, класс. У этой сети входы другие."
+   },
+   {
+    "category": "training",
+    "code": "task_output_shape",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "shape"
+    ],
+    "title": "Такой выход не обучить",
+    "todo": "Сделайте выход той же формы, что вход, или выключите у Output «Любая форма», чтобы классифицировать.",
+    "why": "Чтобы сеть училась восстанавливать вход, у выхода должна быть та же [[форма|shape]], что у входа; чтобы классифицировать — по одному числу на класс."
+   },
+   {
+    "category": "training",
+    "code": "task_needs_any_shape",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "shape",
+     "class scores"
+    ],
+    "title": "Для восстановления нужен Output любой формы",
+    "todo": "Включите у Output «Любая форма».",
+    "why": "Чтобы вернуть картинку, Output должен принимать любую [[форму|shape]], а по умолчанию он принимает [[оценки классов|class scores]]."
+   },
+   {
+    "category": "training",
+    "code": "task_any_shape_on",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "class scores"
+    ],
+    "title": "Для классификации нужно по одной оценке на класс",
+    "todo": "Выключите у Output «Любая форма».",
+    "why": "У Output включена «Любая форма» — это для сетей, которые возвращают картинки, а классификации нужны [[оценки классов|class scores]]."
+   },
+   {
+    "category": "training",
+    "code": "no_gpu",
+    "fixes": [
+     {
+      "label": "Обучить на CPU",
+      "ops": [
+       {
+        "name": "device",
+        "op": "set_train",
+        "value": "cpu"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Нет GPU для обучения",
+    "todo": "Обучите на CPU.",
+    "why": "Для обучения выбран GPU, но на этом сервере нет ни одного доступного."
+   },
+   {
+    "category": "training",
+    "code": "optimizer_full_loss",
+    "fixes": [
+     {
+      "label": "Учить с AdamW",
+      "ops": [
+       {
+        "name": "optimizer",
+        "op": "set_train",
+        "value": "adamw"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "L-BFGS не может обучать генеративную сеть",
+    "todo": "Выберите другой оптимизатор — AdamW или Adam.",
+    "why": "L-BFGS вычисляет потерю по нескольку раз за шаг, и каждый раз она должна быть одной и той же. Генеративная сеть при каждом вычислении берёт новый шум (или новую выборку), поэтому вычисления противоречили бы друг другу."
+   },
+   {
+    "category": "training",
+    "code": "no_test_part",
+    "fixes": [
+     {
+      "label": "Поставить «Финальный тест» на 10 %",
+      "ops": [
+       {
+        "name": "test_fraction",
+        "op": "set_train",
+        "value": 0.1
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [
+     "test part"
+    ],
+    "title": "Нет тестовой части для проверки",
+    "todo": "Поставьте «Финальный тест» на 10 % и обучите заново.",
+    "why": "Финальный тест берёт [[тестовую часть|test part]] — строки, которые не участвуют в обучении. Когда «Финальный тест» выключен, их нет."
+   },
+   {
+    "category": "training",
+    "code": "few_rows",
+    "fixes": [],
+    "severity": "error",
+    "terms": [
+     "test part"
+    ],
+    "title": "Слишком мало строк, чтобы отложить тестовую часть",
+    "todo": "Возьмите больше строк.",
+    "why": "В первую очередь строки для обучения нужны каждому классу, а при таком малом числе строк на [[тестовую часть|test part]] не остаётся ни одной."
+   },
+   {
+    "category": "training",
+    "code": "draw_needs_generative",
+    "fixes": [
+     {
+      "label": "Открыть библиотеку (у каждого флагмана есть мини-версия)",
+      "ops": [
+       {
+        "action": "open_library",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Эта сеть не умеет рисовать",
+    "todo": "Обучите генеративную сеть, например из библиотеки: «VAE цифр» или «Диффузия цифр».",
+    "why": "Рисовать умеет только сеть, которая научилась генерировать: VAE (он восстанавливает свой вход) или диффузионная модель."
+   },
+   {
+    "category": "training",
+    "code": "draw_class",
+    "fixes": [
+     {
+      "label": "Нарисовать по одному на каждый класс",
+      "ops": [
+       {
+        "action": "draw_each",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Сеть не знает такого класса",
+    "todo": "Выберите класс из списка.",
+    "why": "Сеть выучила классы от 0 до их количества минус один, а этого среди них нет."
+   },
+   {
+    "category": "training",
+    "code": "predict_needs_classifier",
+    "fixes": [
+     {
+      "label": "Взять классификатор из библиотеки",
+      "ops": [
+       {
+        "action": "open_library",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Для «Попробовать» нужен классификатор",
+    "todo": "Для генеративной сети есть «Нарисовать», для языковой модели — «Написать»; или обучите классификатор.",
+    "why": "«Попробовать» показывает, насколько сеть уверена в каждом классе. Эта сеть рисует картинки или пишет текст, так что оценивать ей нечего."
+   },
+   {
+    "category": "training",
+    "code": "inside_needs_classifier",
+    "fixes": [
+     {
+      "label": "Взять классификатор из библиотеки",
+      "ops": [
+       {
+        "action": "open_library",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "«Внутри модели» нужен классификатор",
+    "todo": "Её веса и градиенты — в результате обучения. Для остального обучите классификатор.",
+    "why": "Матрица ошибок, галерея ошибок и карты активаций сравнивают ответы классификатора с правильными классами. Эта сеть возвращает картинки или пишет текст, так что сравнивать нечего."
+   },
+   {
+    "category": "data",
+    "code": "predict_input",
+    "fixes": [
+     {
+      "label": "Очистить «Попробовать» и начать заново",
+      "ops": [
+       {
+        "action": "try_clear",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [
+     "shape"
+    ],
+    "title": "Этот вход не подходит сети",
+    "todo": "Введите столько чисел, сколько вмещает Input, — или нарисуйте либо загрузите картинку, если сеть читает картинки.",
+    "why": "Сеть читает один пример фиксированной [[формы|shape]]: столько чисел, сколько вмещает её Input, или картинку, которую можно к ней привести."
+   },
+   {
+    "category": "training",
+    "code": "generate_needs_text",
+    "fixes": [
+     {
+      "label": "Выбрать датасет «Ваш текст»",
+      "ops": [
+       {
+        "name": "dataset",
+        "op": "set_train",
+        "value": "text"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Генерация продолжает текст",
+    "todo": "Выберите датасет «Ваш текст», добавьте текст в разделе «Данные», обучите сеть, а потом генерируйте.",
+    "why": "Генерация пишет в духе текста, который выучила сеть, — поэтому нужна сеть, обученная на датасете «Ваш текст»."
+   },
+   {
+    "category": "training",
+    "code": "generate_needs_lm",
+    "fixes": [
+     {
+      "label": "Открыть библиотеку (у каждого флагмана есть мини-версия)",
+      "ops": [
+       {
+        "action": "open_library",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [
+     "token ids",
+     "embedding"
+    ],
+    "title": "Для генерации нужна языковая модель",
+    "todo": "Возьмите «Ваш GPT» из библиотеки.",
+    "why": "Писать текст умеет только языковая модель: на входе [[номера токенов|token ids]], затем [[эмбеддинг|embedding]], на выходе — оценка для каждого токена."
+   },
+   {
+    "category": "training",
+    "code": "run_missing",
+    "fixes": [
+     {
+      "label": "Обучить заново",
+      "ops": [
+       {
+        "action": "train",
+        "op": "ui"
+       }
+      ]
+     },
+     {
+      "label": "Загрузить другой файл весов",
+      "ops": [
+       {
+        "action": "open_weights",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [
+     "weights"
+    ],
+    "title": "Этих весов больше нет",
+    "todo": "Обучите заново или загрузите сохранённый файл .pt.",
+    "why": "Сервер хранит [[веса|weights]] только последних запусков; эти удалены, чтобы освободить место."
+   },
+   {
+    "category": "training",
+    "code": "weights_file",
+    "fixes": [
+     {
+      "label": "Загрузить другой файл весов",
+      "ops": [
+       {
+        "action": "open_weights",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [
+     "weights"
+    ],
+    "title": "Этот файл весов не подходит",
+    "todo": "Загрузите файл .pt, сохранённый в этом приложении.",
+    "why": "Файл [[весов|weights]] — это файл .pt, сохранённый кнопкой «Сохранить веса» (или вызовом torch.save для state_dict). Этот файл не такой или повреждён."
+   },
+   {
+    "category": "training",
+    "code": "weights_unsafe",
+    "fixes": [
+     {
+      "label": "Загрузить другой файл весов",
+      "ops": [
+       {
+        "action": "open_weights",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "В файле не только веса",
+    "todo": "Сохраните только веса (state_dict) и загрузите их.",
+    "why": "В нём есть ещё и объекты Python, а может быть, и код. Ради безопасности приложение открывает только файлы с обычными числами; ничего из этого файла не запускалось."
+   },
+   {
+    "category": "training",
+    "code": "weights_newer",
+    "fixes": [
+     {
+      "label": "Загрузить другой файл весов",
+      "ops": [
+       {
+        "action": "open_weights",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Веса из более новой версии приложения",
+    "todo": "Обновите приложение или загрузите веса, сохранённые этой версией.",
+    "why": "Эта версия не умеет читать новый формат файла."
+   },
+   {
+    "category": "training",
+    "code": "weights_mismatch",
+    "fixes": [
+     {
+      "label": "Обучить заново",
+      "ops": [
+       {
+        "action": "train",
+        "op": "ui"
+       }
+      ]
+     },
+     {
+      "label": "Загрузить другой файл весов",
+      "ops": [
+       {
+        "action": "open_weights",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [
+     "weights"
+    ],
+    "title": "Веса не подходят к этой сети",
+    "todo": "Верните слоям прежние размеры, загрузите веса этой сети или обучите заново.",
+    "why": "[[Веса|weights]] подходят только к той сети, в которой их обучили: те же слои тех же размеров."
+   },
+   {
+    "category": "params",
+    "code": "formula_syntax",
+    "fixes": [
+     {
+      "label": "Открыть редактор формулы",
+      "ops": [
+       {
+        "action": "edit_formula",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Формулу не прочитать",
+    "todo": "Посмотрите на место, которое назвало сообщение: пропущенная скобка или операция (2 * x, а не 2x) или символ, которого в формуле быть не может.",
+    "why": "Формула — это числа, x, ваши коэффициенты и веса, pi и e, операции + - * / ^ (и @ для матрицы весов), сравнения, скобки и разрешённые функции; в ней есть что-то другое или чего-то не хватает."
+   },
+   {
+    "category": "params",
+    "code": "formula_name",
+    "fixes": [
+     {
+      "label": "Открыть редактор формулы",
+      "ops": [
+       {
+        "action": "edit_formula",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Незнакомое имя в формуле",
+    "todo": "Добавьте его коэффициентом или весом в редакторе формулы или исправьте написание.",
+    "why": "Каждое имя в формуле — это x, один из ваших коэффициентов или весов, pi или e; это имя — ничто из перечисленного."
+   },
+   {
+    "category": "params",
+    "code": "formula_function",
+    "fixes": [
+     {
+      "label": "Открыть редактор формулы",
+      "ops": [
+       {
+        "action": "edit_formula",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Функция, которой в формуле нельзя",
+    "todo": "Возьмите одну из разрешённых функций (со скобками: exp(x)).",
+    "why": "Формулы читаются, а не выполняются: работают только разрешённые функции — exp, log, sqrt, abs, sin, cos, tan, tanh, sinh, cosh, atan, asinh, sigmoid, relu, softplus, erf, sign, step, mean, sum, var, norm, min, max, pow, clamp, where."
+   },
+   {
+    "category": "params",
+    "code": "formula_arity",
+    "fixes": [
+     {
+      "label": "Открыть редактор формулы",
+      "ops": [
+       {
+        "action": "edit_formula",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "У функции не то число аргументов",
+    "todo": "Дайте функции её аргументы через запятую.",
+    "why": "У каждой функции своё число аргументов: у exp(x) один, у max(a, b) два, у clamp(x, низ, верх) и where(условие, то, иначе) — три."
+   },
+   {
+    "category": "params",
+    "code": "formula_size",
+    "fixes": [
+     {
+      "label": "Открыть редактор формулы",
+      "ops": [
+       {
+        "action": "edit_formula",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Формула слишком большая",
+    "todo": "Запишите короче: повторяющаяся часть часто может стать коэффициентом.",
+    "why": "Формула — не длиннее 400 символов, не глубже 40 уровней скобок, не больше 8 коэффициентов и 6 весов, в которых всего до миллиона чисел."
+   },
+   {
+    "category": "params",
+    "code": "formula_coeff",
+    "fixes": [
+     {
+      "label": "Открыть редактор формулы",
+      "ops": [
+       {
+        "action": "edit_formula",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "С коэффициентом что-то не так",
+    "todo": "Исправьте коэффициент в редакторе формулы.",
+    "why": "У коэффициента есть имя (буква, затем буквы, цифры или _), число-значение и, если задан, диапазон, нижняя граница которого не выше верхней."
+   },
+   {
+    "category": "params",
+    "code": "formula_weight",
+    "fixes": [
+     {
+      "label": "Открыть редактор формулы",
+      "ops": [
+       {
+        "action": "edit_formula",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Вес задан неправильно",
+    "todo": "Исправьте вес в редакторе формулы.",
+    "why": "У веса своё имя (буква, затем буквы, цифры или _), форма — вектор [n] или матрица [n, m], где каждый размер — целое число, in (признаки входа) или out (размер выхода слоя), — и начало: случайное, нули или единицы."
+   },
+   {
+    "category": "params",
+    "code": "formula_shape",
+    "fixes": [
+     {
+      "label": "Открыть редактор формулы",
+      "ops": [
+       {
+        "action": "edit_formula",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Размеры в формуле не сходятся",
+    "todo": "Посмотрите на размеры, названные в сообщении: измените форму веса, размер выхода слоя или формулу.",
+    "why": "Числа соединяются поэлементно, только когда их размеры совпадают — или одно из них одно число, или один признак (среднее, сумма). Матрица весов n × m умножается на вектор из m признаков (W @ x) и даёт n."
+   },
+   {
+    "category": "params",
+    "code": "formula_grad_weights",
+    "fixes": [
+     {
+      "label": "Открыть редактор формулы",
+      "ops": [
+       {
+        "action": "edit_formula",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "Свой наклон — только для формулы «число за числом»",
+    "todo": "Уберите свой наклон или вынесите веса в другой слой.",
+    "why": "Свой наклон заменяет f'(x) для каждого числа отдельно. Формула с весами, @ или mean, sum, var, norm перемешивает числа, поэтому одной f'(x), которую можно заменить, у неё нет."
+   },
+   {
+    "category": "training",
+    "code": "growing_no_gradient",
+    "fixes": [],
+    "severity": "warning",
+    "terms": [],
+    "title": "Через растущую сеть не проходит градиент",
+    "todo": "Выберите выход, через который проходит градиент, — мягкое назначение, RBF-юниты, расстояния или прототип победителя, — или сначала обучите слои перед ней.",
+    "why": "Один победитель, кластер или номер узла — это выбор, а не гладкая функция входа: градиент через него не проходит, поэтому слои перед растущей сетью ничему не учатся от ошибки."
+   },
+   {
+    "category": "training",
+    "code": "growing_order",
+    "fixes": [],
+    "severity": "warning",
+    "terms": [],
+    "title": "Рост занимает все эпохи",
+    "todo": "Меньше эпох роста, больше эпох или рост и обучение вместе.",
+    "why": "«Сначала рост» тратит первые эпохи только на рост: если эпох роста столько же, сколько в обучении, ни одного шага градиента не будет, и все слои останутся такими, какими начали."
+   },
+   {
+    "category": "params",
+    "code": "formula_no_x",
+    "fixes": [
+     {
+      "label": "Открыть редактор формулы",
+      "ops": [
+       {
+        "action": "edit_formula",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "error",
+    "terms": [],
+    "title": "В формуле нет x",
+    "todo": "Добавьте в формулу x.",
+    "why": "Активация превращает каждое число x в f(x); без x на выходе всегда одно и то же, и сеть ничему не учится."
+   },
+   {
+    "category": "params",
+    "code": "formula_nan",
+    "fixes": [
+     {
+      "label": "Открыть редактор формулы",
+      "ops": [
+       {
+        "action": "edit_formula",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "warning",
+    "terms": [],
+    "title": "Формула где-то ломается",
+    "todo": "Держите аргумент в допустимых пределах (log(1 + abs(x)), sqrt(x^2 + 1)) или уберите деление на ноль.",
+    "why": "Где-то между x = -10 и 10 формула или её наклон — не число или бесконечность: логарифм или корень из отрицательного числа, деление на ноль. Сеть, чьи числа туда попадут, перестанет учиться."
+   },
+   {
+    "category": "params",
+    "code": "formula_dead",
+    "fixes": [
+     {
+      "label": "Открыть редактор формулы",
+      "ops": [
+       {
+        "action": "edit_formula",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "warning",
+    "terms": [],
+    "title": "Мёртвая активация",
+    "todo": "Дайте ей наклон: «протекающую» часть (max(x, 0.01 * x)), гладкую (softplus, sigmoid) — или свой наклон в редакторе формулы (surrogate-градиент).",
+    "why": "Почти на всём отрезке x от -10 до 10 наклон формулы нулевой: градиент через неё назад не проходит, и слои перед ней перестают учиться."
+   },
+   {
+    "category": "params",
+    "code": "formula_explodes",
+    "fixes": [
+     {
+      "label": "Открыть редактор формулы",
+      "ops": [
+       {
+        "action": "edit_formula",
+        "op": "ui"
+       }
+      ]
+     }
+    ],
+    "severity": "warning",
+    "terms": [],
+    "title": "Активация растёт взрывообразно",
+    "todo": "Пусть она растёт медленнее — как x, а не как exp(x), — или ограничьте её через clamp.",
+    "why": "Между x = -10 и 10 формула превышает 10 000: из-за таких больших чисел градиенты огромны, а обучение неустойчиво."
+   },
+   {
+    "category": "params",
+    "code": "dropout_high",
+    "fixes": [],
+    "severity": "warning",
+    "terms": [
+     "dropout"
+    ],
+    "title": "Очень высокий dropout",
+    "todo": "Поставьте 0.1–0.5.",
+    "why": "Такой высокий [[dropout|dropout]] на каждом шаге выбрасывает большую часть чисел — сеть почти не учится."
+   },
+   {
+    "category": "params",
+    "code": "tiny_hidden",
+    "fixes": [],
+    "severity": "warning",
+    "terms": [],
+    "title": "Очень узкий слой в середине",
+    "todo": "Сделайте слой шире.",
+    "why": "Всё, что знает сеть, проходит через этот слой. Горстка чисел здесь — узкое горлышко: оно меньше даже ответа, который сеть должна выдать."
+   },
+   {
+    "category": "wiring",
+    "code": "unused_branch",
+    "fixes": [],
+    "severity": "warning",
+    "terms": [],
+    "title": "Ветка ведёт в никуда",
+    "todo": "Подключите ветку к сети или удалите её.",
+    "why": "Эти слои считаются (и обучаются), но их результат так и не доходит до Output и теряется."
+   },
+   {
+    "category": "wiring",
+    "code": "after_output",
+    "fixes": [],
+    "severity": "warning",
+    "terms": [],
+    "title": "После Output есть слои",
+    "todo": "Перенесите Output в конец или удалите слои после него.",
+    "why": "Output должен стоять в сети последним: слои после него меняют ответ, и Output перестаёт быть концом."
+   },
+   {
+    "category": "params",
+    "code": "softmax_before_loss",
+    "fixes": [],
+    "severity": "warning",
+    "terms": [
+     "class scores"
+    ],
+    "title": "Softmax прямо перед Output",
+    "todo": "Удалите Softmax.",
+    "why": "Обучение и так превращает [[оценки классов|class scores]] в вероятности — внутри функции потерь (loss). Softmax перед Output делает это второй раз и замедляет обучение."
+   },
+   {
+    "category": "params",
+    "code": "linear_linear",
+    "fixes": [],
+    "severity": "warning",
+    "terms": [
+     "parameter"
+    ],
+    "title": "Два слоя Linear подряд",
+    "todo": "Вставьте между ними ReLU.",
+    "why": "Два слоя Linear, между которыми ничего нет, работают как один Linear: лишние [[параметры|parameter]] не дают сети новых возможностей. Нелинейность (ReLU) между ними позволяет сети выучивать кривые, а не только прямые."
+   },
+   {
+    "category": "wiring",
+    "code": "no_output_node",
+    "fixes": [],
+    "severity": "warning",
+    "terms": [],
+    "title": "Нет ноды Output",
+    "todo": "Добавьте Output после последнего слоя.",
+    "why": "Без ноды Output ответом считается последний слой — понятнее отметить его явно."
+   },
+   {
+    "category": "training",
+    "code": "lr_extreme",
+    "fixes": [],
+    "severity": "warning",
+    "terms": [
+     "learning rate"
+    ],
+    "title": "Необычная скорость обучения",
+    "todo": "Для Adam поставьте 0.001–0.01.",
+    "why": "При [[скорости обучения|learning rate]] намного выше 0.1 обучение скачет (потери могут улететь вверх), а намного ниже 0.00001 — почти стоит на месте."
+   },
+   {
+    "category": "training",
+    "code": "batch_too_big",
+    "fixes": [],
+    "severity": "warning",
+    "terms": [
+     "batch",
+     "epoch"
+    ],
+    "title": "Батч больше, чем все данные",
+    "todo": "Уменьшите батч.",
+    "why": "Если [[батч|batch]] больше, чем строк для обучения, на [[эпоху|epoch]] приходится всего один шаг — сеть учится очень медленно."
+   }
+  ],
+  "glossary": {
+   "Auto": "Связь, которая сама подгоняет данные под следующий слой (разворачивает в вектор, меняет форму…) и выбирает преобразование, которое сохраняет смысл.",
+   "C×H×W": "Картинка: C каналов (1 у чёрно-белой, 3 у цветной или много карт признаков) по H×W пикселей. Картинки принимают свёртки и пулинг.",
+   "Repeat block": "Короткая цепочка слоёв, повторённая несколько раз; у каждой копии свои веса.",
+   "batch": "Много примеров, которые обрабатываются за один раз. Формы в редакторе указаны для одного примера, а батч добавляется поверх.",
+   "channel": "Один слой картинки: у чёрно-белой 1 канал, у цветной 3 (красный, зелёный, синий). Свёртка выдаёт столько каналов, сколько у неё фильтров.",
+   "class scores": "Ответ сети при классификации: по одному числу на класс (их ещё называют логитами). Класс с самым большим числом — это её догадка.",
+   "connection transform": "Что связь делает с данными по пути: ничего (Direct), разворачивает в вектор, меняет форму, читает картинку как последовательность… «Авто» выбирает преобразование само, когда формы не совпадают.",
+   "dropout": "Во время обучения случайная доля чисел обнуляется, чтобы сеть не полагалась на какое-то одно из них. Обычно ставят 0.1–0.5.",
+   "embedding": "Таблица, которая превращает целое число (номер токена, класс) в вектор чисел; эти числа сеть подбирает при обучении.",
+   "epoch": "Один проход по всем обучающим строкам.",
+   "head": "Внимание делит каждый вектор на несколько голов, которые смотрят на последовательность по отдельности; размер вектора должен делиться между ними нацело.",
+   "kernel": "Маленькое окно, которое свёртка или пулинг двигает по картинке, например 3×3 пикселя.",
+   "latent": "Сжатая картинка: сетка чисел поменьше, которую декодер превращает обратно в изображение.",
+   "learning rate": "Какой величины шаг делает обучение после каждого батча: при слишком большом оно скачет, при слишком маленьком почти стоит на месте.",
+   "merge": "Add или Concat — нода, которая объединяет несколько веток в одну.",
+   "padding": "Пустые пиксели, добавленные по краю картинки, чтобы ядро помещалось и у самой границы.",
+   "parameter": "Число, которое сеть выучивает (вес). Их количество и есть размер сети.",
+   "sequence": "Список шагов, каждый из которых — вектор: L×D — это L шагов (токенов, моментов времени) по D чисел. Последовательности принимают слои внимания, LSTM и трансформеров.",
+   "shape": "Как устроены числа одного примера: 784 — вектор, 1×28×28 — картинка, 16×64 — последовательность. Батч (много примеров сразу) в форму никогда не входит.",
+   "stride": "На сколько пикселей ядро сдвигается за раз: шаг 2 уменьшает высоту и ширину картинки вдвое.",
+   "test part": "Строки, которые не участвуют ни в обучении, ни в проверке после каждой эпохи: финальный честный экзамен.",
+   "timestep": "В диффузии — сколько шума добавлено к картинке (0 = чистая, 1000 = сплошной шум).",
+   "token": "Кусочек текста (здесь обычно один символ), записанный целым числом — своим номером (id).",
+   "token ids": "Текст, записанный целыми числами, по одному на токен. Embedding превращает каждый номер в вектор.",
+   "vector": "Один ряд чисел — например, 784 значения пикселей или 10 оценок классов. Слой Linear принимает вектор.",
+   "vocabulary": "Все разные токены, которые знает языковая модель; её последний слой оценивает каждый из них.",
+   "weights": "Все выученные сетью числа, сохранённые вместе в файле .pt."
+  }
+ },
+ "growing": {
+  "algorithms": [
+   {
+    "id": "gng",
+    "limits": {
+     "budget": 0,
+     "max_edges": 1000,
+     "max_nodes": 100,
+     "memory_mb": 64.0,
+     "min_dist": 0.0,
+     "patience": 0,
+     "seconds": 20.0,
+     "steps": 20000,
+     "target_error": 0.0
+    },
+    "name": "Растущий нейронный газ (GNG)",
+    "params": [
+     {
+      "help": "Каждые λ шагов новый узел встаёт посередине между узлом с наибольшей ошибкой и его худшим соседом. Меньше — сеть растёт быстрее и грубее.",
+      "hi": 100000,
+      "integer": true,
+      "key": "lam",
+      "label": "Вставка каждые",
+      "lo": 1,
+      "rule": "insert",
+      "symbol": "λ",
+      "value": 100
+     },
+     {
+      "help": "Какую долю пути к каждому входу проходит победитель. Больше — быстрее следует за данными, но дрожит.",
+      "hi": 1.0,
+      "integer": false,
+      "key": "eps_b",
+      "label": "Шаг победителя",
+      "lo": 0.0,
+      "rule": "moved_b",
+      "symbol": "ε_b",
+      "value": 0.2
+     },
+     {
+      "help": "Какую долю пути проходят соседи победителя. Больше — сеть держится плотнее и сглаживает детали.",
+      "hi": 1.0,
+      "integer": false,
+      "key": "eps_n",
+      "label": "Шаг соседей",
+      "lo": 0.0,
+      "rule": "moved_n",
+      "symbol": "ε_n",
+      "value": 0.006
+     },
+     {
+      "help": "Ребро, не обновлённое за столько побед его узла, умирает, а узел без рёбер удаляется. Меньше — сеть раньше распадается на куски.",
+      "hi": 100000,
+      "integer": true,
+      "key": "max_age",
+      "label": "Жизнь ребра",
+      "lo": 1,
+      "rule": "edge_died",
+      "symbol": "a_max",
+      "value": 50
+     },
+     {
+      "help": "При вставке узла ошибки двух узлов, между которыми он встал, умножаются на α. Меньше — следующие вставки быстрее уходят в другие места.",
+      "hi": 1.0,
+      "integer": false,
+      "key": "alpha",
+      "label": "Срез ошибки при вставке",
+      "lo": 0.0,
+      "rule": "insert",
+      "symbol": "α",
+      "value": 0.5
+     },
+     {
+      "help": "Каждый шаг ошибка каждого узла уменьшается на эту долю. Больше — старые ошибки забываются быстрее, и вставки следуют за свежими данными.",
+      "hi": 1.0,
+      "integer": false,
+      "key": "beta",
+      "label": "Затухание ошибки",
+      "lo": 0.0,
+      "rule": null,
+      "symbol": "β",
+      "value": 0.0005
+     }
+    ],
+    "rules": [
+     "insert",
+     "edge_new",
+     "edge_died",
+     "node_lonely",
+     "moved_b",
+     "moved_n"
+    ],
+    "summary": "Начинает с двух узлов и каждые λ шагов добавляет узел там, где ошибка больше всего; победитель и его соседи сдвигаются к каждому входу, рёбра стареют и умирают. Покрывает форму данных — вместе с кольцами и дырами."
+   },
+   {
+    "id": "soinn",
+    "limits": {
+     "budget": 0,
+     "max_edges": 1000,
+     "max_nodes": 300,
+     "memory_mb": 64.0,
+     "min_dist": 0.0,
+     "patience": 0,
+     "seconds": 20.0,
+     "steps": 10000,
+     "target_error": 0.0
+    },
+    "name": "SOINN",
+    "params": [
+     {
+      "help": "Каждые λ шагов удаляются узлы, похожие на шум: одинокие и те, у кого один сосед и мало побед.",
+      "hi": 100000,
+      "integer": true,
+      "key": "lam",
+      "label": "Чистка каждые",
+      "lo": 1,
+      "rule": "noise_removed",
+      "symbol": "λ",
+      "value": 100
+     },
+     {
+      "help": "Ребро, не обновлённое за столько побед его узла, умирает. Меньше — кластеры легче расходятся.",
+      "hi": 100000,
+      "integer": true,
+      "key": "max_age",
+      "label": "Жизнь ребра",
+      "lo": 1,
+      "rule": "edge_died",
+      "symbol": "a_max",
+      "value": 50
+     },
+     {
+      "help": "Узел с одним соседом удаляется как шум, если побеждает реже, чем c средних. Больше — больше узлов уходит как шум.",
+      "hi": 100.0,
+      "integer": false,
+      "key": "c",
+      "label": "Порог шума",
+      "lo": 0.0,
+      "rule": "noise_removed",
+      "symbol": "c",
+      "value": 1.0
+     }
+    ],
+    "rules": [
+     "insert_new",
+     "edge_new",
+     "edge_died",
+     "noise_removed",
+     "moved_b",
+     "moved_n"
+    ],
+    "summary": "Учится на лету без заданного числа узлов: вход, далёкий от того, что сеть уже знает, становится узлом, а одинокие и редко побеждающие узлы удаляются как шум. Кластеры — то, что осталось связанным."
+   },
+   {
+    "id": "esoinn",
+    "limits": {
+     "budget": 0,
+     "max_edges": 1000,
+     "max_nodes": 300,
+     "memory_mb": 64.0,
+     "min_dist": 0.0,
+     "patience": 0,
+     "seconds": 20.0,
+     "steps": 10000,
+     "target_error": 0.0
+    },
+    "name": "ESOINN",
+    "params": [
+     {
+      "help": "Каждые λ шагов подклассы размечаются заново, а узлы, похожие на шум, удаляются.",
+      "hi": 100000,
+      "integer": true,
+      "key": "lam",
+      "label": "Чистка каждые",
+      "lo": 1,
+      "rule": "noise_removed",
+      "symbol": "λ",
+      "value": 100
+     },
+     {
+      "help": "Ребро, не обновлённое за столько побед его узла, умирает. Меньше — кластеры легче расходятся.",
+      "hi": 100000,
+      "integer": true,
+      "key": "max_age",
+      "label": "Жизнь ребра",
+      "lo": 1,
+      "rule": "edge_died",
+      "symbol": "a_max",
+      "value": 50
+     },
+     {
+      "help": "Узел с двумя соседями удаляется, если его плотность ниже c₁ средних (узел моложе периода остаётся).",
+      "hi": 100.0,
+      "integer": false,
+      "key": "c1",
+      "label": "Порог шума, два соседа",
+      "lo": 0.0,
+      "rule": "noise_removed",
+      "symbol": "c₁",
+      "value": 0.001
+     },
+     {
+      "help": "Узел с одним соседом удаляется, если его плотность ниже c₂ средних.",
+      "hi": 100.0,
+      "integer": false,
+      "key": "c2",
+      "label": "Порог шума, один сосед",
+      "lo": 0.0,
+      "rule": "noise_removed",
+      "symbol": "c₂",
+      "value": 1.0
+     },
+     {
+      "help": "Победитель получает 1 / (1 + k·d)² плотности, где d — его среднее расстояние до соседей в средних длинах ребра. Больше — пики плотности выделяются и подклассы легче расходятся, но и редкие кластеры легче рвутся.",
+      "hi": 100.0,
+      "integer": false,
+      "key": "k",
+      "label": "Контраст плотности",
+      "lo": 0.0,
+      "rule": "edge_split",
+      "symbol": "k",
+      "value": 1.0
+     }
+    ],
+    "rules": [
+     "insert_new",
+     "edge_new",
+     "edge_died",
+     "noise_removed",
+     "subclasses",
+     "merge",
+     "edge_split",
+     "link_refused",
+     "moved_b",
+     "moved_n"
+    ],
+    "summary": "SOINN с плотностью: узлы набирают плотность там, где данных много, пики плотности образуют подклассы, а два подкласса остаются раздельными там, где плотность между ними проседает."
+   },
+   {
+    "id": "ga",
+    "limits": {
+     "budget": 0,
+     "max_edges": 1000,
+     "max_nodes": 40,
+     "memory_mb": 64.0,
+     "min_dist": 0.0,
+     "patience": 0,
+     "seconds": 20.0,
+     "steps": 60,
+     "target_error": 0.0
+    },
+    "name": "Генетический алгоритм",
+    "params": [
+     {
+      "help": "Сколько геномов (наборов узлов) живёт в каждом поколении.",
+      "hi": 200,
+      "integer": true,
+      "key": "population",
+      "label": "Популяция",
+      "lo": 2,
+      "rule": null,
+      "symbol": "N",
+      "value": 30
+     },
+     {
+      "help": "Родитель — лучший из стольких случайно выбранных геномов. Больше — сильнее отбор, меньше разнообразия.",
+      "hi": 50,
+      "integer": true,
+      "key": "tournament",
+      "label": "Турнир",
+      "lo": 1,
+      "rule": null,
+      "symbol": "t",
+      "value": 3
+     },
+     {
+      "help": "Столько лучших геномов переходят в следующее поколение без изменений, поэтому лучшая приспособленность не падает.",
+      "hi": 50,
+      "integer": true,
+      "key": "elite",
+      "label": "Элита",
+      "lo": 0,
+      "rule": "elite",
+      "symbol": "e",
+      "value": 2
+     },
+     {
+      "help": "Вероятность, что потомок берёт узлы от двух родителей: по одну сторону случайного разреза — от одного, остальные — от другого.",
+      "hi": 1.0,
+      "integer": false,
+      "key": "crossover",
+      "label": "Скрещивание",
+      "lo": 0.0,
+      "rule": "crossover",
+      "symbol": "p_c",
+      "value": 0.7
+     },
+     {
+      "help": "Вероятность, что каждый узел потомка немного сдвинется.",
+      "hi": 1.0,
+      "integer": false,
+      "key": "move",
+      "label": "Сдвиг узлов",
+      "lo": 0.0,
+      "rule": "mut_move",
+      "symbol": "p_m",
+      "value": 0.3
+     },
+     {
+      "help": "Насколько сдвигается узел: примерно σ разброса данных.",
+      "hi": 10.0,
+      "integer": false,
+      "key": "sigma",
+      "label": "Размер сдвига",
+      "lo": 0.0,
+      "rule": "mut_move",
+      "symbol": "σ",
+      "value": 0.1
+     },
+     {
+      "help": "Вероятность, что потомок получит ещё один узел — в случайной строке данных.",
+      "hi": 1.0,
+      "integer": false,
+      "key": "add",
+      "label": "Добавить узел",
+      "lo": 0.0,
+      "rule": "mut_add",
+      "symbol": "p₊",
+      "value": 0.2
+     },
+     {
+      "help": "Вероятность, что потомок потеряет один из узлов.",
+      "hi": 1.0,
+      "integer": false,
+      "key": "remove",
+      "label": "Удалить узел",
+      "lo": 0.0,
+      "rule": "mut_remove",
+      "symbol": "p₋",
+      "value": 0.2
+     },
+     {
+      "help": "Приспособленность теряет столько за каждый узел: чем больше, тем меньше узлов оставляют геномы.",
+      "hi": 10.0,
+      "integer": false,
+      "key": "node_cost",
+      "label": "Цена узла",
+      "lo": 0.0,
+      "rule": null,
+      "symbol": "λₙ",
+      "value": 0.01
+     },
+     {
+      "help": "У каждого генома первого поколения от 2 до стольких узлов.",
+      "hi": 500,
+      "integer": true,
+      "key": "init_nodes",
+      "label": "Узлов на старте",
+      "lo": 2,
+      "rule": null,
+      "symbol": "k₀",
+      "value": 8
+     }
+    ],
+    "rules": [
+     "elite",
+     "crossover",
+     "mut_move",
+     "mut_add",
+     "mut_remove",
+     "improved"
+    ],
+    "summary": "Популяция геномов, каждый — набор узлов; более приспособленные (их узлы покрывают данные или их метки верны, минус цена за узел) дают потомков скрещиванием и мутацией. Приспособленность и разнообразие видны по поколениям."
+   }
+  ],
+  "limits": [
+   {
+    "help": "Сколько входов видит сеть, по одному за шаг (у генетического алгоритма — поколений).",
+    "hi": 500000,
+    "integer": true,
+    "key": "steps",
+    "label": "Шагов",
+    "lo": 1,
+    "rule": null,
+    "symbol": "T",
+    "value": 20000
+   },
+   {
+    "help": "Узлов не больше этого числа: вставка сверх него пропускается и считается.",
+    "hi": 2000,
+    "integer": true,
+    "key": "max_nodes",
+    "label": "Не больше узлов",
+    "lo": 2,
+    "rule": null,
+    "symbol": "N_max",
+    "value": 100
+   },
+   {
+    "help": "Рёбер не больше этого числа: новое ребро сверх него не создаётся и считается.",
+    "hi": 20000,
+    "integer": true,
+    "key": "max_edges",
+    "label": "Не больше рёбер",
+    "lo": 1,
+    "rule": null,
+    "symbol": "E_max",
+    "value": 1000
+   },
+   {
+    "help": "Не больше стольких новых узлов за период из λ шагов (у генетического алгоритма — за поколение); 0 — без бюджета.",
+    "hi": 1000,
+    "integer": true,
+    "key": "budget",
+    "label": "Бюджет узлов",
+    "lo": 0,
+    "rule": null,
+    "symbol": "B",
+    "value": 0
+   },
+   {
+    "help": "Новый узел ближе этого расстояния к другому не добавляется (в единицах данных); 0 — выключено.",
+    "hi": 1000000.0,
+    "integer": false,
+    "key": "min_dist",
+    "label": "Минимальное расстояние",
+    "lo": 0.0,
+    "rule": null,
+    "symbol": "d_min",
+    "value": 0.0
+   },
+   {
+    "help": "Остановить рост, когда ошибка квантования опустится до этого значения; 0 — выключено.",
+    "hi": 1000000.0,
+    "integer": false,
+    "key": "target_error",
+    "label": "Целевая ошибка",
+    "lo": 0.0,
+    "rule": null,
+    "symbol": "e*",
+    "value": 0.0
+   },
+   {
+    "help": "Остановить, если сеть не росла столько шагов (у генетического алгоритма — если лучшая приспособленность не улучшалась столько поколений); 0 — выключено.",
+    "hi": 500000,
+    "integer": true,
+    "key": "patience",
+    "label": "Стоп без роста",
+    "lo": 0,
+    "rule": null,
+    "symbol": "P",
+    "value": 0
+   },
+   {
+    "help": "Остановить через столько секунд.",
+    "hi": 120.0,
+    "integer": false,
+    "key": "seconds",
+    "label": "Лимит времени",
+    "lo": 0.5,
+    "rule": null,
+    "symbol": "s",
+    "value": 20.0
+   },
+   {
+    "help": "Узлы занимают не больше стольких мегабайт (у генетического алгоритма — все геномы вместе).",
+    "hi": 1024.0,
+    "integer": false,
+    "key": "memory_mb",
+    "label": "Память",
+    "lo": 1.0,
+    "rule": null,
+    "symbol": "MB",
+    "value": 64.0
+   }
+  ],
+  "max_features": 4096,
+  "max_rows": 10000,
+  "presets": [
+   {
+    "algorithm": "gng",
+    "id": "gng-ring",
+    "limits": {
+     "max_nodes": 60,
+     "steps": 20000
+    },
+    "name": "GNG покрывает кольцо",
+    "params": {},
+    "shape": {
+     "kind": "ring",
+     "noise": 0.0,
+     "points": 1500
+    }
+   },
+   {
+    "algorithm": "gng",
+    "id": "gng-moons",
+    "limits": {
+     "max_nodes": 80,
+     "steps": 20000
+    },
+    "name": "GNG на двух лунах, узлы с метками",
+    "params": {},
+    "shape": {
+     "kind": "moons",
+     "noise": 0.0,
+     "points": 1500
+    }
+   },
+   {
+    "algorithm": "soinn",
+    "id": "soinn-noise",
+    "limits": {
+     "max_nodes": 300,
+     "steps": 10000
+    },
+    "name": "SOINN находит кластеры сквозь шум",
+    "params": {},
+    "shape": {
+     "clusters": 4,
+     "kind": "blobs",
+     "noise": 0.1,
+     "points": 1000
+    }
+   },
+   {
+    "algorithm": "esoinn",
+    "id": "esoinn-noise",
+    "limits": {
+     "max_nodes": 300,
+     "steps": 10000
+    },
+    "name": "ESOINN находит кластеры сквозь шум",
+    "params": {},
+    "shape": {
+     "clusters": 4,
+     "kind": "blobs",
+     "noise": 0.1,
+     "points": 1000
+    }
+   },
+   {
+    "algorithm": "esoinn",
+    "id": "esoinn-overlap",
+    "limits": {
+     "max_nodes": 300,
+     "steps": 10000
+    },
+    "name": "ESOINN на перекрывающихся кластерах, плотность контрастнее",
+    "params": {
+     "k": 5.0
+    },
+    "shape": {
+     "kind": "overlap",
+     "noise": 0.0,
+     "points": 1500
+    }
+   },
+   {
+    "algorithm": "ga",
+    "id": "ga-clusters",
+    "labels": false,
+    "limits": {
+     "max_nodes": 40,
+     "steps": 60
+    },
+    "name": "Эволюция находит кластеры",
+    "params": {},
+    "shape": {
+     "clusters": 4,
+     "kind": "blobs",
+     "noise": 0.0,
+     "points": 800
+    }
+   }
+  ],
+  "shapes": [
+   {
+    "id": "ring",
+    "labelled": false,
+    "name": "Кольцо"
+   },
+   {
+    "id": "rings",
+    "labelled": true,
+    "name": "Два кольца"
+   },
+   {
+    "id": "moons",
+    "labelled": true,
+    "name": "Две луны"
+   },
+   {
+    "id": "spiral",
+    "labelled": true,
+    "name": "Две спирали"
+   },
+   {
+    "id": "blobs",
+    "labelled": true,
+    "name": "Кластеры"
+   },
+   {
+    "id": "overlap",
+    "labelled": true,
+    "name": "Перекрывающиеся кластеры"
+   },
+   {
+    "id": "square",
+    "labelled": false,
+    "name": "Квадрат"
+   }
+  ]
+ },
+ "layers": [
+  {
+   "category": "diffusion",
+   "doc": "Адаптивная LayerNorm: нормализует токены, затем сдвигает и масштабирует их по вектору условия (DiT, FLUX).",
+   "formula": null,
+   "inputs": [
+    "tokens",
+    "condition"
+   ],
+   "label": "Адаптивная LayerNorm",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1e-06,
+     "help": null,
+     "label": "Эпсилон нормализации",
+     "max": null,
+     "min": 0.0,
+     "name": "eps",
+     "type": "float"
+    }
+   ],
+   "pros": "Даёт условию (шагу диффузии, классу, тексту) дёшево управлять каждым токеном: сдвиг и масштаб считает один маленький Linear.",
+   "type": "AdaLayerNorm",
+   "use": "Последняя нормализация шумоподавителя DiT или FLUX — и везде, где сеть должна вести себя по-разному при разных условиях."
+  },
+  {
+   "category": "pool",
+   "doc": "Двумерный адаптивный пулинг по среднему до заданного размера выхода (H,W).",
+   "formula": null,
+   "inputs": [],
+   "label": "AdaptiveAvgPool2d",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": [
+      1,
+      1
+     ],
+     "help": null,
+     "label": "Размер выхода (H,W)",
+     "max": null,
+     "min": null,
+     "name": "output_size",
+     "type": "intlist"
+    }
+   ],
+   "pros": "Всегда даёт выход одного размера, какой бы ни была картинка, — сеть перестаёт зависеть от разрешения входа.",
+   "type": "AdaptiveAvgPool2d",
+   "use": "Перед головой-классификатором CNN (выход 1×1 — глобальное усреднение), когда картинки приходят разных размеров."
+  },
+  {
+   "category": "merge",
+   "doc": "Поэлементная сумма входов. Все входы должны быть одной формы (так делают обходные связи).",
+   "formula": null,
+   "inputs": [],
+   "label": "Add",
+   "params": [],
+   "pros": "Сливает ветви без новых весов и без расширения формы; вместе с обходным входом получается обходная связь, по которой градиенты легко проходят через глубокую сеть.",
+   "type": "Add",
+   "use": "Обходные связи, как в ResNet и трансформерах; сумма ветвей одной формы."
+  },
+  {
+   "category": "diffusion",
+   "doc": "Смешивает чистый латент с шумом для шага диффузии — так учат диффузионную модель (без параметров).",
+   "formula": null,
+   "inputs": [
+    "clean latent",
+    "noise",
+    "timestep"
+   ],
+   "label": "Добавление шума",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1000,
+     "help": null,
+     "label": "Шагов в расписании",
+     "max": null,
+     "min": 1.0,
+     "name": "steps",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0.00085,
+     "help": null,
+     "label": "Шум на первом шаге",
+     "max": null,
+     "min": 0.0,
+     "name": "beta_start",
+     "type": "float"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0.012,
+     "help": null,
+     "label": "Шум на последнем шаге",
+     "max": null,
+     "min": 0.0,
+     "name": "beta_end",
+     "type": "float"
+    },
+    {
+     "choice_labels": null,
+     "choices": [
+      "scaled_linear",
+      "linear"
+     ],
+     "default": "scaled_linear",
+     "help": "scaled_linear (Stable Diffusion) или linear (DDPM)",
+     "label": "Расписание",
+     "max": null,
+     "min": null,
+     "name": "schedule",
+     "type": "str"
+    }
+   ],
+   "pros": "Готовит зашумлённый обучающий пример диффузионной модели прямо в графе — со стандартным расписанием шума и без кода.",
+   "type": "AddNoise",
+   "use": "Обучение диффузионной модели: на входе чистый латент и шаг диффузии, на выходе — зашумлённый латент перед шумоподавителем."
+  },
+  {
+   "category": "attention",
+   "doc": "Многоголовое самовнимание с нормализацией на входе и обходной связью — так устроено внимание в ViT, CLIP и Whisper.",
+   "formula": null,
+   "inputs": [],
+   "label": "Блок внимания",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 8,
+     "help": null,
+     "label": "Головы внимания",
+     "max": null,
+     "min": 1.0,
+     "name": "heads",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": "Включите для текста, который читают слева направо (текстовый энкодер CLIP, декодер Whisper)",
+     "label": "Каузальное (только предыдущие токены)",
+     "max": null,
+     "min": null,
+     "name": "causal",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": true,
+     "help": "В Whisper выключено",
+     "label": "Смещение у ключей",
+     "max": null,
+     "min": null,
+     "name": "k_bias",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1e-05,
+     "help": null,
+     "label": "Эпсилон нормализации",
+     "max": null,
+     "min": 0.0,
+     "name": "eps",
+     "type": "float"
+    }
+   ],
+   "pros": "Каждый токен видит все остальные; нормализация на входе и обходная связь дают глубоким стекам учиться устойчиво.",
+   "type": "AttentionBlock",
+   "use": "Энкодеры картинок, текста и звука (ViT, CLIP, Whisper); вместе с блоком MLP получается целый слой трансформера."
+  },
+  {
+   "category": "pool",
+   "doc": "Двумерный пулинг по среднему.",
+   "formula": null,
+   "inputs": [],
+   "label": "AvgPool2d",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": null,
+     "label": "Ядро",
+     "max": null,
+     "min": 1.0,
+     "name": "kernel_size",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": null,
+     "label": "Шаг (stride)",
+     "max": null,
+     "min": 1.0,
+     "name": "stride",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": null,
+     "label": "Дополнение (padding)",
+     "max": null,
+     "min": 0.0,
+     "name": "padding",
+     "type": "int"
+    }
+   ],
+   "pros": "Уменьшает картинку (вдвое при шаге 2) без весов, сохраняя сглаженную сводку каждого окна; к шуму менее чувствителен, чем max-пулинг.",
+   "type": "AvgPool2d",
+   "use": "Уменьшение карт признаков в CNN, где понемногу важен каждый пиксель: гладкие текстуры, сети в духе LeNet."
+  },
+  {
+   "category": "norm",
+   "doc": "Батч-нормализация для одномерных данных: (признаки,) или (C, L).",
+   "formula": null,
+   "inputs": [],
+   "label": "BatchNorm1d",
+   "params": [],
+   "pros": "Держит каждый признак около среднего 0 и дисперсии 1 по батчу: можно брать скорость обучения побольше, обучение быстрее и ровнее.",
+   "type": "BatchNorm1d",
+   "use": "Между слоями Linear (или Conv1d) в MLP на таблицах, с батчами от 16 строк; для крошечных батчей берите LayerNorm."
+  },
+  {
+   "category": "norm",
+   "doc": "Батч-нормализация по каналам карты признаков (C,H,W).",
+   "formula": null,
+   "inputs": [],
+   "label": "BatchNorm2d",
+   "params": [],
+   "pros": "Нормализует каждый канал по батчу и по картинке: классическое ускорение обучения CNN и заодно немного регуляризации.",
+   "type": "BatchNorm2d",
+   "use": "После свёрток в CNN (Conv → BatchNorm → ReLU), с батчами от 16; для крошечных батчей берите GroupNorm."
+  },
+  {
+   "category": "merge",
+   "doc": "Склеивает входы по оси признаков (``dim``, счёт с 0, без оси батча).",
+   "formula": null,
+   "inputs": [],
+   "label": "Concat",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": "Ось признаков, по которой склеивать (счёт с 0, ось батча НЕ считается)",
+     "label": "Ось",
+     "max": null,
+     "min": 0.0,
+     "name": "dim",
+     "type": "int"
+    }
+   ],
+   "pros": "Сохраняет всё, что несут входы, рядом друг с другом; что с чем сочетать, решают следующие слои.",
+   "type": "Concat",
+   "use": "Обходные связи U-Net; объединение признаков из разных ветвей или источников (картинка и таблица)."
+  },
+  {
+   "category": "conv",
+   "doc": "Одномерная свёртка по времени: (C, L) -> (out, L') — двумя такими Whisper читает спектрограмму звука.",
+   "formula": null,
+   "inputs": [],
+   "label": "Conv1d",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 64,
+     "help": null,
+     "label": "Выходные каналы",
+     "max": null,
+     "min": 1.0,
+     "name": "out_channels",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 3,
+     "help": null,
+     "label": "Размер ядра",
+     "max": null,
+     "min": 1.0,
+     "name": "kernel_size",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1,
+     "help": null,
+     "label": "Шаг (stride)",
+     "max": null,
+     "min": 1.0,
+     "name": "stride",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1,
+     "help": null,
+     "label": "Дополнение (padding)",
+     "max": null,
+     "min": 0.0,
+     "name": "padding",
+     "type": "int"
+    }
+   ],
+   "pros": "Учит короткие узоры во времени, общие для всей последовательности: мало весов, быстро, видит ближний контекст.",
+   "type": "Conv1d",
+   "use": "Звук, датчики, ценовые ряды, текст по символам; входной блок перед вниманием, как в Whisper."
+  },
+  {
+   "category": "conv",
+   "doc": "Двумерная свёртка по карте признаков (C,H,W). ``in_channels`` определяется по входящей форме.",
+   "formula": null,
+   "inputs": [],
+   "label": "Conv2d",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 16,
+     "help": null,
+     "label": "Выходные каналы",
+     "max": null,
+     "min": 1.0,
+     "name": "out_channels",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 3,
+     "help": null,
+     "label": "Ядро",
+     "max": null,
+     "min": 1.0,
+     "name": "kernel_size",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1,
+     "help": null,
+     "label": "Шаг (stride)",
+     "max": null,
+     "min": 1.0,
+     "name": "stride",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": null,
+     "label": "Дополнение (padding)",
+     "max": null,
+     "min": 0.0,
+     "name": "padding",
+     "type": "int"
+    }
+   ],
+   "pros": "Учит маленькие фильтры, общие для всей картинки: мало весов, находит предмет где угодно, слой за слоем строит края → формы → предметы.",
+   "type": "Conv2d",
+   "use": "Картинки и всё, что разложено по сетке: классификация, поиск объектов, сегментация, шумоподавители."
+  },
+  {
+   "category": "conv",
+   "doc": "Трёхмерная свёртка по объёмам или видео: (C, D, H, W) -> (out, D', H', W').",
+   "formula": null,
+   "inputs": [],
+   "label": "Conv3d",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 64,
+     "help": null,
+     "label": "Выходные каналы",
+     "max": null,
+     "min": 1.0,
+     "name": "out_channels",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 3,
+     "help": null,
+     "label": "Размер ядра",
+     "max": null,
+     "min": 1.0,
+     "name": "kernel_size",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1,
+     "help": null,
+     "label": "Шаг (stride)",
+     "max": null,
+     "min": 1.0,
+     "name": "stride",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1,
+     "help": null,
+     "label": "Дополнение (padding)",
+     "max": null,
+     "min": 0.0,
+     "name": "padding",
+     "type": "int"
+    }
+   ],
+   "pros": "Учит узоры сразу в пространстве и во времени (или в глубину).",
+   "type": "Conv3d",
+   "use": "Видео, снимки КТ и МРТ, другие трёхмерные объёмы; слой тяжёлый, поэтому каналов делайте немного."
+  },
+  {
+   "category": "conv",
+   "doc": "Двумерная транспонированная свёртка (обучаемое увеличение). ``in_channels`` определяется автоматически.",
+   "formula": null,
+   "inputs": [],
+   "label": "ConvTranspose2d",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 16,
+     "help": null,
+     "label": "Выходные каналы",
+     "max": null,
+     "min": 1.0,
+     "name": "out_channels",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": null,
+     "label": "Ядро",
+     "max": null,
+     "min": 1.0,
+     "name": "kernel_size",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": null,
+     "label": "Шаг (stride)",
+     "max": null,
+     "min": 1.0,
+     "name": "stride",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": null,
+     "label": "Дополнение (padding)",
+     "max": null,
+     "min": 0.0,
+     "name": "padding",
+     "type": "int"
+    }
+   ],
+   "pros": "Учится увеличивать картинку: обучаемое повышение разрешения.",
+   "type": "ConvTranspose2d",
+   "use": "Декодеры и генераторы (автоэнкодеры, GAN, головы сегментации); если проступает шахматный узор, попробуйте Upsample + Conv2d."
+  },
+  {
+   "category": "attention",
+   "doc": "Перекрёстное внимание с нормализацией на входе и обходной связью: токены спрашивают, другая последовательность (контекст) отвечает.",
+   "formula": null,
+   "inputs": [
+    "tokens",
+    "context"
+   ],
+   "label": "Блок перекрёстного внимания",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 8,
+     "help": null,
+     "label": "Головы внимания",
+     "max": null,
+     "min": 1.0,
+     "name": "heads",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": true,
+     "help": "В Whisper выключено",
+     "label": "Смещение у ключей",
+     "max": null,
+     "min": null,
+     "name": "k_bias",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1e-05,
+     "help": null,
+     "label": "Эпсилон нормализации",
+     "max": null,
+     "min": 0.0,
+     "name": "eps",
+     "type": "float"
+    }
+   ],
+   "pros": "Позволяет одной последовательности читать другую любой длины: так сетью управляют текстом, картинкой или звуком.",
+   "type": "CrossAttentionBlock",
+   "use": "Декодеры, которые смотрят на энкодер (перевод, речь в текст), модели «текст → картинка», TripoSR."
+  },
+  {
+   "category": "diffusion",
+   "doc": "Блок DiT: самовнимание и MLP, каждым управляет условие (шаг диффузии и класс) через adaLN-Zero.",
+   "formula": null,
+   "inputs": [
+    "tokens",
+    "condition"
+   ],
+   "label": "Блок DiT",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 16,
+     "help": null,
+     "label": "Головы внимания",
+     "max": null,
+     "min": 1.0,
+     "name": "heads",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 4.0,
+     "help": null,
+     "label": "Ширина MLP (× размер токена)",
+     "max": null,
+     "min": 0.1,
+     "name": "mlp_ratio",
+     "type": "float"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1e-06,
+     "help": null,
+     "label": "Эпсилон нормализации",
+     "max": null,
+     "min": 0.0,
+     "name": "eps",
+     "type": "float"
+    }
+   ],
+   "pros": "Блок трансформера, каждой частью которого управляет условие; adaLN-Zero запускает его «ничего не делающим», поэтому глубокие стеки учатся устойчиво.",
+   "type": "DiTBlock",
+   "use": "Диффузионные трансформеры (DiT): снять шум с токенов-патчей латента по шагу диффузии и классу."
+  },
+  {
+   "category": "diffusion",
+   "doc": "Двухпоточный блок FLUX: у токенов текста и картинки свои веса, но внимание общее — по одной последовательности [текст; картинка].",
+   "formula": null,
+   "inputs": [
+    "tokens",
+    "condition"
+   ],
+   "label": "Двухпоточный блок (FLUX)",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 24,
+     "help": null,
+     "label": "Головы внимания",
+     "max": null,
+     "min": 1.0,
+     "name": "heads",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 128,
+     "help": null,
+     "label": "Размер головы",
+     "max": null,
+     "min": 2.0,
+     "name": "head_dim",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 512,
+     "help": "Последовательность — это [текст; картинка]: сколько первых токенов занимает текст",
+     "label": "Токенов текста в начале",
+     "max": null,
+     "min": 0.0,
+     "name": "txt_len",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 4.0,
+     "help": null,
+     "label": "Ширина MLP (× размер токена)",
+     "max": null,
+     "min": 0.1,
+     "name": "mlp_ratio",
+     "type": "float"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": [
+      16,
+      56,
+      56
+     ],
+     "help": "Как размер головы делится между осями позиции (время, строка, столбец); в сумме — размер головы",
+     "label": "Оси RoPE",
+     "max": null,
+     "min": null,
+     "name": "axes",
+     "type": "intlist"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 10000.0,
+     "help": null,
+     "label": "База RoPE",
+     "max": null,
+     "min": 1.0,
+     "name": "theta",
+     "type": "float"
+    }
+   ],
+   "pros": "У текста и картинки свои веса, но в одном внимании они видят друг друга: картинка точно следует тексту.",
+   "type": "DoubleStreamBlock",
+   "use": "Шумоподавители «текст → картинка» в духе FLUX: первые блоки стека."
+  },
+  {
+   "category": "reg",
+   "doc": "Во время обучения случайно обнуляет долю ``p`` чисел. Форма не меняется.",
+   "formula": null,
+   "inputs": [],
+   "label": "Dropout",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0.5,
+     "help": null,
+     "label": "Вероятность обнуления",
+     "max": 1.0,
+     "min": 0.0,
+     "name": "p",
+     "type": "float"
+    }
+   ],
+   "pros": "Дешёвая и сильная регуляризация: сеть не может опереться на один-единственный нейрон, поэтому меньше переобучается.",
+   "type": "Dropout",
+   "use": "Когда точность на обучающих данных сильно обгоняет точность на новых; после больших слоёв Linear, p = 0,1–0,5. Когда сеть измеряют или используют, он выключен."
+  },
+  {
+   "category": "sequence",
+   "doc": "Таблица векторов по номерам токенов: последовательность номеров (L,) -> (L, embedding_dim).",
+   "formula": null,
+   "inputs": [],
+   "label": "Embedding",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1000,
+     "help": null,
+     "label": "Размер словаря",
+     "max": null,
+     "min": 1.0,
+     "name": "num_embeddings",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 32,
+     "help": null,
+     "label": "Размер эмбеддинга",
+     "max": null,
+     "min": 1.0,
+     "name": "embedding_dim",
+     "type": "int"
+    }
+   ],
+   "pros": "Превращает номера токенов в обучаемые векторы, где похожие токены оказываются рядом; гораздо дешевле векторов one-hot.",
+   "type": "Embedding",
+   "use": "Первый слой для текста, символов, категорий с множеством значений, номеров товаров в рекомендациях."
+  },
+  {
+   "category": "shape",
+   "doc": "Разворачивает все оси, кроме батча, в один вектор признаков: например, (C,H,W) -> (C*H*W,).",
+   "formula": null,
+   "inputs": [],
+   "label": "Flatten",
+   "params": [],
+   "pros": "Меняет форму бесплатно: без весов, числа остаются как были.",
+   "type": "Flatten",
+   "use": "Между свёртками и головой Linear у CNN — или везде, где нужен вектор."
+  },
+  {
+   "category": "activation",
+   "doc": "Своя активация: f(x) — формула от x и коэффициентов, постоянных или обучаемых, применяется к каждому числу.",
+   "formula": null,
+   "inputs": [],
+   "label": "Formula",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": "",
+     "help": "Как вы называете эту активацию",
+     "label": "Имя",
+     "max": null,
+     "min": null,
+     "name": "name",
+     "type": "str"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": "x * sigmoid(b * x)",
+     "help": "Формула от x и ваших коэффициентов: + - * / ^, сравнения, exp, log, sqrt, abs, sin, cos, tanh, sigmoid, relu, softplus, erf, min, max, clamp, where…",
+     "label": "f(x)",
+     "max": null,
+     "min": null,
+     "name": "formula",
+     "type": "formula"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": [
+      {
+       "max": 5.0,
+       "min": 0.1,
+       "name": "b",
+       "trainable": true,
+       "value": 1.0
+      }
+     ],
+     "help": "У каждого значение — постоянное или обучаемое вместе с сетью — в пределах своего диапазона",
+     "label": "Коэффициенты",
+     "max": null,
+     "min": null,
+     "name": "coeffs",
+     "type": "coeffs"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": "",
+     "help": "Пусто — настоящий наклон f'(x). Формула s(x) от x и коэффициентов — обучение берёт её вместо f'(x) (surrogate-градиент для ступеньки или спайка)",
+     "label": "Свой наклон",
+     "max": null,
+     "min": null,
+     "name": "grad",
+     "type": "formula"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": [],
+     "help": "Тензоры, которые учит слой, — вектор [n] или матрица [n, m]; размер — число, in (признаки входа) или out (размер выхода). Применяются через @: W @ x",
+     "label": "Веса",
+     "max": null,
+     "min": null,
+     "name": "weights",
+     "type": "weights"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": "Чему равно out в формах весов (0 — числу признаков входа)",
+     "label": "Размер выхода",
+     "max": 4096.0,
+     "min": 0.0,
+     "name": "out",
+     "type": "int"
+    }
+   ],
+   "pros": "Любая активация, которую можно записать: идея проверяется за минуту, а коэффициенты сеть может выучить сама.",
+   "type": "Formula",
+   "use": "Опыты с активациями (Swish-β, обучаемый наклон ReLU), проверка идеи из статьи."
+  },
+  {
+   "category": "activation",
+   "doc": "Активация GELU (Gaussian Error Linear Unit), частая в трансформерах.",
+   "formula": {
+    "coeffs": [],
+    "formula": "0.5 * x * (1 + erf(x / sqrt(2)))"
+   },
+   "inputs": [],
+   "label": "GELU",
+   "params": [],
+   "pros": "Сглаженный ReLU: немного пропускает малые отрицательные значения, и глубокие сети с ним часто учатся чуть лучше.",
+   "type": "GELU",
+   "use": "Трансформеры (BERT, GPT, ViT) и блоки MLP современных моделей."
+  },
+  {
+   "category": "llm",
+   "doc": "Самовнимание с поворотным кодированием позиций (RoPE) и сгруппированными головами ключей/значений — как в Llama 3, Qwen3, Mistral, Gemma 3, Phi-4.",
+   "formula": null,
+   "inputs": [],
+   "label": "Внимание (GQA + RoPE)",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 4,
+     "help": null,
+     "label": "Головы запросов",
+     "max": null,
+     "min": 1.0,
+     "name": "heads",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": "Группа голов запросов делит одну голову ключей/значений (GQA). Если их столько же, сколько голов запросов, — это обычное внимание.",
+     "label": "Головы ключей/значений",
+     "max": null,
+     "min": 1.0,
+     "name": "kv_heads",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": "0 = размер модели / число голов",
+     "label": "Размер головы",
+     "max": null,
+     "min": 0.0,
+     "name": "head_dim",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 10000.0,
+     "help": null,
+     "label": "База RoPE",
+     "max": null,
+     "min": 1.0,
+     "name": "rope_theta",
+     "type": "float"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": true,
+     "help": null,
+     "label": "Каузальное (только предыдущие токены)",
+     "max": null,
+     "min": null,
+     "name": "causal",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": "0 = видна вся последовательность; N = только последние N токенов",
+     "label": "Скользящее окно",
+     "max": null,
+     "min": 0.0,
+     "name": "sliding_window",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": null,
+     "label": "Нормализация запросов/ключей (Qwen3, Gemma 3)",
+     "max": null,
+     "min": null,
+     "name": "qk_norm",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": null,
+     "label": "Смещение у q/k/v",
+     "max": null,
+     "min": null,
+     "name": "bias",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": null,
+     "label": "Нормализация после блока (Gemma)",
+     "max": null,
+     "min": null,
+     "name": "post_norm",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1e-06,
+     "help": null,
+     "label": "Эпсилон нормализации",
+     "max": null,
+     "min": 0.0,
+     "name": "eps",
+     "type": "float"
+    }
+   ],
+   "pros": "Поворотные позиции переносятся на более длинные тексты; сгруппированные головы ключей и значений занимают намного меньше памяти на токен почти без потери качества.",
+   "type": "GQAttention",
+   "use": "Современные LLM-декодеры (Llama 3, Qwen3, Mistral) и любая модель длинных последовательностей."
+  },
+  {
+   "category": "sequence",
+   "doc": "Управляемый рекуррентный блок (Gated Recurrent Unit) по последовательности (L, input_size).",
+   "formula": null,
+   "inputs": [],
+   "label": "GRU",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 64,
+     "help": null,
+     "label": "Скрытый размер",
+     "max": null,
+     "min": 1.0,
+     "name": "hidden_size",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1,
+     "help": null,
+     "label": "Слои",
+     "max": null,
+     "min": 1.0,
+     "name": "num_layers",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": "Включено: выдаёт всю последовательность (L, hidden). Выключено: только последний шаг (hidden,).",
+     "label": "Возвращать последовательность",
+     "max": null,
+     "min": null,
+     "name": "return_sequence",
+     "type": "bool"
+    }
+   ],
+   "pros": "Помнит на длинных последовательностях при меньшем числе весов, чем у LSTM, и учится чуть быстрее.",
+   "type": "GRU",
+   "use": "Последовательности средней длины: ряды, данные датчиков, небольшие текстовые модели, когда трансформер слишком велик."
+  },
+  {
+   "category": "llm",
+   "doc": "Полносвязный блок с затвором (gate), как в современных LLM: down(act(gate(x)) * up(x)) — SwiGLU или GeGLU.",
+   "formula": null,
+   "inputs": [],
+   "label": "MLP с затвором (SwiGLU)",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 128,
+     "help": null,
+     "label": "Скрытый размер",
+     "max": null,
+     "min": 1.0,
+     "name": "hidden",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": [
+      "silu",
+      "gelu"
+     ],
+     "default": "silu",
+     "help": "silu = SwiGLU (Llama, Qwen, DeepSeek); gelu = GeGLU (Gemma)",
+     "label": "Активация",
+     "max": null,
+     "min": null,
+     "name": "activation",
+     "type": "str"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": null,
+     "label": "Нормализация после блока (Gemma)",
+     "max": null,
+     "min": null,
+     "name": "post_norm",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1e-06,
+     "help": null,
+     "label": "Эпсилон нормализации",
+     "max": null,
+     "min": 0.0,
+     "name": "eps",
+     "type": "float"
+    }
+   ],
+   "pros": "Затвор позволяет каждому токену выбирать, что пропустить: качество выше, чем у обычного MLP того же размера.",
+   "type": "GatedMLP",
+   "use": "Полносвязная часть современных LLM (SwiGLU в Llama и Qwen, GeGLU в Gemma)."
+  },
+  {
+   "category": "norm",
+   "doc": "Групповая нормализация по каналам (первая ось). Число каналов должно делиться на ``num_groups``.",
+   "formula": null,
+   "inputs": [],
+   "label": "GroupNorm",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 8,
+     "help": null,
+     "label": "Группы",
+     "max": null,
+     "min": 1.0,
+     "name": "num_groups",
+     "type": "int"
+    }
+   ],
+   "pros": "Нормализует группы каналов внутри каждого примера, поэтому работает при любом размере батча, даже при 1.",
+   "type": "GroupNorm",
+   "use": "CNN, которые учатся маленькими батчами: диффузионные U-Net, поиск объектов, сегментация, большие картинки."
+  },
+  {
+   "category": "growing",
+   "doc": "Растущая сеть внутри графа: её узлы вырастают из векторов, которые до неё доходят, пока граф учится, а отвечает она выходом на ваш выбор — назначением к узлам, RBF-юнитами, расстояниями, квантованным вектором или кластером.",
+   "formula": null,
+   "inputs": [],
+   "label": "Растущая сеть",
+   "params": [
+    {
+     "choice_labels": [
+      "Растущий нейронный газ (GNG)",
+      "SOINN",
+      "ESOINN"
+     ],
+     "choices": [
+      "gng",
+      "soinn",
+      "esoinn"
+     ],
+     "default": "gng",
+     "help": "Как она растёт; правила роста — ниже. Генетический алгоритм растит сеть только вне графа.",
+     "label": "Алгоритм",
+     "max": null,
+     "min": null,
+     "name": "algorithm",
+     "type": "str"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 32,
+     "help": "Размер выхода для назначения, RBF-юнитов и кластера: по числу на каждый возможный узел.",
+     "label": "Не больше узлов",
+     "max": 512.0,
+     "min": 2.0,
+     "name": "max_nodes",
+     "type": "int"
+    },
+    {
+     "choice_labels": [
+      "Мягкое назначение",
+      "Один победитель (one-hot)",
+      "RBF-юниты",
+      "Расстояния до ближайших",
+      "Прототип победителя",
+      "Кластер победителя",
+      "Номер победителя"
+     ],
+     "choices": [
+      "soft",
+      "onehot",
+      "rbf",
+      "distances",
+      "prototype",
+      "cluster",
+      "winner"
+     ],
+     "default": "soft",
+     "help": "Мягкое назначение, RBF-юниты, расстояния и прототип пропускают градиент к слоям перед сетью; один победитель, кластер и номер — нет. Расстояния говорят, насколько вход близок к сети, а не к какому узлу.",
+     "label": "Выход",
+     "max": null,
+     "min": null,
+     "name": "output",
+     "type": "str"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 4,
+     "help": "Сколько расстояний даёт выход (для расстояний до ближайших).",
+     "label": "Ближайших узлов",
+     "max": 64.0,
+     "min": 1.0,
+     "name": "k",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1.0,
+     "help": "Докуда дотягивается узел в мягком назначении и RBF-юнитах — в средних длинах ребра.",
+     "label": "Ширина",
+     "max": 100.0,
+     "min": 0.01,
+     "name": "width",
+     "type": "float"
+    },
+    {
+     "choice_labels": [
+      "Расти и учиться вместе",
+      "Сначала рост, потом обучение",
+      "По очереди"
+     ],
+     "choices": [
+      "joint",
+      "grow_first",
+      "alternate"
+     ],
+     "default": "joint",
+     "help": "Вместе: каждый батч — и шаг роста, и шаг градиента. Сначала рост: первые эпохи сеть только растёт, потом замораживается и идут шаги градиента — когда слои перед ней уже не меняются (она читает вход или уже обученный энкодер). По очереди: эпоха роста, эпоха шагов градиента.",
+     "label": "Порядок обучения",
+     "max": null,
+     "min": null,
+     "name": "schedule",
+     "type": "str"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1,
+     "help": "Для «сначала рост»: сколько эпох сеть только растёт.",
+     "label": "Эпох роста",
+     "max": 1000.0,
+     "min": 1.0,
+     "name": "grow_epochs",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": {},
+     "help": "Правила роста алгоритма; не заданное правило держит начальное значение.",
+     "label": "Правила роста",
+     "max": null,
+     "min": null,
+     "name": "rules",
+     "type": "growrules"
+    }
+   ],
+   "pros": "Слой, размер которого не задают, а он вырастает из доходящих до него векторов: GNG, SOINN или ESOINN внутри графа.",
+   "type": "GrowingNet",
+   "use": "Кластеры признаков энкодера, прототипы для классификатора (RBF-юниты), квантование эмбеддинга."
+  },
+  {
+   "category": "io",
+   "doc": "Задаёт форму входа для одного примера (без батча), например (1,28,28).",
+   "formula": null,
+   "inputs": [],
+   "label": "Input",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": [
+      1,
+      28,
+      28
+     ],
+     "help": "Форма одного примера без оси батча: (C,H,W) или (признаки,)",
+     "label": "Форма",
+     "max": null,
+     "min": null,
+     "name": "shape",
+     "type": "intlist"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": "",
+     "help": "Что это за вход (image, text, timestep…): имя видно на ноде и становится именем аргумента в экспортированном коде — пишите латиницей",
+     "label": "Имя",
+     "max": null,
+     "min": null,
+     "name": "name",
+     "type": "str"
+    }
+   ],
+   "pros": "Задаёт форму одного примера; с ней сверяется каждый следующий слой.",
+   "type": "Input",
+   "use": "С неё начинается любая сеть: (признаки,) для таблицы, (C, H, W) для картинок, (L,) для номеров токенов."
+  },
+  {
+   "category": "llm",
+   "doc": "Выходной слой по словарю: по одной оценке на каждый токен словаря (Linear без смещения).",
+   "formula": null,
+   "inputs": [],
+   "label": "LM head",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 256,
+     "help": null,
+     "label": "Размер словаря",
+     "max": null,
+     "min": 1.0,
+     "name": "vocab",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": "Использовать таблицу Embedding как веса этого слоя (нужны тот же словарь и тот же размер).",
+     "label": "Привязать к Embedding",
+     "max": null,
+     "min": null,
+     "name": "tie_embedding",
+     "type": "bool"
+    }
+   ],
+   "pros": "По оценке на каждый токен словаря: Linear без смещения, как в GPT и Llama.",
+   "type": "LMHead",
+   "use": "Последний слой языковой модели, который выбирает следующий токен."
+  },
+  {
+   "category": "sequence",
+   "doc": "Долгая краткосрочная память (Long Short-Term Memory) по последовательности (L, input_size).",
+   "formula": null,
+   "inputs": [],
+   "label": "LSTM",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 64,
+     "help": null,
+     "label": "Скрытый размер",
+     "max": null,
+     "min": 1.0,
+     "name": "hidden_size",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1,
+     "help": null,
+     "label": "Слои",
+     "max": null,
+     "min": 1.0,
+     "name": "num_layers",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": "Включено: выдаёт всю последовательность (L, hidden). Выключено: только последний шаг (hidden,).",
+     "label": "Возвращать последовательность",
+     "max": null,
+     "min": null,
+     "name": "return_sequence",
+     "type": "bool"
+    }
+   ],
+   "pros": "Ячейки памяти с затворами хранят информацию на длинных отрезках: классическое лекарство от затухания градиентов в рекуррентных сетях.",
+   "type": "LSTM",
+   "use": "Ряды и текст, где важен порядок, а последовательности длинные: речь, прогнозирование."
+  },
+  {
+   "category": "llm",
+   "doc": "Многоголовое латентное внимание DeepSeek (MLA): ключи и значения проходят через маленький общий латент — именно его DeepSeek-V3 хранит в кэше.",
+   "formula": null,
+   "inputs": [],
+   "label": "Латентное внимание (MLA)",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 4,
+     "help": null,
+     "label": "Головы внимания",
+     "max": null,
+     "min": 1.0,
+     "name": "heads",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 32,
+     "help": "0 = запросы не сжимаются",
+     "label": "Размер латента запросов",
+     "max": null,
+     "min": 0.0,
+     "name": "q_lora_rank",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 16,
+     "help": null,
+     "label": "Размер латента ключей/значений",
+     "max": null,
+     "min": 1.0,
+     "name": "kv_lora_rank",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 8,
+     "help": null,
+     "label": "Размер головы без поворота",
+     "max": null,
+     "min": 1.0,
+     "name": "qk_nope_dim",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 8,
+     "help": null,
+     "label": "Размер головы с поворотом",
+     "max": null,
+     "min": 2.0,
+     "name": "qk_rope_dim",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 8,
+     "help": null,
+     "label": "Размер головы значений",
+     "max": null,
+     "min": 1.0,
+     "name": "v_dim",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 10000.0,
+     "help": null,
+     "label": "База RoPE",
+     "max": null,
+     "min": 1.0,
+     "name": "rope_theta",
+     "type": "float"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": true,
+     "help": null,
+     "label": "Каузальное (только предыдущие токены)",
+     "max": null,
+     "min": null,
+     "name": "causal",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1e-06,
+     "help": null,
+     "label": "Эпсилон нормализации",
+     "max": null,
+     "min": 0.0,
+     "name": "eps",
+     "type": "float"
+    }
+   ],
+   "pros": "Ключи и значения сжимаются через маленький латент: кэш уменьшается во много раз, а качество остаётся как у полного внимания.",
+   "type": "LatentAttention",
+   "use": "Большие LLM с длинным контекстом, где узкое место — кэш ключей и значений (DeepSeek-V2 и V3)."
+  },
+  {
+   "category": "norm",
+   "doc": "Нормализация слоя по всей форме примера — или, с настройкой «Каждая позиция», только по последней оси, каждый токен отдельно.",
+   "formula": null,
+   "inputs": [],
+   "label": "LayerNorm",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": "Включено: каждый токен последовательности нормализуется отдельно (ViT, CLIP, Whisper). Выключено: весь пример целиком.",
+     "label": "Каждая позиция (последняя ось)",
+     "max": null,
+     "min": null,
+     "name": "last_axis",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1e-05,
+     "help": null,
+     "label": "Эпсилон",
+     "max": null,
+     "min": 0.0,
+     "name": "eps",
+     "type": "float"
+    }
+   ],
+   "pros": "Нормализует каждый пример отдельно: не зависит от батча и работает одинаково при обучении и в работе.",
+   "type": "LayerNorm",
+   "use": "Трансформеры и рекуррентные сети (каждая позиция отдельно), маленькие батчи, последовательности любой длины."
+  },
+  {
+   "category": "activation",
+   "doc": "Leaky ReLU с небольшим наклоном для отрицательных чисел.",
+   "formula": {
+    "coeffs": [
+     {
+      "max": 1.0,
+      "min": 0.0,
+      "name": "a",
+      "trainable": false,
+      "value": 0.01
+     }
+    ],
+    "formula": "max(x, a * x)"
+   },
+   "inputs": [],
+   "label": "LeakyReLU",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0.01,
+     "help": null,
+     "label": "Наклон для отрицательных чисел",
+     "max": null,
+     "min": 0.0,
+     "name": "negative_slope",
+     "type": "float"
+    }
+   ],
+   "pros": "Как ReLU, но у отрицательных входов остаётся небольшой наклон, поэтому нейроны не «умирают».",
+   "type": "LeakyReLU",
+   "use": "Когда многие нейроны ReLU замолкают (мёртвый ReLU); дискриминаторы GAN."
+  },
+  {
+   "category": "dense",
+   "doc": "Линейный (полносвязный) слой. ``in_features`` определяется автоматически по входящей форме.",
+   "formula": null,
+   "inputs": [],
+   "label": "Linear",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 64,
+     "help": null,
+     "label": "Выходные признаки",
+     "max": null,
+     "min": 1.0,
+     "name": "out_features",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": true,
+     "help": null,
+     "label": "Смещение (bias)",
+     "max": null,
+     "min": null,
+     "name": "bias",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": "Включено: применяется к каждому токену последовательности (L, F) -> (L, out), как в трансформерах. Выключено: принимает один плоский вектор.",
+     "label": "Каждая позиция (последняя ось)",
+     "max": null,
+     "min": null,
+     "name": "per_token",
+     "type": "bool"
+    }
+   ],
+   "pros": "Рабочая лошадка: каждое входное число влияет на каждый выход, поэтому слой выучивает любую линейную смесь; просто и быстро.",
+   "type": "Linear",
+   "use": "Таблицы и вытянутые в вектор признаки, головы классификаторов, проекции внутри внимания и MLP."
+  },
+  {
+   "category": "attention",
+   "doc": "Полносвязный блок с нормализацией на входе и обходной связью: x + fc2(act(fc1(LayerNorm(x)))) — GELU в ViT и Whisper, quick GELU в CLIP.",
+   "formula": null,
+   "inputs": [],
+   "label": "Блок MLP",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2048,
+     "help": null,
+     "label": "Скрытый размер",
+     "max": null,
+     "min": 1.0,
+     "name": "hidden",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": [
+      "gelu",
+      "gelu_tanh",
+      "quick_gelu",
+      "silu"
+     ],
+     "default": "gelu",
+     "help": "gelu (ViT, Whisper), quick_gelu (CLIP), gelu_tanh (DiT), silu",
+     "label": "Активация",
+     "max": null,
+     "min": null,
+     "name": "activation",
+     "type": "str"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1e-05,
+     "help": null,
+     "label": "Эпсилон нормализации",
+     "max": null,
+     "min": 0.0,
+     "name": "eps",
+     "type": "float"
+    }
+   ],
+   "pros": "Обрабатывает каждый токен отдельно после того, как внимание их перемешало; нормализация на входе и обходная связь держат глубокие стеки устойчивыми.",
+   "type": "MLPBlock",
+   "use": "Вторая половина каждого слоя трансформера (ViT, CLIP, Whisper), после блока внимания."
+  },
+  {
+   "category": "pool",
+   "doc": "Двумерный пулинг по максимуму.",
+   "formula": null,
+   "inputs": [],
+   "label": "MaxPool2d",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": null,
+     "label": "Ядро",
+     "max": null,
+     "min": 1.0,
+     "name": "kernel_size",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": null,
+     "label": "Шаг (stride)",
+     "max": null,
+     "min": 1.0,
+     "name": "stride",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": null,
+     "label": "Дополнение (padding)",
+     "max": null,
+     "min": 0.0,
+     "name": "padding",
+     "type": "int"
+    }
+   ],
+   "pros": "Уменьшает картинку без весов, сохраняя самый сильный отклик каждого окна; терпим к небольшим сдвигам.",
+   "type": "MaxPool2d",
+   "use": "Уменьшение карт признаков в CNN-классификаторах (VGG, начало ResNet)."
+  },
+  {
+   "category": "llm",
+   "doc": "Смесь экспертов: маршрутизатор отправляет каждый токен к его top-k экспертам (маленьким MLP с затвором) и смешивает их ответы.",
+   "formula": null,
+   "inputs": [],
+   "label": "Смесь экспертов (MoE)",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 8,
+     "help": null,
+     "label": "Эксперты",
+     "max": null,
+     "min": 1.0,
+     "name": "experts",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": null,
+     "label": "Экспертов на токен",
+     "max": null,
+     "min": 1.0,
+     "name": "top_k",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 64,
+     "help": null,
+     "label": "Скрытый размер эксперта",
+     "max": null,
+     "min": 1.0,
+     "name": "expert_hidden",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": null,
+     "label": "Общие эксперты",
+     "max": null,
+     "min": 0.0,
+     "name": "shared_experts",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": [
+      "softmax",
+      "sigmoid"
+     ],
+     "default": "softmax",
+     "help": "softmax (Mixtral, Qwen3) или sigmoid с балансирующим смещением (DeepSeek-V3)",
+     "label": "Маршрутизатор",
+     "max": null,
+     "min": null,
+     "name": "router",
+     "type": "str"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": true,
+     "help": null,
+     "label": "Перенормировать веса выбранных экспертов",
+     "max": null,
+     "min": null,
+     "name": "norm_topk",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1.0,
+     "help": null,
+     "label": "Масштаб выхода",
+     "max": null,
+     "min": 0.0,
+     "name": "scaling",
+     "type": "float"
+    },
+    {
+     "choice_labels": null,
+     "choices": [
+      "silu",
+      "gelu"
+     ],
+     "default": "silu",
+     "help": "silu = SwiGLU (Llama, Qwen, DeepSeek); gelu = GeGLU (Gemma)",
+     "label": "Активация",
+     "max": null,
+     "min": null,
+     "name": "activation",
+     "type": "str"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1e-06,
+     "help": null,
+     "label": "Эпсилон нормализации",
+     "max": null,
+     "min": 0.0,
+     "name": "eps",
+     "type": "float"
+    }
+   ],
+   "pros": "Экспертов много, но каждый токен проходит лишь через нескольких: гораздо больше ёмкости при тех же вычислениях на токен.",
+   "type": "MoE",
+   "use": "Большие LLM (DeepSeek, Mixtral, Qwen3-MoE), где ёмкость важнее памяти."
+  },
+  {
+   "category": "attention",
+   "doc": "Многоголовое самовнимание по последовательности (L, E). ``embed_dim`` = E определяется автоматически.",
+   "formula": null,
+   "inputs": [],
+   "label": "MultiheadAttention",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 4,
+     "help": null,
+     "label": "Головы внимания",
+     "max": null,
+     "min": 1.0,
+     "name": "num_heads",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0.0,
+     "help": null,
+     "label": "Dropout",
+     "max": 1.0,
+     "min": 0.0,
+     "name": "dropout",
+     "type": "float"
+    }
+   ],
+   "pros": "Каждый токен собирает информацию со всех остальных, сразу в нескольких головах: связи между далёкими элементами — за один шаг.",
+   "type": "MultiheadAttention",
+   "use": "Последовательности, где важны далёкие друг от друга элементы: текст, множества, патчи картинки. Добавьте вокруг позиции, нормализацию и обходную связь — или возьмите блок внимания."
+  },
+  {
+   "category": "io",
+   "doc": "Отмечает выход сети: по одной оценке на класс. Пропускает данные как есть (без параметров).",
+   "formula": null,
+   "inputs": [],
+   "label": "Выход",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": "Включено: следующий токен оценивается на каждой позиции (L × размер словаря) — так GPT учится сразу на каждом символе. Выключено: одна оценка на класс.",
+     "label": "Каждая позиция (языковая модель)",
+     "max": null,
+     "min": null,
+     "name": "per_token",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": "Включено: выход сети может быть любым — сгенерированная картинка, латент, 3D-точки. Автоэнкодер, VAE и диффузионная модель здесь обучаются; другие генераторы собираются и запускаются.",
+     "label": "Любая форма (картинка, латент…)",
+     "max": null,
+     "min": null,
+     "name": "any_shape",
+     "type": "bool"
+    }
+   ],
+   "pros": "Отмечает, что отвечает сеть, — обучение знает, что сравнивать с правильным ответом.",
+   "type": "Output",
+   "use": "Конец любой сети."
+  },
+  {
+   "category": "vision",
+   "doc": "Режет картинку на патчи, по токену на патч, по желанию — с токеном класса и таблицей позиций.",
+   "formula": null,
+   "inputs": [],
+   "label": "Patch embedding",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 16,
+     "help": null,
+     "label": "Размер патча",
+     "max": null,
+     "min": 1.0,
+     "name": "patch_size",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 768,
+     "help": null,
+     "label": "Размер токена",
+     "max": null,
+     "min": 1.0,
+     "name": "dim",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": null,
+     "label": "Токен класса в начале (ViT, CLIP)",
+     "max": null,
+     "min": null,
+     "name": "cls_token",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": [
+      "learned",
+      "sincos",
+      "none"
+     ],
+     "default": "learned",
+     "help": "learned — обучаемая (ViT, CLIP); sincos — постоянная таблица синусов и косинусов, как в DiT; none — без таблицы",
+     "label": "Таблица позиций",
+     "max": null,
+     "min": null,
+     "name": "position",
+     "type": "str"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": "0 = сетка самой картинки. Таблица DINO сделана для 14×14 патчей; для картинки побольше её растягивают.",
+     "label": "Сетка таблицы позиций",
+     "max": null,
+     "min": 0.0,
+     "name": "pos_grid",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": true,
+     "help": "В свёртке патчей CLIP смещения нет",
+     "label": "Смещение (bias)",
+     "max": null,
+     "min": null,
+     "name": "bias",
+     "type": "bool"
+    }
+   ],
+   "pros": "Превращает картинку в короткую последовательность токенов, которую может прочитать трансформер; токен класса собирает сводку.",
+   "type": "PatchEmbed",
+   "use": "Трансформеры для картинок: ViT, картиночная часть CLIP, DiT, DINO."
+  },
+  {
+   "category": "sequence",
+   "doc": "Добавляет к последовательности (L, D) таблицу позиций: обучаемую (текстовый энкодер CLIP, декодер Whisper) или из постоянных синусоид (энкодер Whisper).",
+   "formula": null,
+   "inputs": [],
+   "label": "Position embedding",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": "0 = длина последовательности; таблица подлиннее годится и для коротких последовательностей",
+     "label": "Длина таблицы",
+     "max": null,
+     "min": 0.0,
+     "name": "length",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": [
+      "learned",
+      "sinusoidal"
+     ],
+     "default": "learned",
+     "help": "learned — обучаемая; sinusoidal — постоянные синусоиды (энкодер Whisper)",
+     "label": "Вид",
+     "max": null,
+     "min": null,
+     "name": "kind",
+     "type": "str"
+    }
+   ],
+   "pros": "Сообщает трансформеру порядок токенов: обучаемая таблица подстраивается под ваши данные, синусоиды не требуют весов и годятся для любой длины.",
+   "type": "PositionEmbedding",
+   "use": "После эмбеддинга или токенов-патчей, перед вниманием: текстовые энкодеры, ViT, Whisper."
+  },
+  {
+   "category": "attention",
+   "doc": "Добавляет к последовательности (L, E) синусоидальное кодирование позиций (форма не меняется, обучаемых параметров нет).",
+   "formula": null,
+   "inputs": [],
+   "label": "PositionalEncoding",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 512,
+     "help": null,
+     "label": "Максимальная длина",
+     "max": null,
+     "min": 1.0,
+     "name": "max_len",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0.0,
+     "help": null,
+     "label": "Dropout",
+     "max": 1.0,
+     "min": 0.0,
+     "name": "dropout",
+     "type": "float"
+    }
+   ],
+   "pros": "Фиксированные синусоиды: позиции без весов для последовательностей любой длины.",
+   "type": "PositionalEncoding",
+   "use": "Классический трансформер и небольшие модели последовательностей."
+  },
+  {
+   "category": "diffusion",
+   "doc": "Оценка чистого латента по зашумлённому и предсказанному шуму — очистка от шума одним шагом (без параметров).",
+   "formula": null,
+   "inputs": [
+    "noisy latent",
+    "predicted noise",
+    "timestep"
+   ],
+   "label": "Предсказание чистого латента",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1000,
+     "help": null,
+     "label": "Шагов в расписании",
+     "max": null,
+     "min": 1.0,
+     "name": "steps",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0.00085,
+     "help": null,
+     "label": "Шум на первом шаге",
+     "max": null,
+     "min": 0.0,
+     "name": "beta_start",
+     "type": "float"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0.012,
+     "help": null,
+     "label": "Шум на последнем шаге",
+     "max": null,
+     "min": 0.0,
+     "name": "beta_end",
+     "type": "float"
+    },
+    {
+     "choice_labels": null,
+     "choices": [
+      "scaled_linear",
+      "linear"
+     ],
+     "default": "scaled_linear",
+     "help": "scaled_linear (Stable Diffusion) или linear (DDPM)",
+     "label": "Расписание",
+     "max": null,
+     "min": null,
+     "name": "schedule",
+     "type": "str"
+    }
+   ],
+   "pros": "За один шаг превращает предсказанный шум в догадку о чистом латенте — видно, что видит модель, и это можно оценить.",
+   "type": "PredictClean",
+   "use": "Диффузионные модели: после шумоподавителя, чтобы учить на чистом результате или проверять его."
+  },
+  {
+   "category": "llm",
+   "doc": "Нормализация по среднему квадратичному (RMS) вдоль последней оси — так нормализуют современные LLM.",
+   "formula": null,
+   "inputs": [],
+   "label": "RMSNorm",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1e-06,
+     "help": null,
+     "label": "Эпсилон нормализации",
+     "max": null,
+     "min": 0.0,
+     "name": "eps",
+     "type": "float"
+    }
+   ],
+   "pros": "Дешевле LayerNorm (без среднего и без смещения) и так же стабилизирует: стандарт для LLM.",
+   "type": "RMSNorm",
+   "use": "Современные LLM (Llama, Qwen, Mistral, DeepSeek), перед вниманием и MLP."
+  },
+  {
+   "category": "sequence",
+   "doc": "RNN Элмана по последовательности (L, input_size).",
+   "formula": null,
+   "inputs": [],
+   "label": "RNN",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 64,
+     "help": null,
+     "label": "Скрытый размер",
+     "max": null,
+     "min": 1.0,
+     "name": "hidden_size",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1,
+     "help": null,
+     "label": "Слои",
+     "max": null,
+     "min": 1.0,
+     "name": "num_layers",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": false,
+     "help": "Включено: выдаёт всю последовательность (L, hidden). Выключено: только последний шаг (hidden,).",
+     "label": "Возвращать последовательность",
+     "max": null,
+     "min": null,
+     "name": "return_sequence",
+     "type": "bool"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": "tanh",
+     "help": "tanh или relu",
+     "label": "Нелинейность",
+     "max": null,
+     "min": null,
+     "name": "nonlinearity",
+     "type": "str"
+    }
+   ],
+   "pros": "Простейший рекуррентный слой: мало весов, легко понять, как он работает.",
+   "type": "RNN",
+   "use": "Короткие последовательности и знакомство с рекуррентностью; для длинных берите LSTM или GRU."
+  },
+  {
+   "category": "activation",
+   "doc": "Выпрямленная линейная функция (Rectified Linear Unit).",
+   "formula": {
+    "coeffs": [],
+    "formula": "max(x, 0)"
+   },
+   "inputs": [],
+   "label": "ReLU",
+   "params": [],
+   "pros": "Быстрая и простая, не насыщается на положительных числах: глубокие сети с ней хорошо учатся.",
+   "type": "ReLU",
+   "use": "Активация по умолчанию для MLP и CNN."
+  },
+  {
+   "category": "diffusion",
+   "doc": "Шаг сэмплирования VAE: половина входа — среднее, половина — логарифм дисперсии; при обучении дальше идёт случайное значение, иначе — среднее.",
+   "formula": null,
+   "inputs": [],
+   "label": "Сэмплирование VAE",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1.0,
+     "help": "Насколько сильно коды держатся около N(0, I): 1 = обычный VAE, 0 = простой автоэнкодер, больше = картинки плавнее, но размытее",
+     "label": "Вес KL (бета)",
+     "max": null,
+     "min": 0.0,
+     "name": "kl_weight",
+     "type": "float"
+    }
+   ],
+   "pros": "Выбирает случайный латент так, что градиенты всё равно проходят насквозь: тот самый трюк, благодаря которому VAE можно обучать.",
+   "type": "Reparameterize",
+   "use": "Середина вариационного автоэнкодера (VAE), между энкодером и декодером."
+  },
+  {
+   "category": "block",
+   "doc": "Цепочка слоёв, повторённая ``repeat`` раз.",
+   "formula": null,
+   "inputs": [],
+   "label": "Блок (Repeat)",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": null,
+     "label": "Повторить ×N",
+     "max": null,
+     "min": 1.0,
+     "name": "repeat",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": "",
+     "help": "Как вы называете этот блок (пусто — «Блок ×N»)",
+     "label": "Имя",
+     "max": null,
+     "min": null,
+     "name": "name",
+     "type": "str"
+    }
+   ],
+   "pros": "Ставит один и тот же блок N раз в одной ноде: глубокая сеть без ручного копирования слоёв.",
+   "type": "Repeat",
+   "use": "Стеки трансформера, стадии ResNet, любой повторяющийся блок."
+  },
+  {
+   "category": "activation",
+   "doc": "SiLU (swish): x · sigmoid(x) — активация диффузионных моделей и NeRF-MLP в TripoSR.",
+   "formula": {
+    "coeffs": [],
+    "formula": "x * sigmoid(x)"
+   },
+   "inputs": [],
+   "label": "SiLU",
+   "params": [],
+   "pros": "Гладкая и пропускает малые отрицательные значения; в глубоких сетях часто чуть лучше ReLU.",
+   "type": "SiLU",
+   "use": "Диффузионные модели, EfficientNet, YOLO, затворы LLM."
+  },
+  {
+   "category": "activation",
+   "doc": "Логистическая сигмоида.",
+   "formula": {
+    "coeffs": [],
+    "formula": "1 / (1 + exp(-x))"
+   },
+   "inputs": [],
+   "label": "Sigmoid",
+   "params": [],
+   "pros": "Сжимает любое число в 0…1 — это читается как вероятность или как затвор.",
+   "type": "Sigmoid",
+   "use": "Ответы «да/нет», затворы, картинки в 0…1 в конце декодера; глубоко внутри сети насыщается, там лучше ReLU или GELU."
+  },
+  {
+   "category": "vision",
+   "doc": "Оценка CLIP для картинки и текста: косинус между их эмбеддингами, умноженный на обучаемую температуру.",
+   "formula": null,
+   "inputs": [
+    "image",
+    "text"
+   ],
+   "label": "Сходство (CLIP)",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2.6592,
+     "help": "Оценка — косинус, умноженный на e в степени этого числа; CLIP начинает с log(1 / 0.07) = 2.6592",
+     "label": "Температура (логарифм)",
+     "max": null,
+     "min": null,
+     "name": "logit_scale",
+     "type": "float"
+    }
+   ],
+   "pros": "Оценивает, насколько картинка подходит тексту, по углу между их эмбеддингами, с обучаемой температурой.",
+   "type": "Similarity",
+   "use": "Модели в духе CLIP: поиск картинок по тексту и обратно, классификация без обучающих примеров (zero-shot)."
+  },
+  {
+   "category": "diffusion",
+   "doc": "Однопоточный блок FLUX: один набор весов на всю последовательность [текст; картинка]; внимание и MLP работают параллельно.",
+   "formula": null,
+   "inputs": [
+    "tokens",
+    "condition"
+   ],
+   "label": "Однопоточный блок (FLUX)",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 24,
+     "help": null,
+     "label": "Головы внимания",
+     "max": null,
+     "min": 1.0,
+     "name": "heads",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 128,
+     "help": null,
+     "label": "Размер головы",
+     "max": null,
+     "min": 2.0,
+     "name": "head_dim",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 512,
+     "help": "Последовательность — это [текст; картинка]: сколько первых токенов занимает текст",
+     "label": "Токенов текста в начале",
+     "max": null,
+     "min": 0.0,
+     "name": "txt_len",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 4.0,
+     "help": null,
+     "label": "Ширина MLP (× размер токена)",
+     "max": null,
+     "min": 0.1,
+     "name": "mlp_ratio",
+     "type": "float"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": [
+      16,
+      56,
+      56
+     ],
+     "help": "Как размер головы делится между осями позиции (время, строка, столбец); в сумме — размер головы",
+     "label": "Оси RoPE",
+     "max": null,
+     "min": null,
+     "name": "axes",
+     "type": "intlist"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 10000.0,
+     "help": null,
+     "label": "База RoPE",
+     "max": null,
+     "min": 1.0,
+     "name": "theta",
+     "type": "float"
+    }
+   ],
+   "pros": "Один набор весов на текст и картинку вместе, внимание и MLP параллельно: весов меньше и быстрее, чем у двухпоточного блока.",
+   "type": "SingleStreamBlock",
+   "use": "Шумоподавители в духе FLUX: поздние блоки, после двухпоточных."
+  },
+  {
+   "category": "sequence",
+   "doc": "Оставляет часть последовательности: токены от start до start + length (length 0 = до конца).",
+   "formula": null,
+   "inputs": [],
+   "label": "Срез токенов",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": null,
+     "label": "С токена",
+     "max": null,
+     "min": 0.0,
+     "name": "start",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": "0 = до конца",
+     "label": "Сколько",
+     "max": null,
+     "min": 0.0,
+     "name": "length",
+     "type": "int"
+    }
+   ],
+   "pros": "Оставляет только нужную часть последовательности, без весов.",
+   "type": "SliceTokens",
+   "use": "После общих блоков текста и картинки (оставить токены картинки), взять токен класса, обрезать контекст."
+  },
+  {
+   "category": "activation",
+   "doc": "Softmax по одной оси (по умолчанию — последняя ось признаков).",
+   "formula": null,
+   "inputs": [],
+   "label": "Softmax",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": -1,
+     "help": "Ось для softmax; -1 = последняя",
+     "label": "Ось",
+     "max": null,
+     "min": null,
+     "name": "dim",
+     "type": "int"
+    }
+   ],
+   "pros": "Превращает оценки в вероятности, которые в сумме дают 1.",
+   "type": "Softmax",
+   "use": "Показать вероятности классов; для обучения классификатора не нужен — функция потерь применяет его сама."
+  },
+  {
+   "category": "activation",
+   "doc": "Гиперболический тангенс.",
+   "formula": {
+    "coeffs": [],
+    "formula": "tanh(x)"
+   },
+   "inputs": [],
+   "label": "Tanh",
+   "params": [],
+   "pros": "Сжимает числа в -1…1 вокруг нуля: внутри сети устойчивее, чем Sigmoid.",
+   "type": "Tanh",
+   "use": "Рекуррентные ячейки, ответы в -1…1 (картинки GAN, приведённые к -1…1), небольшие сети."
+  },
+  {
+   "category": "diffusion",
+   "doc": "Шаг диффузии в виде вектора: синусоидальные признаки, затем Linear - SiLU - Linear (DiT, FLUX).",
+   "formula": null,
+   "inputs": [],
+   "label": "Timestep embedding",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 256,
+     "help": null,
+     "label": "Размер вектора",
+     "max": null,
+     "min": 1.0,
+     "name": "dim",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 256,
+     "help": null,
+     "label": "Синусоидальные признаки",
+     "max": null,
+     "min": 2.0,
+     "name": "freq_dim",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1.0,
+     "help": "FLUX: 1000 (у него шаги диффузии идут от 0 до 1)",
+     "label": "Множитель времени",
+     "max": null,
+     "min": null,
+     "name": "time_factor",
+     "type": "float"
+    }
+   ],
+   "pros": "Превращает номер шага диффузии в богатый вектор — сеть знает, насколько зашумлён её вход.",
+   "type": "TimestepEmbedding",
+   "use": "Любая диффузионная модель: питает условие блоков DiT, FLUX и U-Net."
+  },
+  {
+   "category": "attention",
+   "doc": "Один блок энкодера трансформера (самовнимание + полносвязная часть, у каждой из них — обходная связь и LayerNorm) по последовательности (L, D).",
+   "formula": null,
+   "inputs": [],
+   "label": "TransformerEncoderLayer",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 4,
+     "help": null,
+     "label": "Головы внимания",
+     "max": null,
+     "min": 1.0,
+     "name": "nhead",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 256,
+     "help": null,
+     "label": "Размер FFN",
+     "max": null,
+     "min": 1.0,
+     "name": "dim_feedforward",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0.1,
+     "help": null,
+     "label": "Dropout",
+     "max": 1.0,
+     "min": 0.0,
+     "name": "dropout",
+     "type": "float"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": "relu",
+     "help": "relu или gelu",
+     "label": "Активация",
+     "max": null,
+     "min": null,
+     "name": "activation",
+     "type": "str"
+    }
+   ],
+   "pros": "Целый слой трансформера в одной ноде: внимание и MLP с обходными связями и нормализацией.",
+   "type": "TransformerEncoderLayer",
+   "use": "Энкодеры текста, рядов и множеств; ставьте несколько подряд (или оберните один в повторяемый блок)."
+  },
+  {
+   "category": "shape",
+   "doc": "Меняет местами две оси каждого примера: (A, B) -> (B, A) — признаки звука (каналы, время) становятся последовательностью (время, каналы).",
+   "formula": null,
+   "inputs": [],
+   "label": "Transpose",
+   "params": [],
+   "pros": "Бесплатно меняет местами две оси, без весов.",
+   "type": "Transpose",
+   "use": "Превратить (каналы, время) в (время, каналы) перед вниманием или рекуррентным слоем — и обратно."
+  },
+  {
+   "category": "3d",
+   "doc": "Читает триплан в 3D-точках: каждая точка проецируется на три плоскости, и признаки оттуда склеиваются -> (N, 3·C).",
+   "formula": null,
+   "inputs": [
+    "triplane",
+    "points"
+   ],
+   "label": "Чтение триплана",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0.87,
+     "help": "Плоскости охватывают точки от -радиуса до +радиуса",
+     "label": "Радиус сцены",
+     "max": null,
+     "min": 0.0,
+     "name": "radius",
+     "type": "float"
+    }
+   ],
+   "pros": "Дёшево читает трёхмерные признаки в любой точке — из трёх плоскостей вместо полной трёхмерной сетки.",
+   "type": "TriplaneSample",
+   "use": "Трёхмерная реконструкция в духе NeRF (TripoSR): плотность и цвет в точках."
+  },
+  {
+   "category": "3d",
+   "doc": "Обучаемый триплан TripoSR: три плоскости (xy, xz, yz) по size×size клеток, по токену на клетку.",
+   "formula": null,
+   "inputs": [],
+   "label": "Токены триплана",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 32,
+     "help": null,
+     "label": "Клеток на сторону",
+     "max": null,
+     "min": 1.0,
+     "name": "size",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 1024,
+     "help": null,
+     "label": "Размер токена",
+     "max": null,
+     "min": 1.0,
+     "name": "channels",
+     "type": "int"
+    }
+   ],
+   "pros": "Компактное обучаемое трёхмерное представление в виде токенов, с которыми умеет работать трансформер.",
+   "type": "TriplaneTokens",
+   "use": "Модели «картинка → 3D» (TripoSR): триплан, с которого они начинают."
+  },
+  {
+   "category": "3d",
+   "doc": "Основа TripoSR: токены триплана смотрят друг на друга, а через перекрёстное внимание — на картинку.",
+   "formula": null,
+   "inputs": [
+    "triplane",
+    "image"
+   ],
+   "label": "Трансформер триплана",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 16,
+     "help": null,
+     "label": "Слои",
+     "max": null,
+     "min": 1.0,
+     "name": "layers",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 16,
+     "help": null,
+     "label": "Головы внимания",
+     "max": null,
+     "min": 1.0,
+     "name": "heads",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 64,
+     "help": null,
+     "label": "Размер головы",
+     "max": null,
+     "min": 1.0,
+     "name": "head_dim",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 32,
+     "help": null,
+     "label": "Группы нормализации",
+     "max": null,
+     "min": 1.0,
+     "name": "groups",
+     "type": "int"
+    }
+   ],
+   "pros": "Заполняет триплан по одной картинке, глядя на неё через внимание.",
+   "type": "TriplaneTransformer",
+   "use": "Трёхмерная реконструкция по одной картинке (основа TripoSR)."
+  },
+  {
+   "category": "3d",
+   "doc": "Превращает токены триплана обратно в три плоскости признаков вдвое большего разрешения (постобработка TripoSR).",
+   "formula": null,
+   "inputs": [],
+   "label": "Увеличение триплана",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 40,
+     "help": null,
+     "label": "Признаков на плоскость",
+     "max": null,
+     "min": 1.0,
+     "name": "out_channels",
+     "type": "int"
+    }
+   ],
+   "pros": "Превращает токены триплана обратно в плоскости вдвое подробнее: мельче трёхмерные детали.",
+   "type": "TriplaneUpsample",
+   "use": "После трансформера триплана, перед выборкой точек (TripoSR)."
+  },
+  {
+   "category": "diffusion",
+   "doc": "Шумоподавитель Stable Diffusion: по зашумлённому латенту, его шагу диффузии и контексту предсказывает шум.",
+   "formula": null,
+   "inputs": [
+    "latent",
+    "timestep",
+    "context"
+   ],
+   "label": "U-Net (Stable Diffusion)",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 4,
+     "help": null,
+     "label": "Выходные каналы",
+     "max": null,
+     "min": 1.0,
+     "name": "out_channels",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": [
+      320,
+      640,
+      1280,
+      1280
+     ],
+     "help": null,
+     "label": "Каналы по уровням",
+     "max": null,
+     "min": null,
+     "name": "block_channels",
+     "type": "intlist"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": null,
+     "label": "Блоков ResNet на уровень",
+     "max": null,
+     "min": 1.0,
+     "name": "layers_per_block",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": [
+      1,
+      1,
+      1,
+      0
+     ],
+     "help": "1 = уровень читает текст (блоки трансформера), 0 = только свёртки",
+     "label": "Перекрёстное внимание по уровням",
+     "max": null,
+     "min": null,
+     "name": "attention_levels",
+     "type": "intlist"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 8,
+     "help": null,
+     "label": "Головы внимания",
+     "max": null,
+     "min": 1.0,
+     "name": "heads",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 32,
+     "help": null,
+     "label": "Группы нормализации",
+     "max": null,
+     "min": 1.0,
+     "name": "groups",
+     "type": "int"
+    }
+   ],
+   "pros": "Путь вниз и путь вверх с обходными связями: видит всю картинку и сохраняет мелкие детали; управляется шагом диффузии и контекстом.",
+   "type": "UNet2D",
+   "use": "Диффузионные шумоподавители картинок (Stable Diffusion) и задачи вроде сегментации."
+  },
+  {
+   "category": "vision",
+   "doc": "Собирает токены патчей обратно в картинку — обратное действие к Patch embedding (последний шаг DiT).",
+   "formula": null,
+   "inputs": [],
+   "label": "Unpatchify",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": null,
+     "label": "Размер патча",
+     "max": null,
+     "min": 1.0,
+     "name": "patch_size",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 4,
+     "help": null,
+     "label": "Каналы картинки",
+     "max": null,
+     "min": 1.0,
+     "name": "channels",
+     "type": "int"
+    }
+   ],
+   "pros": "Собирает токены-патчи обратно в картинку, без весов.",
+   "type": "Unpatchify",
+   "use": "Конец трансформера для картинок, который отвечает картинкой (DiT, маскированные автоэнкодеры)."
+  },
+  {
+   "category": "conv",
+   "doc": "Увеличивает карту признаков: (C, H, W) -> (C, H·s, W·s), копируя каждый пиксель (nearest) или смешивая соседние (bilinear).",
+   "formula": null,
+   "inputs": [],
+   "label": "Upsample",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": null,
+     "label": "Масштаб",
+     "max": null,
+     "min": 1.0,
+     "name": "scale",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": [
+      "nearest",
+      "bilinear"
+     ],
+     "default": "nearest",
+     "help": null,
+     "label": "Режим",
+     "max": null,
+     "min": null,
+     "name": "mode",
+     "type": "str"
+    }
+   ],
+   "pros": "Увеличивает карту признаков без весов и без шахматного узора.",
+   "type": "Upsample",
+   "use": "Декодеры и U-Net: Upsample + Conv2d вместо ConvTranspose2d."
+  },
+  {
+   "category": "diffusion",
+   "doc": "Декодер VAE из Stable Diffusion: латент -> картинка, в 8 раз больше по каждой стороне (при 4 уровнях).",
+   "formula": null,
+   "inputs": [],
+   "label": "Декодер VAE",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 3,
+     "help": null,
+     "label": "Каналы картинки",
+     "max": null,
+     "min": 1.0,
+     "name": "out_channels",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": [
+      128,
+      256,
+      512,
+      512
+     ],
+     "help": null,
+     "label": "Каналы по уровням",
+     "max": null,
+     "min": null,
+     "name": "block_channels",
+     "type": "intlist"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": null,
+     "label": "Блоков ResNet на уровень",
+     "max": null,
+     "min": 1.0,
+     "name": "layers_per_block",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 32,
+     "help": null,
+     "label": "Группы нормализации",
+     "max": null,
+     "min": 1.0,
+     "name": "groups",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0.18215,
+     "help": "Stable Diffusion умножает латент на 0.18215 (а перед декодированием делит на него)",
+     "label": "Масштаб латента",
+     "max": null,
+     "min": null,
+     "name": "scaling",
+     "type": "float"
+    }
+   ],
+   "pros": "Превращает маленький латент обратно в полную картинку, так что остальная сеть работает в пространстве в 48 раз меньше.",
+   "type": "VAEDecoder",
+   "use": "Конец латентной диффузии (Stable Diffusion) и генерации VAE."
+  },
+  {
+   "category": "diffusion",
+   "doc": "Энкодер VAE из Stable Diffusion: картинка -> её латент, в 8 раз меньше по каждой стороне (при 4 уровнях).",
+   "formula": null,
+   "inputs": [],
+   "label": "Энкодер VAE",
+   "params": [
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 4,
+     "help": null,
+     "label": "Каналы латента",
+     "max": null,
+     "min": 1.0,
+     "name": "latent_channels",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": [
+      128,
+      256,
+      512,
+      512
+     ],
+     "help": null,
+     "label": "Каналы по уровням",
+     "max": null,
+     "min": null,
+     "name": "block_channels",
+     "type": "intlist"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 2,
+     "help": null,
+     "label": "Блоков ResNet на уровень",
+     "max": null,
+     "min": 1.0,
+     "name": "layers_per_block",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 32,
+     "help": null,
+     "label": "Группы нормализации",
+     "max": null,
+     "min": 1.0,
+     "name": "groups",
+     "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0.18215,
+     "help": "Stable Diffusion умножает латент на 0.18215 (а перед декодированием делит на него)",
+     "label": "Масштаб латента",
+     "max": null,
+     "min": null,
+     "name": "scaling",
+     "type": "float"
+    }
+   ],
+   "pros": "Сжимает картинку в маленький латент (в 8 раз меньше по каждой стороне), сохраняя то, что важно глазу.",
+   "type": "VAEEncoder",
+   "use": "Перед латентной диффузией (Stable Diffusion) и при обучении VAE."
+  }
+ ],
+ "optimizers": [
+  {
+   "best_for": "Понять, как устроено обучение; небольшие модели; отправная точка, с которой сравнивать остальные.",
+   "decay": 0.0,
+   "family": "sgd",
+   "id": "sgd",
+   "lr": 0.05,
+   "name": "SGD",
+   "pros": "Самый простой и предсказуемый; не тратит лишней памяти; с хорошо подобранной скоростью обучения часто обобщает лучше всех.",
+   "summary": "Обычный стохастический градиентный спуск: каждый шаг сдвигает веса против градиента одного батча, умноженного на скорость обучения.",
+   "takes_decay": true,
+   "torch": "SGD",
+   "watch": "Медленно идёт по оврагам и плато; очень чувствителен к скорости обучения (пробуйте 0,01–0,1)."
+  },
+  {
+   "best_for": "Модели картинок (CNN в духе ResNet), которые учатся много эпох, часто с понижением скорости обучения.",
+   "decay": 0.0,
+   "family": "sgd",
+   "id": "momentum",
+   "lr": 0.01,
+   "name": "SGD + импульс",
+   "pros": "Проскакивает мелкие кочки и шум, разгоняется вдоль устойчивых направлений; по-прежнему лёгок по памяти — классика для CNN.",
+   "summary": "SGD с накопленной скоростью (импульс 0,9): шаги идут по среднему направлению последних градиентов.",
+   "takes_decay": true,
+   "torch": "SGD",
+   "watch": "Нужна подобранная скорость обучения (часто 0,01–0,1) и больше эпох, чем у Adam, чтобы раскрыться."
+  },
+  {
+   "best_for": "Везде, где подходит SGD с импульсом: CNN, долгое обучение.",
+   "decay": 0.0,
+   "family": "sgd",
+   "id": "nesterov",
+   "lr": 0.01,
+   "name": "SGD + Нестеров",
+   "pros": "Раньше обычного импульса исправляет перелёт — обычно чуть быстрее и ровнее.",
+   "summary": "Импульс, который смотрит вперёд: градиент берётся там, куда скорость вот-вот унесёт веса.",
+   "takes_decay": true,
+   "torch": "SGD",
+   "watch": "Настраивается так же, как SGD с импульсом."
+  },
+  {
+   "best_for": "Выбор по умолчанию: MLP, трансформеры, RNN, быстрые опыты, небольшие наборы данных.",
+   "decay": 0.0,
+   "family": "adam",
+   "id": "adam",
+   "lr": 0.001,
+   "name": "Adam",
+   "pros": "Работает «из коробки» почти на чём угодно, прощает неточную скорость обучения (0,001 — хорошее начало), быстро продвигается в начале.",
+   "summary": "Адаптивные моменты: у каждого веса свой размер шага — по скользящим средним его градиента и квадрата градиента.",
+   "takes_decay": true,
+   "torch": "Adam",
+   "watch": "На классификации картинок может обобщать чуть хуже SGD; его затухание весов подмешивается в градиент — правильно регуляризует AdamW."
+  },
+  {
+   "best_for": "Трансформеры и языковые модели, дообучение, любая модель, которой нужно затухание весов; для долгого обучения — выбор лучше Adam.",
+   "decay": 0.01,
+   "family": "adam",
+   "id": "adamw",
+   "lr": 0.001,
+   "name": "AdamW",
+   "pros": "Правильно регуляризует там, где затухание весов у Adam не работает, — обычно лучше на новых данных при той же скорости; стандарт для трансформеров.",
+   "summary": "Adam с отделённым затуханием весов: на каждом шаге веса немного уменьшаются (коэффициент 0,01 по умолчанию) отдельно от шага по градиенту.",
+   "takes_decay": true,
+   "torch": "AdamW",
+   "watch": "Затухание весов — ещё одна настройка (обычно 0,01–0,1); на очень коротких прогонах от Adam почти не отличается."
+  },
+  {
+   "best_for": "Когда потеря у Adam под конец обучения снова ползёт вверх или скачет.",
+   "decay": 0.0,
+   "family": "adam",
+   "id": "amsgrad",
+   "lr": 0.001,
+   "name": "Adam (AMSGrad)",
+   "pros": "Исправляет изъян сходимости Adam на некоторых задачах; осторожнее и ровнее под конец обучения.",
+   "summary": "Adam, который никогда не даёт шагу веса снова вырасти: хранит наибольшее из виденных средних квадратов градиента.",
+   "takes_decay": true,
+   "torch": "Adam",
+   "watch": "На практике часто не лучше Adam, а иногда и медленнее."
+  },
+  {
+   "best_for": "Замена Adam, когда хочется быстрее продвинуться в начале (RNN, MLP).",
+   "decay": 0.0,
+   "family": "adam",
+   "id": "nadam",
+   "lr": 0.002,
+   "name": "NAdam",
+   "pros": "С теми же настройками часто сходится чуть быстрее Adam.",
+   "summary": "Adam с импульсом Нестерова: шаг заглядывает на шаг вперёд.",
+   "takes_decay": true,
+   "torch": "NAdam",
+   "watch": "Как у Adam, затухание весов не отделено; выигрыш обычно скромный."
+  },
+  {
+   "best_for": "Долгое обучение с нуля, трансформеры, большие скорости обучения.",
+   "decay": 0.0,
+   "family": "adam",
+   "id": "radam",
+   "lr": 0.001,
+   "name": "RAdam",
+   "pros": "Не нужно отдельно настраивать прогрев, и нет неровного старта, какой бывает у Adam; прощает неточную скорость обучения.",
+   "summary": "Выпрямленный Adam: пока оценка дисперсии у Adam ещё ненадёжна, он уменьшает адаптивный шаг — прогрев встроен.",
+   "takes_decay": true,
+   "torch": "RAdam",
+   "watch": "Шаги начинаются маленькими и растут первые несколько сотен шагов, поэтому короткий прогон учит мало; на долгом прогоне ведёт себя почти как Adam."
+  },
+  {
+   "best_for": "Эмбеддинги и модели с редкими, но большими градиентами (тексты с большим словарём).",
+   "decay": 0.0,
+   "family": "adam",
+   "id": "adamax",
+   "lr": 0.002,
+   "name": "Adamax",
+   "pros": "Очень устойчив, когда градиенты разреженные или изредка огромные.",
+   "summary": "Вариант Adam, который масштабирует шаги по наибольшему недавнему градиенту, а не по среднему квадрату.",
+   "takes_decay": true,
+   "torch": "Adamax",
+   "watch": "На обычных задачах редко лучше Adam; хорошо стартует с 0,002."
+  },
+  {
+   "best_for": "RNN и LSTM, обучение с подкреплением, шумные цели.",
+   "decay": 0.0,
+   "family": "adaptive",
+   "id": "rmsprop",
+   "lr": 0.001,
+   "name": "RMSprop",
+   "pros": "Хорошо справляется, когда задача всё время меняется; классика для рекуррентных сетей; лёгкий.",
+   "summary": "Делит каждый шаг на скользящее среднее квадрата градиента: большим градиентам — маленькие шаги, маленьким — побольше.",
+   "takes_decay": true,
+   "torch": "RMSprop",
+   "watch": "Чувствителен к скорости обучения (пробуйте 0,001); ранние оценки ничем не поправлены."
+  },
+  {
+   "best_for": "Разреженные данные: мешки слов, рекомендации, эмбеддинги редких категорий.",
+   "decay": 0.0,
+   "family": "adaptive",
+   "id": "adagrad",
+   "lr": 0.01,
+   "name": "Adagrad",
+   "pros": "Отлично подходит для разреженных признаков — у редких шаги остаются большими; настраивать нужно только скорость обучения.",
+   "summary": "Складывает квадраты всех градиентов навсегда: веса, которые меняются часто, получают всё меньшие шаги.",
+   "takes_decay": true,
+   "torch": "Adagrad",
+   "watch": "Шаги уменьшаются бесконечно, поэтому при долгом обучении он почти останавливается."
+  },
+  {
+   "best_for": "Когда не хочется искать скорость обучения; старые схемы RNN и MLP.",
+   "decay": 0.0,
+   "family": "adaptive",
+   "id": "adadelta",
+   "lr": 1.0,
+   "name": "Adadelta",
+   "pros": "Скорость обучения почти не надо подбирать (1,0 работает); шаги не затухают.",
+   "summary": "Adagrad без вечно убывающих шагов: хранит скользящие средние и градиентов, и самих изменений.",
+   "takes_decay": true,
+   "torch": "Adadelta",
+   "watch": "Обычно медленнее Adam; держите скорость обучения около 1,0 — с маленькой он еле ползёт."
+  },
+  {
+   "best_for": "Большие языковые модели и модели перевода (в духе T5), где важна память оптимизатора.",
+   "decay": 0.0,
+   "family": "adaptive",
+   "id": "adafactor",
+   "lr": 0.01,
+   "name": "Adafactor",
+   "pros": "Лёгок по памяти — состояние оптимизатора для больших матриц сжимается в разы; создан для больших трансформеров.",
+   "summary": "Хранит статистики по строкам и столбцам вместо полного второго момента для каждого веса: шаги как у Adam при гораздо меньшей памяти.",
+   "takes_decay": true,
+   "torch": "Adafactor",
+   "watch": "На маленьких моделях выигрыш невелик; ведёт себя иначе, чем Adam, поэтому настройки не переносятся."
+  },
+  {
+   "best_for": "Выпуклые или почти выпуклые задачи, линейные модели, шумные прогоны SGD.",
+   "decay": 0.0,
+   "family": "sgd",
+   "id": "asgd",
+   "lr": 0.01,
+   "name": "ASGD",
+   "pros": "Усреднённые веса менее шумные и на новых данных могут быть лучше последних.",
+   "summary": "SGD, который вдобавок хранит среднее весов по времени (усреднение Поляка).",
+   "takes_decay": true,
+   "torch": "ASGD",
+   "watch": "Среднее окупается на долгом обучении и хранится рядом с весами: приложение учит и измеряет текущие веса."
+  },
+  {
+   "best_for": "Небольшие наборы данных, которые учатся на всех строках сразу (поставьте размер батча равным числу строк).",
+   "decay": 0.0,
+   "family": "full",
+   "id": "rprop",
+   "lr": 0.01,
+   "name": "Rprop",
+   "pros": "Не обращает внимания на величину градиента, поэтому плохо отмасштабированные задачи ему не мешают; быстр на небольших задачах с полным батчем.",
+   "summary": "Смотрит только на знак градиента: шаг веса растёт, пока знак тот же, и уменьшается, когда знак меняется.",
+   "takes_decay": false,
+   "torch": "Rprop",
+   "watch": "Ломается на маленьких батчах: шумные знаки делают шаги хаотичными. Без затухания весов."
+  },
+  {
+   "best_for": "Небольшие модели, которые учатся на всех строках сразу: регрессия на маленькой таблице, подгонка кривой.",
+   "decay": 0.0,
+   "family": "full",
+   "id": "lbfgs",
+   "lr": 1.0,
+   "name": "L-BFGS",
+   "pros": "Очень мало шагов до сходимости на гладких небольших задачах — классическая оптимизация в лучшем виде.",
+   "summary": "Квазиньютоновский метод: по последним шагам оценивает кривизну и делает шаги как у метода Ньютона, вычисляя потерю по нескольку раз за шаг.",
+   "takes_decay": false,
+   "torch": "LBFGS",
+   "watch": "Нужна одна и та же потеря при каждом вычислении — без маленьких батчей и без Dropout; память растёт с историей; генеративную сеть обучать не может. Без затухания весов."
+  }
+ ],
+ "other": {
+  "category": "training",
+  "code": "other",
+  "severity": "error",
+  "title": "Что-то пошло не так",
+  "todo": "Прочитайте сообщение; если оно не помогает, отмените последнее изменение.",
+  "why": "Приложение встретило проблему, для которой у него пока нет объяснения."
+ }
+}

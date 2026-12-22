@@ -36,6 +36,10 @@ export const EN = {
     colab: 'Colab',
     colabTitle:
       'Train in Google Colab: saves a task file and opens the notebook that trains this network on a Google GPU, in your own Colab — nothing trains here',
+    colabTrain: 'Train in Colab',
+    staticNote:
+      'The online version: networks train in your own Google Colab. The full version, which also trains on your own computer, is on GitHub.',
+    staticNoteLink: 'GitHub',
   },
   pal: {
     architectures: 'Architectures',
@@ -377,10 +381,15 @@ export const EN = {
   data: {
     title: 'Training data',
     close: 'Close',
+    staticBuiltin:
+      'The rows of a built-in dataset are shown by the full version (with its server). In Colab the notebook makes or downloads this dataset itself.',
     textHint: 'Your text: a book, notes, letters, code — anything, pasted or opened (.txt, PDF, DOCX). The network learns to continue it token by token — a character each, or with BPE a word or a piece of one — then writes from your prompt.',
     textPh: 'Paste your text here…',
     apply: 'Apply & preview',
     uploadTxt: 'Open .txt, PDF or DOCX',
+    uploadTxtOnly: 'Open .txt',
+    staticDoc: 'PDF and DOCX are read by the full version (with its server). Here, open a .txt or paste the text.',
+    staticBpe: 'The BPE tokens are shown by the training in Colab: nothing here can count them.',
     reading: 'Reading the document…',
     readDoc: (n: number, text: string, format: string, pages: number) =>
       `Read from ${format}: ${pages ? `${pages} ${enForm(pages, 'page', 'pages')}, ` : ''}${text} ${enForm(n, 'character', 'characters')}.`,

@@ -142,35 +142,45 @@
       </button>
     }
   </div>
-  <div class="tb-grow">
-    <button type="button" class="btn grow-btn" [class.on]="growOpen()" (click)="openGrowing()" [title]="T().grow.openTitle">
-      <svg class="ico"><use href="#i-grow"></use></svg><span class="lbl">{{ T().grow.open }}</span>
-    </button>
-    <button type="button" class="btn hy-btn" [class.on]="hybridsOpen()" (click)="openHybrids()" [title]="T().hybrids.openTitle">
-      <svg class="ico"><use href="#i-dna"></use></svg><span class="lbl">{{ T().hybrids.open }}</span>
-    </button>
-  </div>
+  @if (!staticSite) {
+    <div class="tb-grow">
+      <button type="button" class="btn grow-btn" [class.on]="growOpen()" (click)="openGrowing()" [title]="T().grow.openTitle">
+        <svg class="ico"><use href="#i-grow"></use></svg><span class="lbl">{{ T().grow.open }}</span>
+      </button>
+      <button type="button" class="btn hy-btn" [class.on]="hybridsOpen()" (click)="openHybrids()" [title]="T().hybrids.openTitle">
+        <svg class="ico"><use href="#i-dna"></use></svg><span class="lbl">{{ T().hybrids.open }}</span>
+      </button>
+    </div>
+  } @else {
+    <!-- Stage 36.2: the static site — no server here; the full version is on GitHub -->
+    <a class="btn ghost sm static-note" [href]="githubUrl" target="_blank" rel="noopener" [title]="T().top.staticNote">
+      <svg class="ico"><use href="#i-code"></use></svg><span class="lbl">{{ T().top.staticNoteLink }}</span>
+    </a>
+  }
   <div class="tb-run">
     <button type="button" class="btn" [disabled]="busy() || !nodes().length" (click)="onBuild()"
       [title]="T().top.buildTitle">
       <svg class="ico"><use href="#i-build"></use></svg>{{ T().top.build }}
     </button>
-    <button type="button" class="btn" [disabled]="busy() || onceBusy() || !nodes().length || !runnable()"
-      (click)="onRunOnce()"
-      [title]="runnable() ? T().top.runOnceTitle : T().top.runOnceTooBig">
-      <svg class="ico"><use href="#i-bolt"></use></svg>{{ onceBusy() ? T().top.running : T().top.runOnce }}
-    </button>
-    <button type="button" class="btn primary train-btn" [class.running]="training()" [style.--p]="trainPct()"
-      [disabled]="busy() || !nodes().length || inspectOnly()" (click)="onTrain()"
-      [title]="trainNote() || (inspectOnly() ? T().top.trainTooBig : T().top.trainTitle)">
-      <span class="tb-fill"></span>
-      <svg class="ico"><use href="#i-play"></use></svg>
-      <span class="tb-label">{{ training() ? T().top.training(trainPctText()) : T().top.train }}</span>
-    </button>
-    <!-- Stage 36.1: the same network trained in the user's own Google Colab instead of here -->
-    <button type="button" class="btn colab-btn" [disabled]="busy() || !nodes().length || inspectOnly()"
-      (click)="onColab()" [title]="T().top.colabTitle">
-      <svg class="ico"><use href="#i-cloud"></use></svg>{{ T().top.colab }}
+    @if (!staticSite) {
+      <button type="button" class="btn" [disabled]="busy() || onceBusy() || !nodes().length || !runnable()"
+        (click)="onRunOnce()"
+        [title]="runnable() ? T().top.runOnceTitle : T().top.runOnceTooBig">
+        <svg class="ico"><use href="#i-bolt"></use></svg>{{ onceBusy() ? T().top.running : T().top.runOnce }}
+      </button>
+      <button type="button" class="btn primary train-btn" [class.running]="training()" [style.--p]="trainPct()"
+        [disabled]="busy() || !nodes().length || inspectOnly()" (click)="onTrain()"
+        [title]="trainNote() || (inspectOnly() ? T().top.trainTooBig : T().top.trainTitle)">
+        <span class="tb-fill"></span>
+        <svg class="ico"><use href="#i-play"></use></svg>
+        <span class="tb-label">{{ training() ? T().top.training(trainPctText()) : T().top.train }}</span>
+      </button>
+    }
+    <!-- Stage 36.1: the same network trained in the user's own Google Colab instead of here (36.2: the static
+         site's only way to train) -->
+    <button type="button" class="btn colab-btn" [class.primary]="staticSite" [disabled]="busy() || !nodes().length || inspectOnly()"
+      (click)="onColab()" [title]="staticSite ? T().top.staticNote : T().top.colabTitle">
+      <svg class="ico"><use href="#i-cloud"></use></svg>{{ staticSite ? T().top.colabTrain : T().top.colab }}
     </button>
   </div>
 </header>
@@ -1028,16 +1038,19 @@
               <button type="button" class="btn sm" [disabled]="busy() || !nodes().length" (click)="openData()">
                 <svg class="ico"><use href="#i-data"></use></svg>{{ T().train.data }}
               </button>
-              <button type="button" class="btn sm" [disabled]="busy() || !nodes().length" (click)="openExport()">
-                <svg class="ico"><use href="#i-code"></use></svg>{{ T().train.export }}
-              </button>
-              <button type="button" class="btn sm" [disabled]="busy() || weightsBusy() || !nodes().length"
-                (click)="weightsInput.click()"
-                [title]="T().train.loadWeightsTitle">
-                <svg class="ico"><use href="#i-upload"></use></svg>{{ weightsBusy() ? T().train.loading : T().train.loadWeights }}
-              </button>
-              <input #weightsInput class="weights-file" type="file" accept=".pt,.pth,application/octet-stream"
-                (change)="onWeightsFile($event)" hidden />
+              @if (!staticSite) {
+                <!-- Stage 36.2: the code and the weights come from the server (the static site has none) -->
+                <button type="button" class="btn sm" [disabled]="busy() || !nodes().length" (click)="openExport()">
+                  <svg class="ico"><use href="#i-code"></use></svg>{{ T().train.export }}
+                </button>
+                <button type="button" class="btn sm" [disabled]="busy() || weightsBusy() || !nodes().length"
+                  (click)="weightsInput.click()"
+                  [title]="T().train.loadWeightsTitle">
+                  <svg class="ico"><use href="#i-upload"></use></svg>{{ weightsBusy() ? T().train.loading : T().train.loadWeights }}
+                </button>
+                <input #weightsInput class="weights-file" type="file" accept=".pt,.pth,application/octet-stream"
+                  (change)="onWeightsFile($event)" hidden />
+              }
             </div>
             @if (loadedWeights(); as lw) {
               <div class="weights-loaded">
@@ -2175,8 +2188,9 @@
             <div class="custom-actions">
               <button type="button" class="btn primary sm" (click)="applyText()">{{ T().data.apply }}</button>
               <label class="link-btn file-btn text-file">
-                {{ textReading() ? T().data.reading : T().data.uploadTxt }}
-                <input type="file" accept=".txt,.md,.pdf,.docx,text/*,application/pdf" (change)="onTextFile($event)" hidden />
+                {{ textReading() ? T().data.reading : staticSite ? T().data.uploadTxtOnly : T().data.uploadTxt }}
+                <input type="file" [accept]="staticSite ? '.txt,.md,text/*' : '.txt,.md,.pdf,.docx,text/*,application/pdf'"
+                  (change)="onTextFile($event)" hidden />
               </label>
               <button type="button" class="link-btn" (click)="useExampleText()">{{ T().data.useExample }}</button>
             </div>
@@ -2203,6 +2217,9 @@
                 </label>
               }
             </div>
+            @if (tokenizer() === 'bpe' && staticSite) {
+              <div class="f-help static-bpe">{{ T().data.staticBpe }}</div>
+            }
             @if (textData()) {
               <div class="text-stats">
                 {{ T().data.textStats(textData().length, (textData().length | number : undefined : loc()) ?? '', textDistinct()) }}
@@ -2238,6 +2255,9 @@
         }
         @if (overlayError()) {
           <div class="callout err">{{ overlayError() }}</div>
+        }
+        @if (staticSite && dataset() !== 'custom' && dataset() !== 'candles' && dataset() !== 'text') {
+          <div class="callout">{{ T().data.staticBuiltin }}</div>
         }
         @if (dataPreview(); as p) {
           <div class="dp-meta">

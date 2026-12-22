@@ -230,6 +230,8 @@ import { DataSheet, type GraphFix } from './data-sheet';
 import { pictureUrl } from './pictures';
 import { cheatSheet, matchShortcut, worksWhileTyping } from '../core/shortcuts';
 import { LANGS, Lang, dictOf, loadLang, saveLang, setLang, tr } from '../core/i18n';
+import { STATIC_SITE } from '../core/offline/mode';
+import { GITHUB_URL } from '../core/offline/no-server';
 import {
   DRAW_SIZE,
   SEND_FACTOR,
@@ -435,6 +437,9 @@ export class EditorPage {
   readonly THEME_MODES = THEME_MODES;
   // ---- Stage 24: the language — the page's words (T), the backend's answers (Accept-Language) ----
   readonly LANGS = LANGS;
+  /** Stage 36.2 — the static site: no server (training, data and runs are Colab's), the editor's own checks answer */
+  readonly staticSite = STATIC_SITE;
+  readonly githubUrl = GITHUB_URL;
   /** each language named in itself */
   readonly LANG_NAMES: Record<Lang, string> = { en: 'English', ru: 'Русский' };
   lang = signal<Lang>(startLang(this.themeEnv.store));
@@ -4544,7 +4549,9 @@ export class EditorPage {
     if (!file) return;
     this.textNotice.set(null);
     if (/\.(pdf|docx)$/i.test(file.name)) {
-      this.readDocument(file); // Stage 29: the backend reads a PDF or DOCX as text
+      // Stage 36.2: the static site has no backend to read them
+      if (this.staticSite) this.textError.set(this.T().data.staticDoc);
+      else this.readDocument(file); // Stage 29: the backend reads a PDF or DOCX as text
       return;
     }
     const reader = new FileReader();
@@ -4658,6 +4665,14 @@ export class EditorPage {
   }
 
   private previewData(): void {
+    if (this.staticSite) {
+      // Stage 36.2: the rows are made by the server — the static site has none (your table and text work here as they are)
+      this.dataPreview.set(null);
+      this.customParts.set(null);
+      this.overlayError.set(null);
+      this.overlayBusy.set(false);
+      return;
+    }
     this.overlayBusy.set(true);
     this.overlayError.set(null);
     const spec = this.toSpec();

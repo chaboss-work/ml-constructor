@@ -63,6 +63,27 @@
               ],
               "outputHashing": "all"
             },
+            "static": {
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "500kB",
+                  "maximumError": "1MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "8kB",
+                  "maximumError": "16kB"
+                }
+              ],
+              "outputHashing": "all",
+              "fileReplacements": [
+                {
+                  "replace": "src/app/core/offline/mode.ts",
+                  "with": "src/app/core/offline/mode.static.ts"
+                }
+              ]
+            },
             "development": {
               "optimization": false,
               "extractLicenses": false,
@@ -79,6 +100,9 @@
             },
             "development": {
               "buildTarget": "mlconstructor:build:development"
+            },
+            "static": {
+              "buildTarget": "mlconstructor:build:static"
             }
           },
           "defaultConfiguration": "development"

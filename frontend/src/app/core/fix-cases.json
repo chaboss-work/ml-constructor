@@ -1428,6 +1428,220 @@
   }
  },
  {
+  "name": "ports_count: Connect “lat” as “context” too, through “Read the image as a sequence” and a new Linear (8×32)",
+  "before": {
+   "nodes": [
+    {
+     "id": "lat",
+     "type": "Input",
+     "params": {
+      "shape": [
+       4,
+       8,
+       8
+      ],
+      "name": "latent"
+     }
+    },
+    {
+     "id": "t",
+     "type": "Input",
+     "params": {
+      "shape": [
+       1
+      ],
+      "name": "timestep"
+     }
+    },
+    {
+     "id": "txt",
+     "type": "Input",
+     "params": {
+      "shape": [
+       7,
+       32
+      ],
+      "name": "text"
+     }
+    },
+    {
+     "id": "unet",
+     "type": "UNet2D",
+     "params": {
+      "block_channels": [
+       32,
+       64
+      ],
+      "layers_per_block": 1,
+      "attention_levels": [
+       0,
+       1
+      ],
+      "heads": 4,
+      "groups": 8,
+      "out_channels": 4
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {
+      "any_shape": true
+     }
+    }
+   ],
+   "edges": [
+    [
+     "lat",
+     "unet"
+    ],
+    [
+     "t",
+     "unet"
+    ],
+    [
+     "unet",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "add_node",
+    "id": "linear_1",
+    "type": "Linear",
+    "params": {
+     "out_features": 32,
+     "per_token": true
+    },
+    "near": "unet"
+   },
+   {
+    "op": "add_edge",
+    "source": "lat",
+    "target": "linear_1"
+   },
+   {
+    "op": "set_transform",
+    "source": "lat",
+    "target": "linear_1",
+    "transform": "image_to_sequence",
+    "params": {
+     "mode": "rows"
+    }
+   },
+   {
+    "op": "add_edge",
+    "source": "linear_1",
+    "target": "unet"
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "lat",
+     "type": "Input",
+     "params": {
+      "shape": [
+       4,
+       8,
+       8
+      ],
+      "name": "latent"
+     }
+    },
+    {
+     "id": "t",
+     "type": "Input",
+     "params": {
+      "shape": [
+       1
+      ],
+      "name": "timestep"
+     }
+    },
+    {
+     "id": "txt",
+     "type": "Input",
+     "params": {
+      "shape": [
+       7,
+       32
+      ],
+      "name": "text"
+     }
+    },
+    {
+     "id": "unet",
+     "type": "UNet2D",
+     "params": {
+      "block_channels": [
+       32,
+       64
+      ],
+      "layers_per_block": 1,
+      "attention_levels": [
+       0,
+       1
+      ],
+      "heads": 4,
+      "groups": 8,
+      "out_channels": 4
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {
+      "any_shape": true
+     }
+    },
+    {
+     "id": "linear_1",
+     "type": "Linear",
+     "params": {
+      "out_features": 32,
+      "per_token": true
+     }
+    }
+   ],
+   "edges": [
+    [
+     "lat",
+     "unet"
+    ],
+    [
+     "t",
+     "unet"
+    ],
+    [
+     "unet",
+     "out"
+    ],
+    [
+     "lat",
+     "linear_1"
+    ],
+    [
+     "linear_1",
+     "unet"
+    ]
+   ],
+   "edge_settings": [
+    {
+     "source": "lat",
+     "target": "linear_1",
+     "transform": "image_to_sequence",
+     "params": {
+      "mode": "rows"
+     }
+    }
+   ],
+   "train": {}
+  }
+ },
+ {
   "name": "port_order: Reconnect its inputs in this order: lat as “latent” → t as “timestep” → txt as “context”",
   "before": {
    "nodes": [
@@ -5348,7 +5562,7 @@
   }
  },
  {
-  "name": "block_needs_input: Connect a new Input for “condition” (1)",
+  "name": "block_needs_input: Connect “tok” as “condition” too, through “Sequence → one vector” and a new Linear (32)",
   "before": {
    "nodes": [
     {
@@ -5408,19 +5622,30 @@
   "ops": [
    {
     "op": "add_node",
-    "id": "input_1",
-    "type": "Input",
+    "id": "linear_1",
+    "type": "Linear",
     "params": {
-     "shape": [
-      1
-     ],
-     "name": "condition"
+     "out_features": 32
     },
     "near": "blk"
    },
    {
     "op": "add_edge",
-    "source": "input_1",
+    "source": "tok",
+    "target": "linear_1"
+   },
+   {
+    "op": "set_transform",
+    "source": "tok",
+    "target": "linear_1",
+    "transform": "seq_pool",
+    "params": {
+     "mode": "mean"
+    }
+   },
+   {
+    "op": "add_edge",
+    "source": "linear_1",
     "target": "blk"
    }
   ],
@@ -5464,13 +5689,10 @@
      "params": {}
     },
     {
-     "id": "input_1",
-     "type": "Input",
+     "id": "linear_1",
+     "type": "Linear",
      "params": {
-      "shape": [
-       1
-      ],
-      "name": "condition"
+      "out_features": 32
      }
     }
    ],
@@ -5488,11 +5710,24 @@
      "out"
     ],
     [
-     "input_1",
+     "tok",
+     "linear_1"
+    ],
+    [
+     "linear_1",
      "blk"
     ]
    ],
-   "edge_settings": [],
+   "edge_settings": [
+    {
+     "source": "tok",
+     "target": "linear_1",
+     "transform": "seq_pool",
+     "params": {
+      "mode": "mean"
+     }
+    }
+   ],
    "train": {}
   }
  },

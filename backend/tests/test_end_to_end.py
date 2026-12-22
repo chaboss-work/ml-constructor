@@ -7762,6 +7762,256 @@ def test_colab_notebook_speaks_the_task_language_and_refuses_other_files():
         assert exc._render_traceback_() == [f"⛔ {exc}"]
     print("[colab] English when the editor speaks English; a project file is told apart from a task file")
 
+# --------------------------------------------------------------------------- #
+# Stage 36.2 — the editor without a server (the static site on the store)
+# --------------------------------------------------------------------------- #
+_OFFLINE_SHAPES = ([16], [8, 16], [3, 32, 32], [1, 28, 28], [4, 8, 8, 8])
+
+
+def _offline_variations() -> list[tuple[str, GraphSpec]]:
+    """Graphs with settings off the defaults: strides and paddings, every connection transform, merges, blocks,
+    the switches of the LLM layers, a tied head, data and training settings — what the editor's own checks
+    must work out exactly as the backend does."""
+    I = lambda shape, nid="in": (nid, "Input", {"shape": shape})  # noqa: E731
+    out = [("out", "Output", {})]
+    chain = lambda *layers: [[a, b] for a, b in zip(["in", *[l[0] for l in layers]], [l[0] for l in layers] + ["out"])]  # noqa: E731
+    v: list[tuple[str, GraphSpec]] = []
+
+    def line(name, shape, *layers, train=None, settings=None, any_shape=False):
+        o = [("out", "Output", {"any_shape": True})] if any_shape else out
+        v.append((name, _g([I(shape), *layers, *o], chain(*layers), train, settings)))
+
+    line("conv_stride_pad", [3, 32, 32], ("c", "Conv2d", {"out_channels": 8, "kernel_size": 5, "stride": 2, "padding": 2}),
+         ("p", "MaxPool2d", {"kernel_size": 3, "stride": 1, "padding": 1}), ("f", "Flatten", {}), ("fc", "Linear", {"out_features": 10}))
+    line("conv_transpose", [4, 8, 8], ("t", "ConvTranspose2d", {"out_channels": 2, "kernel_size": 3, "stride": 2, "padding": 1}),
+         any_shape=True)
+    line("pools", [3, 16, 16], ("a", "AvgPool2d", {"kernel_size": 2, "stride": 2}),
+         ("g", "AdaptiveAvgPool2d", {"output_size": [2, 3]}), ("fc", "Linear", {"out_features": 10}))
+    line("norms", [8, 4, 4], ("gn", "GroupNorm", {"num_groups": 4}), ("bn", "BatchNorm2d", {}),
+         ("ln", "LayerNorm", {"eps": 1e-3}), ("fc", "Linear", {"out_features": 10}))
+    line("norm_sequence", [8, 16], ("b1", "BatchNorm1d", {}), ("ln", "LayerNorm", {"last_axis": True}),
+         ("fc", "Linear", {"out_features": 4, "per_token": True}))
+    line("lstm_gru", [12], ("e", "Embedding", {"num_embeddings": 100, "embedding_dim": 24}),
+         ("l", "LSTM", {"hidden_size": 32, "num_layers": 2, "return_sequence": True}), ("g", "GRU", {"hidden_size": 16}),
+         ("fc", "Linear", {"out_features": 10}))
+    line("rnn_relu", [6, 5], ("r", "RNN", {"hidden_size": 7, "nonlinearity": "relu", "num_layers": 3}))
+    line("rnn_bad", [6, 5], ("r", "RNN", {"nonlinearity": "sigmoid"}))
+    line("attention", [10, 32], ("pe", "PositionalEncoding", {"max_len": 4}), ("m", "MultiheadAttention", {"num_heads": 8}),
+         ("t", "TransformerEncoderLayer", {"nhead": 8, "dim_feedforward": 64, "activation": "gelu"}))
+    line("attention_heads", [10, 30], ("m", "MultiheadAttention", {"num_heads": 4}))
+    line("transformer_bad_act", [10, 32], ("t", "TransformerEncoderLayer", {"activation": "tanh"}))
+    line("gqa_switches", [12, 64], ("a", "GQAttention", {"heads": 8, "kv_heads": 2, "qk_norm": True, "bias": True,
+                                                          "post_norm": True}), ("m", "GatedMLP", {"hidden": 96, "activation": "gelu", "post_norm": True}),
+         any_shape=True)
+    line("gqa_head_dim", [12, 60], ("a", "GQAttention", {"heads": 4, "kv_heads": 4, "head_dim": 16}), any_shape=True)
+    line("gqa_bad", [12, 60], ("a", "GQAttention", {"heads": 8, "kv_heads": 3}), any_shape=True)
+    line("gqa_odd_head", [12, 60], ("a", "GQAttention", {"heads": 4, "kv_heads": 2, "head_dim": 15}), any_shape=True)
+    line("mla", [9, 48], ("a", "LatentAttention", {"q_lora_rank": 0, "kv_lora_rank": 12, "qk_rope_dim": 4}), any_shape=True)
+    line("mla_odd", [9, 48], ("a", "LatentAttention", {"qk_rope_dim": 5}), any_shape=True)
+    line("moe_sigmoid", [9, 48], ("m", "MoE", {"experts": 4, "top_k": 2, "shared_experts": 1, "router": "sigmoid"}),
+         any_shape=True)
+    line("moe_bad", [9, 48], ("m", "MoE", {"experts": 2, "top_k": 3}), any_shape=True)
+    v.append(("tied_head", _g([I([16]), ("e", "Embedding", {"num_embeddings": 50, "embedding_dim": 32}),
+                               ("n", "RMSNorm", {}), ("h", "LMHead", {"vocab": 50, "tie_embedding": True}),
+                               ("out", "Output", {"per_token": True})],
+                              [["in", "e"], ["e", "n"], ["n", "h"], ["h", "out"]], {"dataset": "text", "text": "abc " * 200})))
+    v.append(("tied_head_size", _g([I([16]), ("e", "Embedding", {"num_embeddings": 40, "embedding_dim": 32}),
+                                    ("h", "LMHead", {"vocab": 50, "tie_embedding": True}), ("out", "Output", {"per_token": True})],
+                                   [["in", "e"], ["e", "h"], ["h", "out"]])))
+    line("repeat_mlp", [16], ("b", "Repeat", {"repeat": 3, "layers": [{"type": "Linear", "params": {"out_features": 32}},
+                                                                         {"type": "ReLU", "params": {}}]}),
+         ("fc", "Linear", {"out_features": 10}))
+    line("repeat_llm", [8, 32], ("b", "Repeat", {"repeat": 2, "layers": [{"type": "GQAttention", "params": {"heads": 4, "kv_heads": 1}},
+                                                                            {"type": "MoE", "params": {"experts": 3, "top_k": 1}}]}),
+         any_shape=True)
+    line("repeat_inner_error", [8, 30], ("b", "Repeat", {"repeat": 2, "layers": [{"type": "MultiheadAttention", "params": {"num_heads": 4}}]}),
+         any_shape=True)
+    v.append(("residual_add", _g([I([16]), ("a", "Linear", {"out_features": 16}), ("r", "ReLU", {}), ("s", "Add", {}),
+                                  ("fc", "Linear", {"out_features": 10}), *out],
+                                 [["in", "a"], ["a", "r"], ["r", "s"], ["in", "s"], ["s", "fc"], ["fc", "out"]])))
+    v.append(("add_reshape_project", _g([I([4, 4]), ("a", "Linear", {"out_features": 16}), ("b", "Linear", {"out_features": 8}),
+                                         ("s", "Add", {}), ("fc", "Linear", {"out_features": 10}), *out],
+                                        [["in", "a"], ["in", "b"], ["a", "s"], ["b", "s"], ["in", "s"], ["s", "fc"], ["fc", "out"]])))
+    v.append(("concat_dims", _g([I([4, 6]), ("a", "Linear", {"out_features": 3, "per_token": True}), ("c", "Concat", {"dim": 1}),
+                                 ("c0", "Concat", {"dim": 0}), *out],
+                                [["in", "a"], ["in", "c"], ["a", "c"], ["c", "c0"], ["in", "c0"], ["c0", "out"]])))
+    v.append(("concat_bad_dim", _g([I([4, 6]), ("a", "Linear", {"out_features": 3, "per_token": True}), ("c", "Concat", {"dim": 0}), *out],
+                                   [["in", "a"], ["in", "c"], ["a", "c"], ["c", "out"]])))
+    for kind, params, shape, nxt in [
+        ("flatten", {}, [2, 3, 4], ("fc", "Linear", {"out_features": 5})),
+        ("global_pool", {"mode": "max"}, [3, 8, 8], ("fc", "Linear", {"out_features": 5})),
+        ("seq_pool", {"mode": "mean"}, [6, 10], ("fc", "Linear", {"out_features": 5})),
+        ("to_image", {"channels": 2, "height": 4, "width": 4}, [32], ("c", "Conv2d", {"out_channels": 3})),
+        ("to_sequence", {"length": 4}, [32], ("l", "LSTM", {"hidden_size": 6})),
+        ("to_sequence", {"length": 3}, [32], ("l", "LSTM", {"hidden_size": 6})),
+        ("image_to_sequence", {"mode": "patches", "patch": 4}, [3, 16, 16], ("l", "GRU", {"hidden_size": 6})),
+        ("image_to_sequence", {"mode": "columns"}, [3, 16, 12], ("l", "GRU", {"hidden_size": 6})),
+        ("reshape", {"shape": [4, 8]}, [32], ("l", "LSTM", {"hidden_size": 6})),
+        ("reshape", {"shape": "2x16"}, [32], ("l", "LSTM", {"hidden_size": 6})),
+        ("project", {"shape": [12]}, [32], ("fc", "Linear", {"out_features": 5})),
+        ("project", {"shape": [6, 5, 5]}, [3, 8, 8], ("c", "Conv2d", {"out_channels": 3})),
+        ("project", {"shape": [2, 5]}, [4, 3], ("l", "GRU", {"hidden_size": 6})),
+        ("bogus", {}, [32], ("fc", "Linear", {"out_features": 5})),
+    ]:
+        settings = [{"source": "in", "target": nxt[0], "transform": kind, "params": params}]
+        line(f"edge_{kind}_{'x'.join(map(str, shape))}_{len(v)}", shape, nxt, settings=settings)
+    line("dropout_high", [16], ("d", "Dropout", {"p": 0.9}), ("fc", "Linear", {"out_features": 10}))
+    line("linear_per_token", [8, 16], ("fc", "Linear", {"out_features": 4, "per_token": True, "bias": False}),
+         ("s", "Softmax", {"dim": 0}))
+    line("mnist_ok", [1, 28, 28], ("c", "Conv2d", {"out_channels": 4}), ("f", "Flatten", {}), ("fc", "Linear", {"out_features": 10}),
+         train={"dataset": "mnist", "epochs": 3})
+    line("cifar_wrong", [1, 28, 28], ("f", "Flatten", {}), ("fc", "Linear", {"out_features": 10}), train={"dataset": "cifar10"})
+    line("custom_rows", [3], ("fc", "Linear", {"out_features": 2}),
+         train={"dataset": "custom", "custom_rows": [[0.1, 0.2, 0.3, 0], [1, 2, 3, 1], [0.5, 0.5, 0.5, 1]]})
+    line("tokens_ok", [12], ("e", "Embedding", {"num_embeddings": 64, "embedding_dim": 16}), ("f", "Flatten", {}),
+         ("fc", "Linear", {"out_features": 64}), train={"dataset": "tokens"})
+    line("lr_batch", [16], ("fc", "Linear", {"out_features": 10}),
+         train={"lr": 5.0, "batch_size": 512, "samples": 200, "optimizer": "sgd"})
+    line("big_model", [4096], ("fc", "Linear", {"out_features": 4096}), ("fc2", "Linear", {"out_features": 4096}),
+         ("r", "ReLU", {}), ("fc3", "Linear", {"out_features": 10}))
+    line("reconstruction", [1, 8, 8], ("c", "Conv2d", {"out_channels": 1, "padding": 1}), ("s", "Sigmoid", {}), any_shape=True)
+    line("formula_weights", [8], ("f", "Formula", {"formula": "tanh(W @ x)", "weights": [{"name": "W", "shape": ["out", "in"]}], "out": 4}),
+         ("fc", "Linear", {"out_features": 10}))
+    line("formula_dead", [8], ("f", "Formula", {"formula": "step(x)"}), ("fc", "Linear", {"out_features": 10}))
+    line("bad_param_text", [16], ("fc", "Linear", {"out_features": "many"}))
+    line("input_bad_shape", [0, 4], ("fc", "Linear", {"out_features": 3}))
+    # 36.3 — free inputs fed with the network's own data (the author's graph, 21.12), and a U-Net with its latent only
+    v.append(("free_inputs_from_data", _g(
+        [I([3, 32, 32]), ("cross", "CrossAttentionBlock", {"heads": 8}), ("fc1", "Linear", {"out_features": 128}),
+         ("act1", "ReLU", {}), ("drop", "Dropout", {"p": 0.1}), ("fc2", "Linear", {"out_features": 64}),
+         ("flux", "DoubleStreamBlock", {"heads": 2, "head_dim": 16, "axes": [4, 6, 6], "txt_len": 8}),
+         ("out", "Output", {"any_shape": True})],
+        [["in", "cross"], ["in", "fc1"], ["fc1", "act1"], ["act1", "drop"], ["drop", "fc2"], ["cross", "flux"],
+         ["flux", "out"]])))
+    v.append(("free_inputs_next", _g(
+        [I([3, 32, 32]), ("cross", "CrossAttentionBlock", {"heads": 8}), ("fc1", "Linear", {"out_features": 128}),
+         ("flux", "DoubleStreamBlock", {"heads": 2, "head_dim": 16, "axes": [4, 6, 6], "txt_len": 8}),
+         ("out", "Output", {"any_shape": True})],
+        [["in", "cross"], ["in", "fc1"], ["fc1", "cross"], ["cross", "flux"], ["flux", "out"]],
+        settings=[{"source": "fc1", "target": "cross", "transform": "to_sequence", "params": {"length": 1}}])))
+    v.append(("free_inputs_unet", _g(
+        [I([4, 8, 8]), ("unet", "UNet2D", {"block_channels": [32, 64], "layers_per_block": 1, "attention_levels": [0, 1],
+                                           "heads": 4, "groups": 8, "out_channels": 4}), ("out", "Output", {"any_shape": True})],
+        [["in", "unet"], ["unet", "out"]])))
+    return v
+
+
+def _offline_problem(p) -> dict:
+    """A problem as the cases keep it: its title, why and category are the catalogue's (checked apart)."""
+    d = p.model_dump(mode="json")
+    for k in ("title", "why", "category"):
+        d.pop(k, None)
+    return d
+
+
+def _offline_spec(spec: GraphSpec) -> dict:
+    """The graph as the editor sends it: nodes, connections and their settings, the training settings that
+    differ from the defaults."""
+    defaults = TrainSpec().model_dump(mode="json")
+    train = {k: v for k, v in spec.train.model_dump(mode="json").items() if defaults.get(k) != v}
+    return {"nodes": [n.model_dump(mode="json") for n in spec.nodes], "edges": [list(e) for e in spec.edges],
+            "edge_settings": [s.model_dump(mode="json") for s in spec.edge_settings], "train": train}
+
+
+def _offline_canonical(v):
+    """A JSON value written one way by Python and by TypeScript: whole floats as integers (JavaScript has one
+    kind of number), then sorted keys, no spaces."""
+    if isinstance(v, float) and v.is_integer():
+        return int(v)
+    if isinstance(v, dict):
+        return {k: _offline_canonical(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_offline_canonical(x) for x in v]
+    return v
+
+
+def _offline_digest(answer: dict) -> str:
+    """A short fingerprint of an answer (the connection inspector's are long: the cases keep only this)."""
+    import hashlib
+
+    text = json.dumps(_offline_canonical(answer), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha1(text.encode("utf-8")).hexdigest()[:16]
+
+
+def _offline_cases(full: bool = False) -> list[dict]:
+    """The cases the editor's own checks (core/offline) are tested against: the library, every layer on five
+    inputs, the broken graphs (in both languages) and the variations — with the backend's diagnosis of each,
+    its smart adapters and its connection inspector for every edge (``full``: the inspector's whole answers,
+    else their fingerprints)."""
+    from mlconstructor.i18n import language
+
+    cases: list[dict] = []
+
+    def answer_of(call) -> dict:
+        """What a request answers: its result, or the error a 422 (or a 500) would tell."""
+        try:
+            result = call()
+        except Exception as exc:  # noqa: BLE001 - the case keeps what went wrong, the editor's checks must say the same
+            return {"error": type(exc).__name__, "message": str(exc)}
+        if isinstance(result, list):
+            return {"result": [r.model_dump(mode="json") for r in result]}
+        return {"result": result.model_dump(mode="json")}
+
+    def add(name: str, spec: GraphSpec, langs=("en",)) -> None:
+        for lang in langs:
+            with language(lang):
+                d = mlc.diagnose(spec)
+                # the smart adapters (/suggest) and the connection inspector (/connections/options) of every edge
+                suggest = answer_of(lambda: mlc.suggest_for_graph(spec))
+                connections = {f"{s}->{t}": answer_of(lambda s=s, t=t: mlc.connection_options(spec, s, t))
+                               for s, t in spec.edges}
+            if not full:
+                connections = {k: _offline_digest(v) for k, v in connections.items()}
+            answer = d.model_dump(mode="json")
+            answer["problems"] = [_offline_problem(p) for p in d.problems]
+            answer["warnings"] = [_offline_problem(p) for p in d.warnings]
+            answer["train_issue"] = _offline_problem(d.train_issue) if d.train_issue else None
+            cases.append({"name": name, "lang": lang, "spec": _offline_spec(spec), "diagnose": answer,
+                          "suggest": suggest, "connections": connections})
+
+    for a in list_architectures():
+        add(f"library:{a.id}", get_architecture(a.id))
+    for t in mlc.LAYER_REGISTRY:
+        if t in ("Input", "Output"):
+            continue
+        for shape in _OFFLINE_SHAPES:
+            add(f"layer:{t}:{'x'.join(map(str, shape))}",
+                _g([("in", "Input", {"shape": list(shape)}), ("l", t, {}), ("out", "Output", {})], [["in", "l"], ["l", "out"]]))
+    for name in BROKEN_GRAPHS:
+        add(f"broken:{name}", _broken(name), langs=("en", "ru"))
+    for name, spec in _offline_variations():
+        add(f"variation:{name}", spec)
+    return cases
+
+
+def _offline_bake():
+    import importlib.util
+
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "offline_bake.py")
+    spec = importlib.util.spec_from_file_location("offline_bake", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_offline_files_are_the_backends():
+    """Stage 36.2 — the site on the store has no server: the editor works out shapes, parameter counts and
+    problems itself, with the catalogues, the library and the backend's Russian texts baked into JSON
+    (tools/offline_bake.py), and is tested against the backend's own answers (offline-cases.json). Both are
+    the backend's as it is now: a change here without rewriting them fails."""
+    bake = _offline_bake()
+    stale = bake.stale()
+    assert not stale, f"out of date (python tools/offline_bake.py rewrites them): {stale}"
+    with open(bake.CASES_PATH, encoding="utf-8") as f:
+        cases = json.load(f)
+    names = {c["name"].split(":")[0] for c in cases}
+    assert names == {"library", "layer", "broken", "variation"}, names
+    assert sum(c["lang"] == "ru" for c in cases) == len(BROKEN_GRAPHS)
+    codes = {p["code"] for c in cases for p in c["diagnose"]["problems"] + c["diagnose"]["warnings"]}
+    assert len(codes) >= 50, sorted(codes)
+    print(f"[stage36] the static editor's files are the backend's ({len(cases)} cases, {len(codes)} codes)")
+
+
 if __name__ == "__main__":
     test_layer_catalog()
     test_build_summary_shapes()

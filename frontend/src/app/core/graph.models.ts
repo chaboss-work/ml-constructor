@@ -1075,4 +1075,6 @@ export interface HealthInfo {
   server_projects?: boolean;
   /** Stage 14 — the latest stage whose API this backend serves (absent on older ones). */
   api?: number;
+  /** Stage 36.2 — the static site: no server, the editor's own checks answer (training goes to Google Colab). */
+  offline?: boolean;
 }

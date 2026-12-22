@@ -4,6 +4,9 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import type { GrowCatalog, GrowEvent, GrowRequestBody } from './growing';
+import { STATIC_SITE } from './offline/mode';
+import { noServerError } from './offline/no-server';
+import { OFFLINE_BASE } from './offline/offline.interceptor';
 import type { EvolveEvent, EvolveRequestBody, FinalEvent, FinalRequestBody, HybridPlan } from './hybrids';
 
 import {
@@ -47,9 +50,10 @@ import {
 /**
  * Base URL of the PyTorch backend. It is served on port 8050 on the same host
  * that serves this app, so LAN access works too (backend must bind 0.0.0.0).
- * For a custom host, override `API_BASE`.
+ * For a custom host, override `API_BASE`. Stage 36.2 — the static site has no backend:
+ * its requests are answered in the browser (core/offline/offline.interceptor.ts).
  */
-const API_BASE = `http://${location.hostname || 'localhost'}:8050`;
+const API_BASE = STATIC_SITE ? OFFLINE_BASE : `http://${location.hostname || 'localhost'}:8050`;
 
 @Injectable({ providedIn: 'root' })
 export class ApiService {
@@ -103,6 +107,7 @@ export class ApiService {
 
   /** POST a body and hand each line of the NDJSON answer to `onEvent` as it comes. */
   private async ndjson<E>(path: string, body: unknown, onEvent: (e: E) => void, signal?: AbortSignal): Promise<void> {
+    if (STATIC_SITE) throw noServerError(currentLang()); // Stage 36.2: no server on the static site
     const resp = await fetch(`${API_BASE}${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept-Language': currentLang() },
@@ -317,6 +322,7 @@ export class ApiService {
    * `fallback` when the backend has no streaming endpoint (404), so the caller can
    * fall back to the plain `train()`. */
   async trainStream(spec: GraphSpec, onEvent: (e: TrainEvent) => void): Promise<void> {
+    if (STATIC_SITE) throw { ...noServerError(currentLang()), fallback: false }; // Stage 36.2: training is in Colab there
     const resp = await fetch(`${API_BASE}/train/stream`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept-Language': currentLang() }, // Stage 24

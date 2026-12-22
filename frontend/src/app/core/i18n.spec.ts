@@ -31,7 +31,7 @@ function call(fn: (...a: unknown[]) => unknown): string {
 
 const CYRILLIC = /[А-Яа-яЁё]/;
 /** words the same in both languages: names, keys, units */
-const SAME_OK = new Set(['Del', '3D', 'Guidance', 'Ctrl+S', 'Shift+click', 'Colab']);
+const SAME_OK = new Set(['Del', '3D', 'Guidance', 'Ctrl+S', 'Shift+click', 'Colab', 'GitHub']);
 
 describe('the dictionaries', () => {
   const en = leaves(EN as unknown as Record<string, unknown>);

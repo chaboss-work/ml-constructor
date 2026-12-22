@@ -235,7 +235,7 @@ on 2026-12-18, at the user's request):
 | 33 | G | Growing networks: GNG, SOINN, ESOINN, evolution — growth rules and limits exposed — **done** | Networks that grow themselves |
 | 34 | G | Growing networks in the graph: inputs and outputs, wired to layers — **done** | An encoder, a growing network, a classifier |
 | 35 | G | Hybrids: evolution tunes how a network is trained — built; the acceptance not met | Evolution tunes a neural network |
-| 36 | H | Train in Google Colab: a task file, the notebook, your own GPU in the cloud — 36.1 **done** | — |
+| 36 | H | Train in Google Colab: a task file, the notebook, your own GPU in the cloud — 36.1, 36.2 **done** | — |
 
 Cross-cutting rules for Phase 2: user formulas are read by a **safe math parser** and
 are never executed as code; file parsers have size limits; project files carry a format
@@ -1332,7 +1332,7 @@ A research stage: thought through and agreed in a design note before it was buil
   evolution's best 85.1 % (+6.7 points, more than its spread of 5.8), the random search's best 86.7 % (+8.3, more than
   3.2); the evolution and the random search within the spread of each other.
 
-### Stage 36 — Train in Google Colab · 36.1 **DONE (2026-12-18)**
+### Stage 36 — Train in Google Colab · 36.1 **DONE (2026-12-18)** · 36.2 **DONE (2026-12-21)**
 The network built in the editor trains in the user's own Google Colab, on Google's GPU, so an
 editor open to everyone never trains on its own server. Colab's rules allow a notebook the user
 runs, not a web app served from it — so the editor hands Colab a task, and a notebook trains it.
@@ -1352,8 +1352,34 @@ runs, not a web app served from it — so the editor hands Colab a task, and a n
   **Checked in Colab** (a free T4, 2026-12-18) with the task of the project «Гибриды: MNIST с
   Dropout» (4,000 rows, 1 epoch): trained on the GPU in 8.6 s with the MNIST download, 80.8 % on
   validation, 77.5 % on the 400 test rows.
-- **36.2 — the editor as a static site** *(next)*: the shapes worked out in the browser, training
-  only in Colab — no backend at all.
+- **36.2 — the editor as a static site** · **done (2026-12-21).** `ng build --configuration static`
+  makes the editor a site with no backend at all: the shapes, the parameter counts, the problems and
+  their one-click fixes, the connection inspector, the smart adapters and opening a project file are
+  worked out in the browser by a TypeScript port of the backend's own code
+  (`frontend/src/app/core/offline/`) — the same texts in English and in Russian; the catalogues, the
+  library and the backend's Russian texts are baked into JSON by `backend/tools/offline_bake.py`.
+  Networks train only in Colab: **Train in Colab** is the main button, and Train, Run once, Export,
+  Growing networks, Hybrids and Load weights wait in the full version the page links to on GitHub,
+  as do PDF and DOCX, the rows of a built-in dataset and the BPE vocabulary hint. **Checked**: the
+  port gives the backend's very answers on 507 cases (the library, every layer on five shapes, the
+  broken graphs in both languages, 58 variations — the diagnosis, the adapters and the inspector of
+  every edge) and on 72 project files (old formats, broken ones, your own layers); in Chrome the
+  static build opens the templates, builds, repairs, opens a flagship at its real size and a project
+  file, in English and in Russian, without a single request to a server. A project file is checked
+  more lightly than by the backend's model (a hand-broken one may be refused in other words); every
+  new layer and every change of the diagnosis is now written twice — a backend test fails until the
+  baked files and the cases are rewritten.
+- **Fix-ups asked on 2026-12-21** (the user's screenshot and words): a cross-attention block and a
+  FLUX block missing their second input were offered only «Connect a new Input for “context”
+  (77×768)» — an Input no data goes into (training fills only a diffusion's timestep and noise). Now
+  a layer missing an input gets several fixes, all from the network's own data: a layer nearby
+  through a converter on the connection (as it is, a sequence's mean, a vector as a sequence, an
+  image read as a sequence, each channel's mean, flattened) — the end of a branch whose output goes
+  nowhere first, then the nearest — or the data its first input gets, through a converter and a new
+  Linear; a new Input only for what training fills itself, or when nothing in the network fits. The
+  user's graph: three fixes for the cross-attention block, three for the FLUX block after it, and
+  after two clicks the network builds with no warning left; the editor applies every fix as the
+  backend does (76 cases), and the static site offers the same.
 - **36.3 — one click** *(next)*: the task reaches Colab through the user's Google Drive instead
   of a download.
 
@@ -1504,7 +1530,7 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
 | 33 | G | Растущие сети: GNG, SOINN, ESOINN, эволюция — правила роста и лимиты на виду — **готово** | Сети, которые растут сами |
 | 34 | G | Растущие сети в графе: входы и выходы, связь со слоями — **готово** | Энкодер, растущая сеть и классификатор |
 | 35 | G | Гибриды: эволюция настраивает обучение сети — построен; приёмка не пройдена | Эволюция настраивает нейросеть |
-| 36 | H | Обучение в Google Colab: файл задания, блокнот, своя видеокарта в облаке — 36.1 **готово** | — |
+| 36 | H | Обучение в Google Colab: файл задания, блокнот, своя видеокарта в облаке — 36.1, 36.2 **готово** | — |
 
 Сквозные правила фазы 2: пользовательские формулы разбирает **безопасный математический
 парсер** — они никогда не исполняются как код; у парсеров файлов есть лимиты размера; у
@@ -2598,7 +2624,7 @@ Python-бэкенд на **PyTorch** собирает граф в настоящ
   85,1 % (+6,7 пункта, больше её разброса 5,8), перебор 86,7 % (+8,3, больше 3,2); эволюция и перебор — в пределах
   разброса друг от друга.
 
-#### Этап 36 — Обучение в Google Colab · 36.1 ГОТОВО (2026-12-18)
+#### Этап 36 — Обучение в Google Colab · 36.1 ГОТОВО (2026-12-18) · 36.2 ГОТОВО (2026-12-21)
 Сеть, собранная в редакторе, учится в собственном Google Colab пользователя, на видеокарте
 Google, — поэтому открытый для всех редактор никогда не обучает на своём сервере. Правила Colab
 разрешают блокнот, который запускает сам пользователь, но не веб-приложение, раздаваемое из
@@ -2619,7 +2645,33 @@ Colab, — поэтому редактор передаёт Colab задание
   (бесплатная T4, 18.12.2026) на задании проекта «Гибриды: MNIST с Dropout» (4 000 строк, 1 эпоха):
   обучение на видеокарте за 8,6 с вместе со скачиванием MNIST, на проверочной части 80,8 %,
   на 400 тестовых строках 77,5 %.
-- **36.2 — редактор как статический сайт** *(дальше)*: формы считаются в браузере, обучение —
-  только в Colab, без бэкенда вовсе.
+- **36.2 — редактор как статический сайт** · **готово (21.12.2026).** `ng build --configuration
+  static` делает редактор сайтом совсем без бэкенда: формы, число параметров, проблемы и их
+  исправления в один клик, инспектор связей, умные переходники и открытие файла проекта считаются
+  в браузере — переносом собственного кода бэкенда на TypeScript (`frontend/src/app/core/offline/`),
+  с теми же текстами по-английски и по-русски; каталоги, библиотека и русские тексты бэкенда
+  запечены в JSON скриптом `backend/tools/offline_bake.py`. Сети учатся только в Colab: главная
+  кнопка — **«Обучить в Colab»**, а «Обучить», «Прогнать», «Экспорт», «Растущие сети», «Гибриды»
+  и «Загрузить веса» ждут в полной версии, на которую страница ссылается на GitHub, — как и PDF
+  и DOCX, строки встроенного набора и подсказка словаря BPE. **Проверено**: перенос даёт ровно
+  ответы бэкенда на 507 случаях (библиотека, каждый слой на пяти формах, сломанные графы на обоих
+  языках, 58 вариаций — диагноз, переходники и инспектор каждой связи) и на 72 файлах проектов
+  (старые форматы, испорченные, свои слои); в Chrome статическая сборка открывает шаблоны, собирает,
+  чинит, открывает флагман в настоящем размере и файл проекта, по-английски и по-русски, без единого
+  запроса к серверу. Файл проекта проверяется мягче, чем моделью бэкенда (испорченный вручную может
+  получить отказ другими словами); каждый новый слой и каждая правка диагноза теперь пишутся
+  дважды — тест бэкенда падает, пока запечённые файлы и случаи не переписаны.
+- **Правки по просьбе 2026-12-21** (скриншот и слова пользователя): блоку перекрёстного внимания и
+  блоку FLUX без второго входа предлагалось только «Подключить новый Input для «context» (77×768)»
+  — вход, в который не придут данные (обучение заполняет только шаг диффузии и шум). Теперь слою,
+  которому не хватает входа, предлагается несколько исправлений, и все — из данных самой сети:
+  слой поблизости через преобразование на связи (напрямую, среднее последовательности, вектор как
+  последовательность, картинка как последовательность, среднее каждого канала, развёртка) —
+  сначала конец ветки, чей выход никуда не идёт, затем ближайшие, — или данные первого входа через
+  преобразование и новый Linear; новый Input — только для того, что обучение заполняет само, или
+  когда в сети нет подходящих данных. Граф пользователя: три исправления для блока перекрёстного
+  внимания, три — для блока FLUX после него, и после двух нажатий сеть собирается без единого
+  предупреждения; редактор применяет каждое исправление так же, как бэкенд (76 случаев), и
+  статический сайт предлагает то же самое.
 - **36.3 — один клик** *(дальше)*: задание попадает в Colab через Google Диск пользователя, а не
   через скачанный файл.

@@ -27,7 +27,7 @@ from . import fixes as fx
 from .builder import _UnknownNode, build_model, connection_options, plan_graph
 from .error_codes import CATALOG, CATEGORIES, GLOSSARY, entry, terms_in
 from .i18n import plural, tr
-from .connections import AUTO, MAX_AUTO_PARAMS, projection_params, resolve_single
+from .connections import AUTO, MAX_AUTO_PARAMS, TRANSFORMS, make_transform, projection_params, resolve_single
 from .datasets import canonical_dataset_id, check_dataset, get_dataset
 from .generative import resolve_task
 from .optimizers import by_id as optimizer_by_id, needs_closure
@@ -323,27 +323,33 @@ def _port_shape(c: _Ctx, x: str, index: int) -> list[int] | None:
     return None
 
 
-def _ports_fitted(c: _Ctx, x: str, ports: list[str], ps: list[str]) -> list[dict]:
-    """The missing inputs of a several-input layer, connected so that the layer builds (08.12 fix-up): the
-    connections it has keep the inputs their shapes fit as they are (a lone condition stays the condition), a loose
-    Input or a new one takes each free input, and the new Input's shape is one the whole layer takes with its
-    settings (a FLUX block wants more tokens than its text ones). The connections are put in the inputs' order."""
-    if c.plan is None or x not in c.plan.nodes or len(ports) > 4 or any(p not in c.plan.out_shapes for p in ps):
-        return []
+#: 36.3 — the inputs training fills itself (the diffusion step, random noise): a new Input is how they get data
+_MADE_PORTS = ("timestep", "noise")
+#: 36.3 — converters on a connection into a free input, simplest first: as it is, a sequence as the mean of its
+#: tokens, a vector as one token, a picture read row by row or each channel pooled to one value, anything flattened
+_FEEDS: tuple[tuple[str, dict], ...] = (
+    ("none", {}), ("seq_pool", {"mode": "mean"}), ("to_sequence", {"length": 1}),
+    ("image_to_sequence", {"mode": "rows"}), ("global_pool", {"mode": "avg"}), ("flatten", {}),
+)
+
+
+def _takes(node, i: int, shape) -> bool:
+    """Whether the ``i``-th input of ``node`` takes ``shape`` as it is."""
+    try:
+        node.check_port(i, tuple(shape))
+        return True
+    except (GraphError, ValueError, TypeError, IndexError):
+        return False
+
+
+def _placements(c: _Ctx, x: str, ports: list[str], ps: list[str]) -> list[tuple[list[int], list[tuple]]]:
+    """Where the connections a several-input layer has can go, best first: the inputs they take and the shapes they
+    arrive with (their connections' transforms). The inputs their shapes fit as they are first (a lone condition
+    stays the condition), then the order they have."""
     from .builder import PortTarget
 
     node = c.plan.nodes[x]
-    n = len(ports)
     settings = {(s.source, s.target): (s.transform, dict(s.params or {})) for s in c.spec.edge_settings}
-    below = c.descendants(x) | {x}
-    loose = [i for i in c.inputs() if not c.succs(i) and i not in below and i in c.plan.out_shapes]
-
-    def direct(i: int, shape) -> bool:  # fits the input as it is, no transform
-        try:
-            node.check_port(i, tuple(shape))
-            return True
-        except (GraphError, ValueError, TypeError, IndexError):
-            return False
 
     def arrives(i: int, p: str):  # what p's output becomes at input i (its connection's transform), or None
         kind, params = settings.get((p, x), (AUTO, {}))
@@ -353,20 +359,44 @@ def _ports_fitted(c: _Ctx, x: str, ports: list[str], ps: list[str]) -> list[dict
             return None
 
     placements = []
-    for slots in permutations(range(n), len(ps)):
+    for slots in permutations(range(len(ports)), len(ps)):
         shapes = [arrives(i, p) for i, p in zip(slots, ps)]
         if any(s is None for s in shapes):
             continue
-        fit = sum(direct(i, c.plan.out_shapes[p]) for i, p in zip(slots, ps))
+        fit = sum(_takes(node, i, c.plan.out_shapes[p]) for i, p in zip(slots, ps))
         placements.append((-fit, list(slots) != sorted(slots), list(slots), shapes))
     placements.sort(key=lambda t: (t[0], t[1], t[2]))
-    for _, _, slots, shapes in placements:
+    return [(slots, shapes) for _, _, slots, shapes in placements]
+
+
+def _reordered(x: str, ports: list[str], ps: list[str], slots: list[int], source: list[str]) -> tuple[list[dict], str]:
+    """When the connections a layer has move to other inputs: the edit that puts them there, and the words for it."""
+    if source == ps + [s for s in source if s not in ps]:
+        return [], ""
+    return [fx.op_reorder_inputs(x, source)], "".join(
+        tr(" (“{src}” stays on “{port}”)", src=p, port=ports[i]) for i, p in sorted(zip(slots, ps)) if i != ps.index(p))
+
+
+def _ports_fitted(c: _Ctx, x: str, ports: list[str], ps: list[str], new_inputs: bool = True) -> list[dict]:
+    """The missing inputs of a several-input layer, connected so that the layer builds (08.12 fix-up): the
+    connections it has keep the inputs their shapes fit as they are (a lone condition stays the condition), a loose
+    Input or a new one takes each free input, and the new Input's shape is one the whole layer takes with its
+    settings (a FLUX block wants more tokens than its text ones). The connections are put in the inputs' order.
+    Without ``new_inputs`` (36.3) only the inputs training fills itself get a new Input; the others, a loose one."""
+    if c.plan is None or x not in c.plan.nodes or len(ports) > 4 or any(p not in c.plan.out_shapes for p in ps):
+        return []
+    node = c.plan.nodes[x]
+    n = len(ports)
+    below = c.descendants(x) | {x}
+    loose = [i for i in c.inputs() if not c.succs(i) and i not in below and i in c.plan.out_shapes]
+    for slots, shapes in _placements(c, x, ports, ps):
         free = [i for i in range(n) if i not in slots]
         options = []
         for i in free:
             opts: list[tuple[str | None, tuple]] = [(src, tuple(c.plan.out_shapes[src])) for src in loose
-                                                    if direct(i, c.plan.out_shapes[src])]
-            opts += [(None, sh) for sh in _port_tries(c, x, i) if direct(i, sh)]
+                                                    if _takes(node, i, c.plan.out_shapes[src])]
+            if new_inputs or ports[i] in _MADE_PORTS:
+                opts += [(None, sh) for sh in _port_tries(c, x, i) if _takes(node, i, sh)]
             options.append(opts[:6])
         for combo in product(*options):
             used = [src for src, _ in combo if src]
@@ -397,13 +427,174 @@ def _ports_fitted(c: _Ctx, x: str, ports: list[str], ps: list[str]) -> list[dict
                     names.append(tr("“{src}” as “{port}”", src=src, port=ports[i]))
                 ops.append(fx.op_add_edge(src, x))
                 source[i] = src
-            label = tr("Connect ") + ", ".join(names)
-            if source != ps + [s for s in source if s not in ps]:  # the connections it has move to other inputs
-                ops.append(fx.op_reorder_inputs(x, source))
-                label += "".join(tr(" (“{src}” stays on “{port}”)", src=p, port=ports[i])
-                                 for i, p in sorted(zip(slots, ps)) if i != ps.index(p))
-            return [fx.fix(label, *ops)]
+            more, words = _reordered(x, ports, ps, slots, source)
+            return [fx.fix(tr("Connect ") + ", ".join(names) + words, *ops, *more)]
     return []
+
+
+def _near(c: _Ctx, x: str) -> list[str]:
+    """The nodes joined to ``x``, nearest first: by how many connections (either way) lead from it to them."""
+    seen, order, queue = {x}, [], deque([x])
+    while queue:
+        n = queue.popleft()
+        for m in c.preds(n) + c.succs(n):
+            if m not in seen:
+                seen.add(m)
+                order.append(m)
+                queue.append(m)
+    return order
+
+
+def _feed(node, i: int, shape) -> tuple[int, str, dict, tuple] | None:
+    """The simplest converter that makes ``shape`` fit the ``i``-th input of ``node``: its place in ``_FEEDS``, the
+    transform and its parameters, and the shape it gives — or None."""
+    for k, (kind, params) in enumerate(_FEEDS):
+        try:
+            t = make_transform(kind, params)
+            if not t.accepts(tuple(shape)):
+                continue
+            out = tuple(int(d) for d in t.out_shape(tuple(shape)))
+        except (GraphError, ValueError, TypeError, IndexError, ZeroDivisionError):
+            continue
+        if _takes(node, i, out):
+            return k, kind, dict(params), out
+    return None
+
+
+def _fed(c: _Ctx, x: str, ports: list[str], ps: list[str]) -> list[dict]:
+    """36.3 (the author, 21.12: a converter between the layers, not Inputs with no data in them) — the free inputs of
+    a several-input layer fed with data the network already has. Each fix fills every free input: with the output of
+    a layer nearby, through a converter on the connection (two such fixes, from layers giving different shapes), or
+    with the data its first input gets, through a converter and a new Linear (one connection cannot go twice between
+    two layers). The inputs training fills itself (a timestep, noise) get a new Input, as before."""
+    if c.plan is None or x not in c.plan.nodes or len(ports) > 4 or not ps or len(ps) >= len(ports):
+        return []
+    node = c.plan.nodes[x]
+    n = len(ports)
+    if all(p in c.plan.out_shapes for p in ps):
+        placed = _placements(c, x, ports, ps)
+        if not placed:
+            return []
+        slots, shapes = placed[0]
+    else:  # a connection broken upstream (its shape unknown): the connections keep their order
+        slots, shapes = list(range(len(ps))), [None] * len(ps)
+    free = [i for i in range(n) if i not in slots]
+    data = [i for i in free if ports[i] not in _MADE_PORTS]
+    if not data:
+        return []  # only inputs training fills itself are free: a new Input each (the fix-up's)
+    made: dict[int, list[int]] = {}
+    for i in free:
+        if i not in data:
+            sh = next((s for s in _port_tries(c, x, i) if _takes(node, i, s)), None)
+            if sh is None:
+                return []
+            made[i] = [int(d) for d in sh]
+    base: list = [None] * n
+    source = [""] * n
+    for i, p, sh in zip(slots, ps, shapes):
+        base[i], source[i] = sh, p
+    for i, sh in made.items():
+        base[i] = tuple(sh)
+
+    def builds(fills: dict[int, tuple]) -> bool:
+        full = [fills.get(i, base[i]) for i in range(n)]
+        if any(s is None for s in full):
+            return True  # each input takes what it gets; the whole layer is tried once the one before it works
+        try:
+            node.out_shape_ports(full)
+            return True
+        except (GraphError, ValueError, TypeError, IndexError, ZeroDivisionError):
+            return False
+
+    def fix(fills: dict[int, tuple[str, list[dict], str]]) -> dict:
+        """One fix: each data input's source, the edits that bring it and their words; the made ones, a new Input."""
+        ops: list[dict] = []
+        names: list[str] = []
+        src = list(source)
+        taken: set[str] = set()
+        for i in free:
+            if i in made:
+                nid = c.new_id("Input", taken)
+                taken.add(nid)
+                ops += [fx.op_add_node(nid, "Input", {"shape": made[i], "name": ports[i]}, near=x), fx.op_add_edge(nid, x)]
+                names.append(tr("a new Input for “{port}” ({shape})", port=ports[i], shape=fmt(made[i])))
+                src[i] = nid
+            else:
+                src[i], more, words = fills[i]
+                ops += more
+                names.append(words)
+        more, words = _reordered(x, ports, ps, slots, src)
+        return fx.fix(tr("Connect ") + ", ".join(names) + words, *ops, *more)
+
+    out: list[dict] = []
+    # 1) a layer nearby (not after this one, not connected to it yet): its output through a converter on the connection
+    below = c.descendants(x) | {x}
+    near = [s for s in _near(c, x) if s not in below and s not in ps and s in c.plan.out_shapes
+            and c.type(s) != "Output" and (c.succs(s) or not c.is_source(s))]
+    # (its output in use, converter's place, nearness, source) for the first input: a branch whose output goes
+    # nowhere comes first — its data waits for a use (the author's graph, 21.12: an MLP beside the attention)
+    ranked: list[tuple[bool, int, int, str]] = []
+    for k, s in enumerate(near):
+        f = _feed(node, data[0], c.plan.out_shapes[s])
+        if f is not None:
+            ranked.append((bool(c.succs(s)), f[0], k, s))
+    ranked.sort(key=lambda t: t[:3])
+    shown: list[tuple] = []  # the shapes of the sources already offered (a ReLU after a Linear brings the same)
+    for *_, s0 in ranked:
+        if len(shown) >= 2:
+            break
+        if tuple(c.plan.out_shapes[s0]) in shown:
+            continue
+        fills: dict[int, tuple] = {}
+        words: dict[int, tuple[str, list[dict], str]] = {}
+        used: set[str] = set()
+        for i in data:
+            pick = None
+            for s in ([s0] if i == data[0] else [t[3] for t in ranked] + [t for t in near if t not in {r[3] for r in ranked}]):
+                if s in used:
+                    continue
+                f = _feed(node, i, c.plan.out_shapes[s])
+                if f is not None:
+                    pick = (s, f)
+                    break
+            if pick is None:
+                break
+            s, (_, kind, params, sh) = pick
+            used.add(s)
+            fills[i] = sh
+            edits = [fx.op_add_edge(s, x)] + ([fx.op_set_transform(s, x, kind, params)] if kind != "none" else [])
+            said = (tr("“{src}” as “{port}”", src=s, port=ports[i]) if kind == "none" else
+                    tr("“{src}” as “{port}” through “{label}” ({shape})", src=s, port=ports[i],
+                       label=tr(TRANSFORMS[kind].label), shape=fmt(list(sh))))
+            words[i] = (s, edits, said)
+        if len(words) != len(data) or not builds(fills):
+            continue
+        shown.append(tuple(c.plan.out_shapes[s0]))
+        out.append(fix(words))
+    # 2) the data its first input gets, through a converter and a new Linear (a learned projection) — for the inputs
+    # after the first (the layer's own data is not made of a condition)
+    m = source[0] if 0 in slots else ""
+    fills, words = {}, {}
+    taken: set[str] = set()
+    for i in data if m in c.plan.out_shapes and data[0] > 0 else []:
+        f = _feed(node, i, c.plan.out_shapes[m])
+        if f is None or len(f[3]) > 2:
+            break  # no picture through a Linear: its last axis is the picture's width
+        _, kind, params, sh = f
+        conv = c.new_id("Linear", taken)
+        taken.add(conv)
+        lin = {"out_features": int(sh[-1])} | ({"per_token": True} if len(sh) > 1 else {})
+        edits = ([fx.op_add_node(conv, "Linear", lin, near=x), fx.op_add_edge(m, conv)]
+                 + ([fx.op_set_transform(m, conv, kind, params)] if kind != "none" else []) + [fx.op_add_edge(conv, x)])
+        said = (tr("“{src}” as “{port}” too, through a new Linear ({shape})", src=m, port=ports[i], shape=fmt(list(sh)))
+                if kind == "none" else
+                tr("“{src}” as “{port}” too, through “{label}” and a new Linear ({shape})", src=m, port=ports[i],
+                   label=tr(TRANSFORMS[kind].label), shape=fmt(list(sh))))
+        fills[i] = sh
+        words[i] = (conv, edits, said)
+    if words and len(words) == len(data) and builds(fills):
+        out.append(fix(words))
+    return out
 
 
 def _fix_ports(exc, c: _Ctx) -> list[dict]:
@@ -417,6 +608,11 @@ def _fix_ports(exc, c: _Ctx) -> list[dict]:
     if len(ps) > len(ports):
         extra = ps[len(ports):]
         return [fx.fix((tr("Remove the extra connections from ") if len(extra) > 1 else tr("Remove the extra connection from ")) + ", ".join(f"“{e}”" for e in extra), *[fx.op_remove_edge(e, x) for e in extra])]
+    # 36.3: the network's own data first (an Input of yours that fits, then other layers' outputs and the first
+    # input's data through converters); new Inputs only for what training fills, or when nothing else fits
+    fed = _fed(c, x, ports, ps)
+    if fed:
+        return _ports_fitted(c, x, ports, ps, new_inputs=False) + fed
     fitted = _ports_fitted(c, x, ports, ps)
     if fitted:
         return fitted

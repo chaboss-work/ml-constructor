@@ -6918,6 +6918,72 @@ def test_a_missing_input_goes_where_it_fits():
     assert "остаётся на «condition»" in f.label, f.label
 
 
+def test_a_free_input_takes_the_networks_own_data():
+    """36.3 (the author, 21.12, on the live editor): a cross-attention block and a FLUX block missing their second
+    input were offered only "Connect a new Input for “context” (77×768)" — Inputs no data goes into (training fills
+    only a diffusion timestep and noise). Now the fixes are several, all from the network's own data: a layer
+    nearby, through a converter on the connection (a branch whose output goes nowhere first: the author's MLP beside
+    the attention), or the data the first input gets, through a converter and a new Linear; a timestep still gets a
+    new Input. Every fix repairs the layer."""
+    spec = _g([("in", "Input", {"shape": [3, 32, 32]}), ("cross", "CrossAttentionBlock", {"heads": 8}),
+               ("fc1", "Linear", {"out_features": 128}), ("act1", "ReLU", {}), ("drop", "Dropout", {"p": 0.1}),
+               ("fc2", "Linear", {"out_features": 64}),
+               ("flux", "DoubleStreamBlock", {"heads": 2, "head_dim": 16, "axes": [4, 6, 6], "txt_len": 8}),
+               ("out", "Output", {"any_shape": True})],
+              [["in", "cross"], ["in", "fc1"], ["fc1", "act1"], ["act1", "drop"], ["drop", "fc2"], ["cross", "flux"],
+               ["flux", "out"]])
+
+    def fixes(g, node):
+        return [f.model_dump() for p in mlc.diagnose(g).problems if p.code == "ports_count" and p.node_id == node
+                for f in p.fixes]
+
+    def repaired(g, f, node):
+        return not [q for q in mlc.diagnose(mlc.apply_fix(g, f)).problems if q.node_id == node]
+
+    def new_types(f):
+        return [o["type"] for o in f["ops"] if o["op"] == "add_node"]
+
+    cross = fixes(spec, "cross")
+    assert [f["label"] for f in cross] == [
+        "Connect “fc2” as “context” through “Vector → sequence” (1×64)",  # the branch's end: its output goes nowhere
+        "Connect “fc1” as “context” through “Vector → sequence” (1×128)",  # not act1 or drop: the same as fc1
+        "Connect “in” as “context” too, through “Read the image as a sequence” and a new Linear (32×96)",
+    ], [f["label"] for f in cross]
+    assert [new_types(f) for f in cross] == [[], [], ["Linear"]]
+    assert {"op": "set_transform", "source": "fc2", "target": "cross", "transform": "to_sequence",
+            "params": {"length": 1}} in cross[0]["ops"], cross[0]["ops"]
+    assert all(repaired(spec, f, "cross") for f in cross)
+    # the FLUX block after the broken one: the layers nearby that fit its condition as they are
+    flux = fixes(spec, "flux")
+    assert [f["label"] for f in flux] == ["Connect “fc2” as “condition”", "Connect “fc1” as “condition”"], flux
+    assert all(repaired(spec, f, "flux") for f in flux)
+    # once the cross-attention block works (on the branch's end): the layers nearby again, nearest first, then its
+    # tokens too, their mean through a new Linear — and nothing is left unused
+    spec2 = mlc.apply_fix(spec, cross[0])
+    assert not [w for w in mlc.diagnose(spec2).warnings if w.code == "unused_branch"], mlc.diagnose(spec2).warnings
+    flux = fixes(spec2, "flux")
+    assert [f["label"] for f in flux[:2]] == ["Connect “fc2” as “condition”", "Connect “fc1” as “condition”"], flux
+    assert flux[-1]["label"] == ("Connect “cross” as “condition” too, through “Sequence → one vector” and a new "
+                                 "Linear (96)"), flux[-1]["label"]
+    assert len(flux) == 3 and all(repaired(spec2, f, "flux") for f in flux) and not any(
+        "Input" in new_types(f) for f in flux)
+    # a U-Net with its latent only: a new Input for the timestep (training fills it), the context from the latent
+    unet = _g([("lat", "Input", {"shape": [4, 8, 8], "name": "latent"}),
+               ("unet", "UNet2D", {"block_channels": [32, 64], "layers_per_block": 1, "attention_levels": [0, 1],
+                                   "heads": 4, "groups": 8, "out_channels": 4}),
+               ("out", "Output", {"any_shape": True})], [["lat", "unet"], ["unet", "out"]])
+    f = fixes(unet, "unet")
+    assert [x["label"] for x in f] == [
+        "Connect a new Input for “timestep” (1), “lat” as “context” too, through “Read the image as a sequence” and a "
+        "new Linear (8×32)"], [x["label"] for x in f]
+    assert new_types(f[0]) == ["Input", "Linear"] and repaired(unet, f[0], "unet")
+    with language("ru"):
+        ru = [f.label for p in mlc.diagnose(spec).problems if p.node_id == "cross" for f in p.fixes]
+    assert ru[0] == "Подключить “fc2” как «context» через «Вектор → последовательность» (1×64)", ru
+    assert ru[2].startswith("Подключить “in” ещё и как «context» — через «Читать картинку как последовательность»"), ru
+    print("[stage36] a free input takes the network's own data: " + "; ".join(f["label"] for f in cross))
+
+
 def test_a_built_in_dataset_copied_as_your_table_and_grown_on_chosen_columns():
     """08.12 fix-ups — "Edit as my dataset": a built-in dataset copied as a table of your own (the rows training sees,
     the very numbers it sees — pictures as their 0…1 brightness —, the label a category of the class names, wired as
@@ -7898,6 +7964,7 @@ if __name__ == "__main__":
     test_growing_node_phases()
     test_an_encoder_a_growing_network_and_a_classifier_train_and_export()
     test_a_missing_input_goes_where_it_fits()
+    test_a_free_input_takes_the_networks_own_data()
     test_a_built_in_dataset_copied_as_your_table_and_grown_on_chosen_columns()
     test_measuring_reads_the_rows_in_slices()
     test_hybrids_knobs_and_their_changes()

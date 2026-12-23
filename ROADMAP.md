@@ -1383,6 +1383,45 @@ runs, not a web app served from it — so the editor hands Colab a task, and a n
 - **36.3 — one click** *(next)*: the task reaches Colab through the user's Google Drive instead
   of a download.
 
+### Stage 37 — The manual: a tab of its own and a «?» at every field · **DONE (2026-12-23)**
+Asked on 2026-12-22: detailed documentation of the whole constructor in a tab of its own, and a
+question mark at every field that leads to the very place in it that is about that component; each
+description says what it is, why it is needed, how to use it, its limits, how it works in detail,
+and ends with two examples, a simple one and an advanced one.
+- **The Manual tab** beside **Editor** (the editor stays as it was: hidden, not closed, with a
+  window open in it put aside too and back on return; its keys do not act on the hidden canvas,
+  Ctrl+S still saves): a search over every word (all the words must be found; ё = е), the contents
+  by group — getting started, the canvas, the layers by the palette's families, connections,
+  checking the network, training, optimizers, data, results, growing networks, the windows —, the
+  path, **Back**, the parts of a topic as chips, its settings as links, **Previous** / **Next**. The
+  text is loaded only when the tab opens, one chunk per language.
+- **147 topics in each language**: the 66 layers of the palette, the 11 conversions a connection
+  can make and the diagnosis, every training setting, the 16 optimizers, the 8 datasets, the
+  results, the growing networks with their rules and limits, the windows (Data, Candles, your own
+  layer, My layers, Hybrids, Growing network) and five guides (what it is, the first network, the
+  screen, data shapes, the online version). Every component answers the six questions; 269 example
+  networks, the same in both languages, open with **Open in editor** as a new project — a new
+  project's training settings with the example's own on top (asked first when the project has
+  unsaved changes).
+- **The «?»** stands next to every field, switch and title of the editor and of its windows (121
+  places in the templates, the title of each window among them; the layer's settings, the
+  connection's, the dataset and the optimizer chosen, a growth rule are followed as they change). It
+  opens the topic at that very setting and highlights it; Ctrl+click opens it in a new browser tab
+  (`?doc=topic#anchor`). The layer's «What does this layer do?» got **More in the manual**.
+- **Written as Markdown** (`docs/manual/{en,ru}/…/*.md`: a front matter and the six parts, the
+  examples as `mlc-graph` blocks with the numbers their text gives), baked into
+  `frontend/src/app/core/manual/manual.{en,ru}.json` by `node tools/build-manual.ts`.
+- **Checked**: the .json is what the Markdown gives; both languages have the same topics, anchors and
+  example graphs; every layer of the palette and every one of its settings has its place, and both
+  examples of a layer use it (on the canvas or inside a block); every link leads to a topic and an
+  anchor that exist; every example network builds with the offline engine of 36.2 — with the
+  parameter count and the output shape its text gives; every «?» of the editor and its windows, for
+  every layer, connection, dataset, optimizer, growth rule and knob it can show, leads to a topic
+  and to a place in it, in both languages; the search; and end to end, in the editor: a «?» opens the
+  manual at its setting and leaves Ctrl+click to the browser, an example opens as a project with its
+  own settings, a window's «?» puts the window aside with the editor, the editor's keys leave the
+  hidden canvas alone, the manual speaks Russian.
+
 ---
 
 ## Как это работает (кратко, по-русски)
@@ -2675,3 +2714,42 @@ Colab, — поэтому редактор передаёт Colab задание
   статический сайт предлагает то же самое.
 - **36.3 — один клик** *(дальше)*: задание попадает в Colab через Google Диск пользователя, а не
   через скачанный файл.
+
+#### Этап 37 — Документация: своя вкладка и «?» у каждого поля · ГОТОВО (2026-12-23)
+Просьба 2026-12-22: подробная документация по всему конструктору отдельной вкладкой и значок
+вопроса у каждого поля, который ведёт в то место документации, где говорится именно об этом
+компоненте; в каждом описании — что это, зачем это нужно, как это использовать, какие пределы, как
+это работает (подробно), а в конце два примера, простой и сложный.
+- **Вкладка «Документация»** рядом с **«Редактор»** (редактор остаётся как был: скрыт, а не закрыт;
+  открытое в нём окно прячется вместе с ним и возвращается; клавиши редактора не действуют на
+  скрытый холст, Ctrl+S по-прежнему сохраняет): поиск по всем словам (должны найтись все слова;
+  ё = е), содержание по группам — начало, холст, слои по семействам палитры, связи, проверка сети,
+  обучение, оптимизаторы, данные, результаты, растущие сети, окна, — путь, **«Назад»**, части
+  раздела кнопками, его настройки ссылками, **«Предыдущая»** / **«Следующая»**. Текст загружается
+  только при открытии вкладки, отдельным куском на каждый язык.
+- **147 разделов на каждом языке**: 66 слоёв палитры, 11 преобразований на связи и диагноз сети,
+  каждая настройка обучения, 16 оптимизаторов, 8 наборов данных, результаты, растущие сети с их
+  правилами и пределами, окна («Данные», «Свечи», свой слой, «Мои слои», «Гибриды», «Растущая
+  сеть») и пять руководств (что это, первая сеть, экран, формы данных, онлайн-версия). Каждый
+  компонент отвечает на шесть вопросов; 269 сетей-примеров, одинаковых на обоих языках, открываются
+  кнопкой **«Открыть в редакторе»** новым проектом — с настройками обучения нового проекта и
+  собственными настройками примера поверх них (если в проекте есть несохранённые изменения,
+  редактор сначала спросит).
+- **«?»** стоит у каждого поля, переключателя и заголовка редактора и его окон (121 место в
+  шаблонах, среди них заголовок каждого окна; настройки выбранного слоя, связи, выбранный набор
+  данных и оптимизатор, правило роста меняются вместе с тем, что показано). Он открывает раздел
+  ровно на этой настройке и подсвечивает её; Ctrl+щелчок открывает его в новой вкладке браузера
+  (`?doc=раздел#якорь`). У «Что делает этот слой?» появилась ссылка **«Подробнее в документации»**.
+- **Пишется в Markdown** (`docs/manual/{en,ru}/…/*.md`: шапка и шесть частей, примеры — блоки
+  `mlc-graph` с числами, которые называет их текст) и запекается в
+  `frontend/src/app/core/manual/manual.{en,ru}.json` командой `node tools/build-manual.ts`.
+- **Проверено**: .json — ровно то, что даёт Markdown; у обоих языков одни и те же разделы, якоря и
+  графы примеров; у каждого слоя палитры и каждой его настройки есть своё место, и оба примера слоя
+  его используют (на холсте или внутри блока); каждая ссылка ведёт в существующий раздел и якорь;
+  каждая сеть-пример собирается офлайн-движком этапа 36.2 — с тем числом параметров и той формой
+  выхода, что названы в тексте; каждый «?» редактора и окон — для каждого слоя, связи, набора
+  данных, оптимизатора, правила роста и ручки, которые он может показать, — ведёт в раздел и в место
+  в нём, на обоих языках; поиск; и сквозь редактор: «?» открывает документацию на своей настройке и
+  оставляет Ctrl+щелчок браузеру, пример открывается проектом со своими настройками, «?» в окне прячет
+  окно вместе с редактором, клавиши редактора не трогают скрытый холст, документация говорит
+  по-русски.

@@ -10,7 +10,7 @@
   <div class="cp-cols">
     @for (r of ROLES; track r) {
       <label class="cp-col">
-        <span class="f-label">{{ T().candles.roles[r] }}</span>
+        <span class="f-label">{{ T().candles.roles[r] }}<mlc-help [topic]="'window/candles#columns'" [label]="T().candles.roles[r]" /></span>
         <select class="select cp-role" [attr.data-role]="r" (change)="setRole(r, $any($event).target.value)">
           <option value="" [selected]="!settings()[r]">{{ T().candles.found(info()?.columns?.[r] ?? '') }}</option>
           @for (c of columns(); track c) {
@@ -24,7 +24,7 @@
   <div class="cp-h">{{ T().candles.settings }}</div>
   <div class="cp-grid">
     <label class="cp-set" [title]="T().candles.lookbackTitle">
-      <span class="f-label">{{ T().candles.lookback }}</span>
+      <span class="f-label">{{ T().candles.lookback }}<mlc-help [topic]="'window/candles#lookback'" [label]="T().candles.lookback" /></span>
       <select class="select cp-lookback" (change)="set({ lookback: +$any($event).target.value })">
         @for (n of lookbacks(); track n) {
           <option [value]="n" [selected]="n === settings().lookback">{{ n }}</option>
@@ -32,7 +32,7 @@
       </select>
     </label>
     <label class="cp-set" [title]="T().candles.periodTitle">
-      <span class="f-label">{{ T().candles.period }}</span>
+      <span class="f-label">{{ T().candles.period }}<mlc-help [topic]="'window/candles#period'" [label]="T().candles.period" /></span>
       <select class="select cp-period" (change)="set({ period: +$any($event).target.value })">
         @for (n of periods(); track n) {
           <option [value]="n" [selected]="n === settings().period">{{ n }}</option>
@@ -40,7 +40,7 @@
       </select>
     </label>
     <label class="cp-set" [title]="T().candles.horizonTitle">
-      <span class="f-label">{{ T().candles.horizon }}</span>
+      <span class="f-label">{{ T().candles.horizon }}<mlc-help [topic]="'window/candles#horizon'" [label]="T().candles.horizon" /></span>
       <select class="select cp-horizon" (change)="set({ horizon: +$any($event).target.value })">
         @for (n of horizons(); track n) {
           <option [value]="n" [selected]="n === settings().horizon">{{ n }}</option>
@@ -48,7 +48,7 @@
       </select>
     </label>
     <div class="cp-set">
-      <span class="f-label">{{ T().candles.target }}</span>
+      <span class="f-label">{{ T().candles.target }}<mlc-help [topic]="'window/candles#target'" [label]="T().candles.target" /></span>
       <div class="seg cp-target">
         <button type="button" class="cp-dir" [class.on]="settings().target === 'direction'" (click)="set({ target: 'direction' })">
           {{ T().candles.targets.direction }}
@@ -60,7 +60,7 @@
     </div>
     @if (settings().target === 'direction') {
       <label class="cp-set" [title]="T().candles.thresholdTitle">
-        <span class="f-label">{{ T().candles.threshold }}</span>
+        <span class="f-label">{{ T().candles.threshold }}<mlc-help [topic]="'window/candles#threshold'" [label]="T().candles.threshold" /></span>
         <select class="select cp-threshold" (change)="set({ threshold: +$any($event).target.value })">
           @for (v of thresholds(); track v) {
             <option [value]="v" [selected]="v === settings().threshold">{{ v ? T().candles.pct(pctText(v)) : T().candles.noFlat }}</option>
@@ -69,7 +69,7 @@
       </label>
     } @else {
       <div class="cp-set">
-        <span class="f-label">{{ T().candles.loss }}</span>
+        <span class="f-label">{{ T().candles.loss }}<mlc-help [topic]="'window/candles#loss'" [label]="T().candles.loss" /></span>
         <div class="seg cp-loss">
           <button type="button" [class.on]="settings().loss === 'mse'" (click)="set({ loss: 'mse' })">{{ T().candles.losses.mse }}</button>
           <button type="button" [class.on]="settings().loss === 'mae'" (click)="set({ loss: 'mae' })">{{ T().candles.losses.mae }}</button>
@@ -78,7 +78,7 @@
     }
   </div>
   <div class="cp-feats">
-    <span class="f-label">{{ T().candles.features }}</span>
+    <span class="f-label">{{ T().candles.features }}<mlc-help [topic]="'window/candles#features'" [label]="T().candles.features" /></span>
     @for (f of FEATURES; track f) {
       <button type="button" class="chip cp-feat" [attr.data-feature]="f" [class.on]="settings().features.includes(f)"
         [title]="T().candles.featureTitle[f]" (click)="toggleFeature(f)">{{ T().candles.feature[f] }}</button>
@@ -86,7 +86,7 @@
   </div>
   <label class="cp-skip">
     <input type="checkbox" [checked]="settings().skip_gaps" (change)="set({ skip_gaps: $any($event).target.checked })" />
-    {{ T().candles.skipGaps }}
+    {{ T().candles.skipGaps }}<mlc-help [topic]="'window/candles#skip_gaps'" [label]="T().candles.skipGaps" />
   </label>
 
   <div class="cp-fit" [class.bad]="!inputOk()">
@@ -137,7 +137,7 @@
 
     <div class="cp-tools">
       <label class="cp-tool">
-        {{ T().candles.zoom }}
+        {{ T().candles.zoom }}<mlc-help [topic]="'window/candles#chart'" [label]="T().candles.zoom" />
         <select class="select sm cp-zoom" (change)="setZoom(+$any($event).target.value)">
           @for (z of ZOOMS; track z) {
             <option [value]="z" [selected]="z === zoom()">{{ z }}</option>
@@ -145,7 +145,7 @@
         </select>
       </label>
       <label class="cp-tool cp-pan-l">
-        {{ T().candles.pan }}
+        {{ T().candles.pan }}<mlc-help [topic]="'window/candles#chart'" [label]="T().candles.pan" />
         <input type="range" class="cp-pan" min="0" [max]="maxStart()" [value]="range().start" [disabled]="!maxStart()"
           (input)="pan(+$any($event).target.value)" />
       </label>

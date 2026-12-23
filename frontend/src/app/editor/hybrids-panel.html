@@ -16,7 +16,7 @@
     </div>
 
     <section class="hp-sec hp-knobs">
-      <div class="hp-h">{{ H.knobs }}</div>
+      <div class="hp-h">{{ H.knobs }}<mlc-help [topic]="'window/hybrids#knobs'" [label]="H.knobs" /></div>
       <p class="f-help">{{ H.knobsHelp }}</p>
       @if (!project()) {
         <div class="callout info hp-no-project">{{ H.noProject }}</div>
@@ -30,7 +30,7 @@
         <div class="hp-knob" [attr.data-key]="k.key" [class.off]="!v.on">
           <label class="hp-knob-h">
             <input type="checkbox" class="hp-on" [checked]="v.on" [disabled]="running()" (change)="setOn(k, $event)" />
-            <span class="hp-lab">{{ k.label }}</span>
+            <span class="hp-lab">{{ k.label }}<mlc-help [topic]="'window/hybrids#' + (k.key.startsWith('dropout:') ? 'dropout' : k.key)" [label]="k.label" /></span>
             @if (k.node) {
               <span class="hp-node mono">{{ k.node }}</span>
             }
@@ -50,12 +50,12 @@
             } @else {
               <div class="hp-range">
                 <label class="hp-field">
-                  <span class="f-label">{{ H.from }}</span>
+                  <span class="f-label">{{ H.from }}<mlc-help [topic]="'window/hybrids#range'" [label]="H.from" /></span>
                   <input class="input mono hp-lo" type="text" inputmode="decimal" [value]="boundOf(k, 'lo')" [disabled]="running()"
                     (change)="setBound(k, 'lo', $event)" />
                 </label>
                 <label class="hp-field">
-                  <span class="f-label">{{ H.to }}</span>
+                  <span class="f-label">{{ H.to }}<mlc-help [topic]="'window/hybrids#range'" [label]="H.to" /></span>
                   <input class="input mono hp-hi" type="text" inputmode="decimal" [value]="boundOf(k, 'hi')" [disabled]="running()"
                     (change)="setBound(k, 'hi', $event)" />
                 </label>
@@ -74,35 +74,35 @@
     </section>
 
     <section class="hp-sec hp-budget">
-      <div class="hp-h">{{ H.budget }}</div>
+      <div class="hp-h">{{ H.budget }}<mlc-help [topic]="'window/hybrids#budget'" [label]="H.budget" /></div>
       <div class="hp-grid">
         <label class="hp-field">
-          <span class="f-label">{{ H.population }}</span>
+          <span class="f-label">{{ H.population }}<mlc-help [topic]="'window/hybrids#population'" [label]="H.population" /></span>
           <input class="input mono hp-population" type="number" min="2" max="32" step="1" [value]="settings().population" [disabled]="running()"
             (change)="setBudget('population', $event)" />
         </label>
         <label class="hp-field">
-          <span class="f-label">{{ H.generations }}</span>
+          <span class="f-label">{{ H.generations }}<mlc-help [topic]="'window/hybrids#generations'" [label]="H.generations" /></span>
           <input class="input mono hp-generations" type="number" min="1" max="30" step="1" [value]="settings().generations" [disabled]="running()"
             (change)="setBudget('generations', $event)" />
         </label>
         <label class="hp-field">
-          <span class="f-label">{{ H.elite }}</span>
+          <span class="f-label">{{ H.elite }}<mlc-help [topic]="'window/hybrids#elite'" [label]="H.elite" /></span>
           <input class="input mono hp-elite" type="number" min="0" [max]="settings().population - 1" step="1" [value]="settings().elite"
             [disabled]="running()" (change)="setBudget('elite', $event)" />
         </label>
         <label class="hp-field">
-          <span class="f-label">{{ H.epochs }}</span>
+          <span class="f-label">{{ H.epochs }}<mlc-help [topic]="'window/hybrids#epochs'" [label]="H.epochs" /></span>
           <input class="input mono hp-epochs" type="number" min="1" max="100" step="1" [value]="settings().epochs ?? ''"
             [placeholder]="H.asInProject" [disabled]="running()" (change)="setBudget('epochs', $event)" />
         </label>
         <label class="hp-field">
-          <span class="f-label">{{ H.steps }}</span>
+          <span class="f-label">{{ H.steps }}<mlc-help [topic]="'window/hybrids#steps'" [label]="H.steps" /></span>
           <input class="input mono hp-steps" type="number" min="1" step="1" [value]="settings().steps ?? ''" [placeholder]="H.asInProject"
             [disabled]="running()" (change)="setBudget('steps', $event)" />
         </label>
         <label class="hp-field">
-          <span class="f-label">{{ H.seed }}</span>
+          <span class="f-label">{{ H.seed }}<mlc-help [topic]="'window/hybrids#seed'" [label]="H.seed" /></span>
           <input class="input mono hp-seed" type="number" min="0" step="1" [value]="settings().seed" [disabled]="running()"
             (change)="setBudget('seed', $event)" />
         </label>
@@ -113,17 +113,17 @@
         <summary>{{ H.fine }}</summary>
         <div class="hp-grid">
           <label class="hp-field">
-            <span class="f-label">{{ H.tournament }}</span>
+            <span class="f-label">{{ H.tournament }}<mlc-help [topic]="'window/hybrids#tournament'" [label]="H.tournament" /></span>
             <input class="input mono hp-tournament" type="number" min="1" [max]="settings().population" step="1" [value]="settings().tournament"
               [disabled]="running()" (change)="setBudget('tournament', $event)" />
           </label>
           <label class="hp-field">
-            <span class="f-label">{{ H.crossover }}</span>
+            <span class="f-label">{{ H.crossover }}<mlc-help [topic]="'window/hybrids#crossover'" [label]="H.crossover" /></span>
             <input class="input mono hp-crossover" type="number" min="0" max="100" step="5" [value]="pct(settings().crossover)" [disabled]="running()"
               (change)="setBudget('crossover', $event)" />
           </label>
           <label class="hp-field">
-            <span class="f-label">{{ H.mutation }}</span>
+            <span class="f-label">{{ H.mutation }}<mlc-help [topic]="'window/hybrids#mutation'" [label]="H.mutation" /></span>
             <input class="input mono hp-mutation" type="number" min="0" max="100" step="5" [value]="pct(settings().mutation)" [disabled]="running()"
               (change)="setBudget('mutation', $event)" />
           </label>
@@ -409,7 +409,7 @@
             </tbody>
           </table>
           <div class="hp-anc">
-            <span class="f-label">{{ H.ancestors }}</span>
+            <span class="f-label">{{ H.ancestors }}<mlc-help [topic]="'window/hybrids#ancestors'" [label]="H.ancestors" /></span>
             @if (!L.ancestors.length) {
               <span class="f-help hp-no-anc">{{ H.noAncestors }}</span>
             }

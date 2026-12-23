@@ -3,11 +3,11 @@
 <div class="fe">
   <div class="fe-top">
     <label class="fe-field fe-name">
-      <span class="f-label">{{ T().formula.name }}</span>
+      <span class="f-label">{{ T().formula.name }}<mlc-help [topic]="'window/formula#name'" [label]="T().formula.name" /></span>
       <input class="input" [value]="name()" [placeholder]="T().formula.namePh" (input)="name.set($any($event).target.value)" />
     </label>
     <label class="fe-field">
-      <span class="f-label">{{ T().formula.family }}</span>
+      <span class="f-label">{{ T().formula.family }}<mlc-help [topic]="'window/formula#family'" [label]="T().formula.family" /></span>
       <select class="select fe-family" (change)="family.set($any($event).target.value)">
         @for (f of families(); track f.key) {
           <option [value]="f.key" [selected]="f.key === family()">{{ f.name }}</option>
@@ -15,7 +15,7 @@
       </select>
     </label>
     <label class="fe-field">
-      <span class="f-label">{{ T().formula.from }}</span>
+      <span class="f-label">{{ T().formula.from }}<mlc-help [topic]="'window/formula#from'" [label]="T().formula.from" /></span>
       <select class="select fe-parent" [title]="T().formula.fromTitle" (change)="useParent($any($event).target.value)">
         <option value="" [selected]="!parent()">{{ T().formula.fromNone }}</option>
         @for (p of parents(); track p.type) {
@@ -24,7 +24,7 @@
       </select>
     </label>
     <label class="fe-field">
-      <span class="f-label">{{ T().formula.layerPreset }}</span>
+      <span class="f-label">{{ T().formula.layerPreset }}<mlc-help [topic]="'window/formula#layer_preset'" [label]="T().formula.layerPreset" /></span>
       <select class="select fe-wpreset" [title]="T().formula.layerPresetTitle" (change)="useWeightPreset($any($event).target.value); $any($event).target.value = ''">
         <option value="">{{ T().formula.presetPick }}</option>
         @for (p of WEIGHT_PRESETS; track p.key) {
@@ -34,12 +34,12 @@
     </label>
   </div>
   <label class="fe-field">
-    <span class="f-label">{{ T().formula.description }}</span>
+    <span class="f-label">{{ T().formula.description }}<mlc-help [topic]="'window/formula#description'" [label]="T().formula.description" /></span>
     <input class="input fe-desc" [value]="description()" [placeholder]="T().formula.descriptionPh" (input)="description.set($any($event).target.value)" />
   </label>
 
   <label class="fe-field">
-    <span class="f-label">{{ T().formula.fx }}</span>
+    <span class="f-label">{{ T().formula.fx }}<mlc-help [topic]="'window/formula#formula'" [label]="T().formula.fx" /></span>
     <input class="input mono fe-formula" [class.bad]="!!issue() && issue()?.field === 'formula'" spellcheck="false" autocomplete="off"
       [value]="formula()" [placeholder]="T().formula.formulaPh" (input)="setFormula($any($event).target.value)" />
   </label>
@@ -58,7 +58,7 @@
   @if (weights().length) {
     <div class="fe-weights">
       <div class="fe-wh">
-        <span>{{ T().formula.weight }}</span><span>{{ T().formula.shape }}</span><span>{{ T().formula.start }}</span>
+        <span>{{ T().formula.weight }}<mlc-help [topic]="'window/formula#weights'" [label]="T().formula.weight" /></span><span>{{ T().formula.shape }}</span><span>{{ T().formula.start }}</span>
         <span>{{ T().formula.learned }}</span><span></span>
       </div>
       @for (w of weights(); track $index; let i = $index) {
@@ -93,13 +93,13 @@
       }
       <div class="fe-wfoot">
         <label class="fe-out">
-          {{ T().formula.outSize }}
+          {{ T().formula.outSize }}<mlc-help [topic]="'window/formula#out_size'" [label]="T().formula.outSize" />
           <input class="input sm fe-outnum" type="number" min="0" [value]="out()" (change)="setOut($any($event).target.value)" />
         </label>
         <span class="f-help">{{ T().formula.outHelp }}</span>
         @if (!fromNode()) {
           <label class="fe-out">
-            {{ T().formula.checkIn }}
+            {{ T().formula.checkIn }}<mlc-help [topic]="'window/formula#check_in'" [label]="T().formula.checkIn" />
             <input class="input sm fe-innum" type="number" min="1" [value]="inDim()" (change)="setInDim($any($event).target.value)" />
           </label>
         }
@@ -113,7 +113,7 @@
   @if (coeffs().length) {
     <div class="fe-coeffs">
       <div class="fe-ch">
-        <span>{{ T().formula.coeff }}</span><span>{{ T().formula.value }}</span><span></span>
+        <span>{{ T().formula.coeff }}<mlc-help [topic]="'window/formula#coefficients'" [label]="T().formula.coeff" /></span><span>{{ T().formula.value }}</span><span></span>
         <span>{{ T().formula.learned }}</span><span>{{ T().formula.min }}</span><span>{{ T().formula.max }}</span><span></span>
       </div>
       @for (c of coeffs(); track c.name) {
@@ -139,12 +139,12 @@
   @if (elementwise()) {
     <div class="fe-gradrow">
       <label class="fe-field fe-gradfield">
-        <span class="f-label">{{ T().formula.grad }}</span>
+        <span class="f-label">{{ T().formula.grad }}<mlc-help [topic]="'window/formula#grad'" [label]="T().formula.grad" /></span>
         <input class="input mono fe-grad" [class.bad]="issue()?.field === 'grad'" spellcheck="false" autocomplete="off" [value]="grad()"
           [placeholder]="T().formula.gradPh" (input)="setGrad($any($event).target.value)" />
       </label>
       <label class="fe-field">
-        <span class="f-label">{{ T().formula.gradPreset }}</span>
+        <span class="f-label">{{ T().formula.gradPreset }}<mlc-help [topic]="'window/formula#grad_preset'" [label]="T().formula.gradPreset" /></span>
         <select class="select fe-gpreset" (change)="useGradPreset($any($event).target.value); $any($event).target.value = ''">
           <option value="">{{ T().formula.presetPick }}</option>
           @for (g of GRAD_PRESETS; track g.key) {
@@ -167,7 +167,7 @@
         <span class="fe-key s">{{ T().formula.legendOwn }}</span>
       }
       <label class="fe-span">
-        {{ T().formula.span }}
+        {{ T().formula.span }}<mlc-help [topic]="'window/formula#plot'" [label]="T().formula.span" />
         <select class="select sm" (change)="span.set(+$any($event).target.value)">
           @for (r of RANGES; track r) {
             <option [value]="r" [selected]="r === span()">±{{ r }}</option>

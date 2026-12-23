@@ -96,6 +96,22 @@
   line-height: 1.5;
   animation: mlc-slide-up var(--dur-2) var(--ease-out);
 }
+// Stage 37: the layer's whole topic in the manual
+.doc .doc-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  color: var(--accent);
+  font-size: var(--fs-sm);
+}
+.doc .doc-more .ico {
+  width: 14px;
+  height: 14px;
+}
+.ih-title mlc-help {
+  vertical-align: -2px;
+}
 
 .grp-h {
   display: flex;

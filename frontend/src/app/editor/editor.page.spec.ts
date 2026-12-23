@@ -21,6 +21,7 @@ import {
   applyEvent, applyFinalEvent, type EvolveEvent, type EvolveRequestBody, type FinalEvent, type FinalRequestBody, type FinalState, type HybridState,
 } from '../core/hybrids';
 import { T_COPIES, T_DATA, T_PLAN, finalEvents, searchEvents } from '../core/hybrids.testing';
+import { ManualNav } from '../core/manual/manual-nav';
 import { EditorPage } from './editor.page';
 
 const P = (name: string, type: ParamDef['type'], dflt: unknown, extra: Partial<ParamDef> = {}): ParamDef => ({
@@ -3813,5 +3814,171 @@ describe('train in Google Colab (Stage 36.1)', () => {
     expect(notice()).toContain('«Среда выполнения → Выполнить все»');
     (host.querySelector('.lang-seg button[lang="en"]') as HTMLButtonElement).click();
     await settle();
+  });
+});
+
+describe('the manual and the "?" next to every field (Stage 37)', () => {
+  const nav = () => TestBed.inject(ManualNav);
+  const helps = (scope = '') => [...host.querySelectorAll<HTMLAnchorElement>(`${scope} mlc-help a.help-q`)];
+  const help = (topic: string) => helps().find((a) => a.dataset['topic'] === topic);
+  const click = (el: Element, init: MouseEventInit = {}) => {
+    const ev = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init });
+    el.dispatchEvent(ev);
+    return ev;
+  };
+  type Page = { snapshot(): EditorSnapshot; applySnapshot(s: EditorSnapshot): void };
+  type Num = { (): number; set(v: number): void };
+  const priv = () =>
+    ed as unknown as { dataset(): string; trainExtra(): Record<string, unknown>; epochs: Num; lr: Num; batchSize: Num; valFraction: Num; testFraction: Num };
+
+  it("a layer's setting: its \"?\" opens the manual tab at that very setting, and the editor stays as it was", async () => {
+    clickNode('linear_3');
+    await settle();
+    const a = help('layer/Linear#out_features')!;
+    expect(a).toBeTruthy();
+    expect(a.getAttribute('href')).toBe('?doc=layer%2FLinear%23out_features'); // Ctrl-click: the same place in a new tab
+    expect(help('layer/Linear#bias')).toBeTruthy(); // a switch has its own
+    expect(help('layer/Linear')).toBeTruthy(); // and the layer's title: the whole topic
+    expect(click(a).defaultPrevented).toBe(true);
+    await settle();
+    expect(nav().tab()).toBe('manual');
+    expect(nav().target()).toMatchObject({ topic: 'layer/Linear', anchor: 'out_features' });
+    expect(host.querySelector('.layout')!.classList.contains('hidden-tab')).toBe(true); // hidden, not gone
+    expect(host.querySelector('.topbar')!.classList.contains('manual-on')).toBe(true);
+    expect(ed.nodes().length).toBe(6);
+    expect([...ed.selection()]).toEqual(['linear_3']);
+    (host.querySelector('.tab-seg button') as HTMLButtonElement).click(); // back to the editor
+    await settle();
+    expect(nav().tab()).toBe('editor');
+    expect(host.querySelector('.layout')!.classList.contains('hidden-tab')).toBe(false);
+  });
+
+  it("a window's \"?\": the window is put aside with the editor while the manual is open, and is back as it was", async () => {
+    ed.openData();
+    await settle();
+    const a = helps('.sheet-data')[0];
+    expect(a).toBeTruthy();
+    click(a);
+    await settle();
+    expect(nav().tab()).toBe('manual');
+    expect(host.classList.contains('on-manual')).toBe(true); // editor.page.scss hides the editor's windows then
+    expect(host.querySelector('.sheet-data')).toBeTruthy(); // hidden, not closed
+    (host.querySelector('.tab-seg button') as HTMLButtonElement).click();
+    await settle();
+    expect(host.classList.contains('on-manual')).toBe(false);
+    expect(host.querySelector('.sheet-data')).toBeTruthy();
+  });
+
+  it("keeps the editor's keys off the hidden canvas while the manual is open; Ctrl+S still saves", async () => {
+    clickNode('relu_4');
+    key('KeyC', 'c', { ctrl: true }); // a copy, taken in the editor
+    const copied = JSON.stringify(copyFragment(ed.nodes(), ed.edges(), ['relu_4']));
+    ed.deleteSelected();
+    clickNode('linear_3');
+    await settle();
+    nav().open('layer/Linear');
+    await settle();
+    key('Delete', 'Delete');
+    key('KeyZ', 'z', { ctrl: true });
+    key('KeyD', 'd', { ctrl: true });
+    key('Escape', 'Escape');
+    key('KeyV', 'v', { ctrl: true });
+    expect(pasteEvent(copied).defaultPrevented).toBe(false); // a paste on the manual is the browser's
+    await settle();
+    expect(ed.nodes().length).toBe(5); // nothing deleted, undone, duplicated or pasted unseen
+    expect([...ed.selection()]).toEqual(['linear_3']);
+    expect(key('KeyS', 's', { ctrl: true }).defaultPrevented).toBe(true); // not the browser's "Save page"
+    await settle();
+    expect(host.querySelector('.notice')?.textContent).toContain('in this browser');
+    expect(nav().tab()).toBe('manual');
+  });
+
+  it('leaves a Ctrl-click or a middle click on a "?" to the browser', async () => {
+    const a = help('train/epochs')!;
+    // what the "?" left to the browser, seen right after its own handler (then held back: jsdom does not navigate)
+    const left: boolean[] = [];
+    const watch = (e: Event) => (left.push(!e.defaultPrevented), e.preventDefault());
+    a.addEventListener('click', watch);
+    try {
+      click(a, { ctrlKey: true });
+      click(a, { button: 1 });
+      click(a);
+    } finally {
+      a.removeEventListener('click', watch);
+    }
+    expect(left).toEqual([true, true, false]);
+    await settle();
+    expect(nav().tab()).toBe('manual'); // only the plain click opened the manual here
+  });
+
+  it("every training setting has its \"?\"; the dataset's and the optimizer's follow what is chosen", async () => {
+    const topics = helps('.train-cfg').map((a) => a.dataset['topic']);
+    for (const t of ['train/epochs', 'train/lr', 'train/batch', 'train/samples', 'train/validation', 'train/final-test', 'train/early-stop'])
+      expect(topics).toContain(t);
+    expect(topics).toContain(`data/${priv().dataset()}`);
+    expect(topics.some((t) => t?.startsWith('opt/'))).toBe(true);
+    ed.setOptimizer(OPTS[0]); // SGD
+    await settle();
+    expect(helps('.train-cfg').map((a) => a.dataset['topic'])).toContain('opt/sgd');
+  });
+
+  it("opens a manual's example as a new project, with its data and its schedule; asks first when the project has changes", async () => {
+    const graph = {
+      nodes: [
+        { id: 'in', type: 'Input', params: { shape: [1, 28, 28] } },
+        { id: 'fc', type: 'Linear', params: { out_features: 10 } },
+        { id: 'out', type: 'Output', params: {} },
+      ],
+      edges: [
+        ['in', 'fc'],
+        ['fc', 'out'],
+      ],
+      edge_settings: [{ source: 'in', target: 'fc', transform: 'flatten', params: {} }],
+      train: { dataset: 'mnist', epochs: 3, lr: 0.05, optimizer: 'sgd', test_fraction: 0.2 },
+    };
+    priv().batchSize.set(128); // settings of the project before: the example does not keep them
+    priv().valFraction.set(0);
+    clickNode('relu_4'); // a change: the project is not as it was opened
+    ed.deleteSelected();
+    await settle();
+    const keep = window.confirm;
+    let asked = 0;
+    window.confirm = () => (asked++, false);
+    try {
+      ed.openManualExample({ graph, title: 'Linear — Simple example' });
+      await settle();
+      expect(asked).toBe(1);
+      expect(ed.nodes().length).toBe(5); // you said no: nothing changes
+      window.confirm = () => (asked++, true);
+      nav().open('layer/Linear');
+      ed.openManualExample({ graph, title: 'Linear — Simple example' });
+      await settle();
+    } finally {
+      window.confirm = keep;
+    }
+    expect(asked).toBe(2);
+    expect(ed.nodes().map((n) => [n.id, n.type])).toEqual([
+      ['in', 'Input'],
+      ['fc', 'Linear'],
+      ['out', 'Output'],
+    ]);
+    expect(ed.edges()).toContainEqual({ source: 'in', target: 'fc', transform: 'flatten', params: {} });
+    expect(ed.projectName()).toBe('Linear — Simple example');
+    expect([priv().dataset(), priv().epochs(), priv().lr(), priv().trainExtra()['optimizer']]).toEqual(['mnist', 3, 0.05, 'sgd']);
+    expect([priv().batchSize(), priv().valFraction(), priv().testFraction()]).toEqual([64, 0.2, 0.2]); // a new project's, and the example's own
+    expect(nav().tab()).toBe('editor'); // the example is shown where it opened
+    expect(host.querySelector('.notice')?.textContent).toContain('Opened the manual’s example: Linear — Simple example');
+  });
+
+  it('speaks Russian: the tabs, the "?" and what the example says', async () => {
+    (host.querySelector('.lang-seg button[lang="ru"]') as HTMLButtonElement).click();
+    await settle();
+    expect([...host.querySelectorAll('.tab-seg button')].map((b) => b.textContent!.trim())).toEqual(['Редактор', 'Документация']);
+    expect(nav().lang()).toBe('ru');
+    expect(help('train/epochs')!.title).toBe('«Эпохи» в документации');
+    (host.querySelector('.lang-seg button[lang="en"]') as HTMLButtonElement).click();
+    await settle();
+    expect(nav().lang()).toBe('en');
+    expect(help('train/epochs')!.title).toBe('“Epochs” in the manual');
   });
 });

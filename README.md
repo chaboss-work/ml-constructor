@@ -84,6 +84,7 @@ The core is deliberately OOP:
 │  ├─ tests/test_end_to_end.py the M1 proof
 │  └─ requirements.txt
 ├─ colab/ml_constructor.ipynb  trains a task file in Google Colab (the Colab button)
+├─ docs/manual/{en,ru}/        the manual: one Markdown file per topic (the Manual tab)
 └─ frontend/                    Angular 22 + Ionic 9 node editor
    └─ src/app/
       ├─ editor/                the node-editor page (canvas, palette, inspector)
@@ -371,6 +372,28 @@ rows and downloads the weights (`.weights.pt`), which load back into the editor 
 
 A task file does not carry a run kept by your own backend (`init_run`) or its checkpoint: in
 Colab the network learns from scratch. Colab's own limits apply.
+
+## The manual
+
+The **Manual** tab beside **Editor** documents the whole constructor: 147 topics, in English and in
+Russian — every layer, connection, training setting, optimizer, dataset, result, growing network and
+window. Each says what it is, why it is needed, how to use it, its limits and how it works, and ends
+with a simple and an advanced example that **Open in editor** opens as a project. The **?** next to
+a field opens the manual at that very setting (Ctrl+click: in a new tab; a link like
+`?doc=layer/Linear#out_features` opens the editor there).
+
+The topics are Markdown files in [`docs/manual/`](docs/manual) (`en/` and `ru/`, the same files in
+both), baked for the editor by:
+
+```bash
+cd frontend
+node tools/build-manual.ts   # Node 23+: docs/manual → src/app/core/manual/manual.{en,ru}.json
+```
+
+The manual's tests (`src/app/core/manual/*.spec.ts`) fail until the .json is rebuilt. They check
+that both languages agree, that every layer and every one of its settings has its place, that every
+link and every **?** leads somewhere, and that every example network builds, with the numbers its
+text gives.
 
 ## Roadmap
 

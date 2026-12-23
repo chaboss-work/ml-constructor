@@ -72,11 +72,13 @@
   <!-- Stage 25: Try it -->
   <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="4" /><circle cx="12" cy="12" r="0.8" /></symbol>
   <symbol id="i-grow" viewBox="0 0 24 24"><path d="M12 14l-6-5M12 14l6-4M12 14l-1 6M6 9l-2-4M18 10l3-3" /><circle cx="12" cy="14" r="2.2" /><circle cx="6" cy="9" r="1.7" /><circle cx="18" cy="10" r="1.7" /><circle cx="11" cy="20.5" r="1.5" /><circle cx="4" cy="4.6" r="1.1" /><circle cx="21" cy="6.6" r="1.1" /></symbol>
+  <!-- Stage 37: the manual -->
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5V5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5 2.5 2.5 0 0 0 6.5 23H20v-5" /><path d="M8 7.5h8M8 11h6" /></symbol>
   <symbol id="i-dna" viewBox="0 0 24 24"><path d="M7 3c0 5 10 4 10 9s-10 4-10 9M17 3c0 5-10 4-10 9s10 4 10 9" /><path d="M8.6 6.5h6.8M9.4 9.4h5.2M9.4 14.6h5.2M8.6 17.5h6.8" /></symbol>
 </svg>
 
 <!-- ====================================================== the top bar -->
-<header class="topbar">
+<header class="topbar" [class.manual-on]="manualNav.tab() === 'manual'">
   <div class="tb-brand">
     <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
       <defs>
@@ -94,6 +96,17 @@
       </g>
     </svg>
     <span class="brand">ML Constructor</span>
+  </div>
+  <!-- Stage 37: the editor or the manual -->
+  <div class="seg tab-seg" role="tablist" [attr.aria-label]="T().manual.tabs">
+    <button type="button" role="tab" [attr.aria-selected]="manualNav.tab() === 'editor'" [class.on]="manualNav.tab() === 'editor'"
+      [title]="T().manual.tabEditorTitle" (click)="manualNav.close()">
+      <svg class="ico"><use href="#i-pen"></use></svg><span class="lbl">{{ T().manual.tabEditor }}</span>
+    </button>
+    <button type="button" role="tab" class="tab-manual" [attr.aria-selected]="manualNav.tab() === 'manual'"
+      [class.on]="manualNav.tab() === 'manual'" [title]="T().manual.tabTitle" (click)="manualNav.open()">
+      <svg class="ico"><use href="#i-book"></use></svg><span class="lbl">{{ T().manual.tab }}</span>
+    </button>
   </div>
   <div class="tb-project">
     <button type="button" class="proj-name" [title]="T().top.projectsTitle" (click)="openProjects()">
@@ -185,11 +198,11 @@
   </div>
 </header>
 
-<div class="layout">
+<div class="layout" [class.hidden-tab]="manualNav.tab() === 'manual'">
   <!-- ===================== palette ===================== -->
   <aside class="panel palette" (scroll)="hideHint()">
     @if (architectures().length) {
-      <div class="panel-h"><svg class="ico"><use href="#i-library"></use></svg>{{ T().pal.architectures }}</div>
+      <div class="panel-h"><svg class="ico"><use href="#i-library"></use></svg>{{ T().pal.architectures }}<mlc-help [topic]="'canvas/palette#architectures'" [label]="T().pal.architectures" /></div>
       <div class="arch-list" [class.flash]="libraryFlash()">
         @for (a of architectures(); track a.id; let i = $index) {
           @if (i === firstFlagship()) {
@@ -228,7 +241,7 @@
       </div>
     }
 
-    <div class="panel-h"><svg class="ico"><use href="#i-block"></use></svg>{{ T().pal.layers }}</div>
+    <div class="panel-h"><svg class="ico"><use href="#i-block"></use></svg>{{ T().pal.layers }}<mlc-help [topic]="'canvas/palette#layers'" [label]="T().pal.layers" /></div>
     <label class="search">
       <svg class="ico"><use href="#i-search"></use></svg>
       <input class="input" type="search" [placeholder]="T().pal.search" [attr.aria-label]="T().pal.searchAria"
@@ -239,7 +252,7 @@
     }
     <!-- Stage 31 — My layers: a layer of your own, and the ones you kept -->
     <div class="pg pg-mine" [style.--fam]="famVar('activation')">
-      <div class="pg-h"><span class="pg-dot"></span>{{ T().formula.myLayers }}<span class="pg-n">{{ myLayers().length }}</span></div>
+      <div class="pg-h"><span class="pg-dot"></span>{{ T().formula.myLayers }}<mlc-help class="tight" [topic]="'window/my-layers'" [label]="T().formula.myLayers" /><span class="pg-n">{{ myLayers().length }}</span></div>
       <button type="button" class="layer-item mine-new" [title]="T().formula.newLayerTitle" (click)="newFormulaLayer()">
         <span class="li-ico"><svg class="ico"><use href="#i-plus"></use></svg></span>
         <span class="li-name">{{ T().formula.newLayer }}</span>
@@ -468,6 +481,7 @@
         <svg class="ico"><use href="#i-keyboard"></use></svg>
       </button>
       <span class="zoom">{{ zoom() * 100 | number: '1.0-0' : loc() }}%</span>
+      <mlc-help class="tight" [topic]="'canvas/view'" [label]="T().view.nodeView" />
     </div>
 
     @if (miniMapOn() && nodes().length) {
@@ -729,7 +743,7 @@
               }
 
               <div class="field">
-                <label class="f-label" for="conn-transform">{{ T().conn.transform }}</label>
+                <label class="f-label" for="conn-transform">{{ T().conn.transform }}<mlc-help [topic]="'edge/' + (ce.transform || 'auto')" [label]="T().conn.transform" /></label>
                 <select id="conn-transform" class="select" (change)="setEdgeTransform($any($event).target.value)">
                   <option value="auto" [selected]="!ce.transform || ce.transform === 'auto'">
                     {{ T().conn.autoRecommended }}{{ autoSummary() }}
@@ -760,7 +774,7 @@
                 }
                 @for (p of opt.params; track p.name) {
                   <div class="field">
-                    <label class="f-label">{{ p.label || p.name }}</label>
+                    <label class="f-label">{{ p.label || p.name }}<mlc-help [topic]="'edge/' + ce.transform + '#' + p.name" [label]="p.label || p.name" /></label>
                     @if (p.choices?.length) {
                       <select class="select" (change)="setEdgeParam(p, $any($event).target.value)">
                         @for (c of p.choices; track c) {
@@ -847,7 +861,7 @@
             <div class="insp-head" [style.--fam]="famVar(fam.key)">
               <span class="ih-ico"><svg class="ico"><use [attr.href]="'#i-' + fam.icon"></use></svg></span>
               <div class="ih-t">
-                <div class="ih-title">{{ nodeTitle(n) }}</div>
+                <div class="ih-title">{{ nodeTitle(n) }}<mlc-help class="tight" [topic]="'layer/' + n.type" [label]="nodeTitle(n)" /></div>
                 <div class="ih-sub">{{ famName(fam.key) }} · {{ n.id }}</div>
               </div>
               @if (info?.doc) {
@@ -866,6 +880,9 @@
                 @if (info?.use) {
                   <div class="doc-line"><b>{{ T().hint.use }}.</b> {{ info?.use }}</div>
                 }
+                <button type="button" class="link-btn doc-more" (click)="manualNav.open('layer/' + n.type)">
+                  <svg class="ico"><use href="#i-book"></use></svg>{{ T().manual.moreInManual }}
+                </button>
               </div>
             }
             @if (info) {
@@ -1018,7 +1035,7 @@
           @if (stage8()) {
             <div class="grp-h">{{ T().train.data }}</div>
             <div class="field">
-              <label class="f-label" for="mlc-dataset">{{ T().train.dataset }}</label>
+              <label class="f-label" for="mlc-dataset">{{ T().train.dataset }}<mlc-help [topic]="datasetTopic()" [label]="T().train.dataset" /></label>
               <select id="mlc-dataset" class="select" (change)="setDataset($any($event).target.value)">
                 @for (d of datasets(); track d.id) {
                   <option [value]="d.id" [selected]="d.id === dataset()" [title]="d.description">{{ d.name }}</option>
@@ -1064,7 +1081,7 @@
 
           <div class="grp-h">{{ T().train.schedule }}</div>
           <div class="field">
-            <div class="f-label">{{ T().train.epochs }}</div>
+            <div class="f-label">{{ T().train.epochs }}<mlc-help [topic]="'train/epochs'" [label]="T().train.epochs" /></div>
             <div class="slider-row">
               <input class="range" type="range" min="0" [max]="EPOCH_STEPS.length - 1" step="1" [attr.aria-label]="T().train.epochs"
                 [value]="ladderIdx(EPOCH_STEPS, epochs())" [style.--pct]="ladderPct(EPOCH_STEPS, epochs())"
@@ -1076,7 +1093,7 @@
           </div>
           <!-- Stage 31 (addition): the optimizer, from every one the backend has -->
           <div class="field opt-field">
-            <div class="f-label">{{ T().train.optimizer }}</div>
+            <div class="f-label">{{ T().train.optimizer }}<mlc-help [topic]="'opt/' + optimizer()" [label]="T().train.optimizer" /></div>
             <button type="button" class="opt-pick" [class.on]="optOpen()" aria-haspopup="listbox" [attr.aria-expanded]="optOpen()"
               [attr.aria-label]="T().train.optimizerAria" (click)="optOpen.set(!optOpen()); hideHint()">
               <span class="op-name">{{ optimizerInfo()?.name ?? optimizer() }}</span>
@@ -1120,7 +1137,7 @@
           </div>
           @if (optimizerInfo()?.takes_decay) {
             <div class="field decay-field">
-              <div class="f-label">{{ T().train.weightDecay }}</div>
+              <div class="f-label">{{ T().train.weightDecay }}<mlc-help [topic]="'train/weight-decay'" [label]="T().train.weightDecay" /></div>
               <div class="seg decay-seg" role="radiogroup" [attr.aria-label]="T().train.weightDecay">
                 @for (v of DECAY_CHOICES; track v) {
                   <button type="button" role="radio" [attr.aria-checked]="v === weightDecay()" [class.on]="v === weightDecay()"
@@ -1134,7 +1151,7 @@
             </div>
           }
           <div class="field">
-            <div class="f-label">{{ T().train.lr }}</div>
+            <div class="f-label">{{ T().train.lr }}<mlc-help [topic]="'train/lr'" [label]="T().train.lr" /></div>
             <div class="slider-row">
               <input class="range" type="range" min="0" [max]="LR_STEPS.length - 1" step="1" [attr.aria-label]="T().train.lr"
                 [value]="ladderIdx(LR_STEPS, lr())" [style.--pct]="ladderPct(LR_STEPS, lr())"
@@ -1145,7 +1162,7 @@
             <span class="f-help">{{ T().train.lrHelp }}</span>
           </div>
           <div class="field">
-            <div class="f-label">{{ T().train.batch }}</div>
+            <div class="f-label">{{ T().train.batch }}<mlc-help [topic]="'train/batch'" [label]="T().train.batch" /></div>
             <div class="slider-row">
               <input class="range" type="range" min="0" [max]="BATCH_STEPS.length - 1" step="1" [attr.aria-label]="T().train.batch"
                 [value]="ladderIdx(BATCH_STEPS, batchSize())" [style.--pct]="ladderPct(BATCH_STEPS, batchSize())"
@@ -1156,7 +1173,7 @@
             <span class="f-help">{{ T().train.batchHelp }}</span>
           </div>
           <div class="field">
-            <div class="f-label">{{ T().train.samples }}</div>
+            <div class="f-label">{{ T().train.samples }}<mlc-help [topic]="'train/samples'" [label]="T().train.samples" /></div>
             <div class="slider-row">
               <input class="range" type="range" min="0" [max]="SAMPLE_STEPS.length - 1" step="1" [attr.aria-label]="T().train.samples"
                 [value]="ladderIdx(SAMPLE_STEPS, samples())" [style.--pct]="ladderPct(SAMPLE_STEPS, samples())"
@@ -1169,7 +1186,7 @@
 
           <div class="grp-h">{{ T().train.checks }}</div>
           <div class="field">
-            <div class="f-label">{{ T().train.valCheck }}</div>
+            <div class="f-label">{{ T().train.valCheck }}<mlc-help [topic]="'train/validation'" [label]="T().train.valCheck" /></div>
             <div class="seg" role="radiogroup" [attr.aria-label]="T().train.valCheck">
               @for (c of valChoices(); track c.value) {
                 <button type="button" role="radio" [attr.aria-checked]="c.value === valFraction()"
@@ -1188,7 +1205,7 @@
             </span>
           </div>
           <div class="field">
-            <div class="f-label">{{ T().train.finalTest }}</div>
+            <div class="f-label">{{ T().train.finalTest }}<mlc-help [topic]="'train/final-test'" [label]="T().train.finalTest" /></div>
             <div class="seg" role="radiogroup" [attr.aria-label]="T().train.finalTest">
               @for (c of testChoices(); track c.value) {
                 <button type="button" role="radio" [attr.aria-checked]="c.value === testFraction()"
@@ -1207,7 +1224,7 @@
             </span>
           </div>
           <div class="field">
-            <div class="f-label">{{ T().train.earlyStop }}</div>
+            <div class="f-label">{{ T().train.earlyStop }}<mlc-help [topic]="'train/early-stop'" [label]="T().train.earlyStop" /></div>
             <div class="seg" role="radiogroup" [attr.aria-label]="T().train.earlyStop">
               @for (n of EARLY_CHOICES; track n) {
                 <button type="button" role="radio" [attr.aria-checked]="n === earlyStop()" [class.on]="n === earlyStop()"
@@ -1229,7 +1246,7 @@
           </div>
           @if (stage8() && cudaAvailable()) {
             <div class="field">
-              <div class="f-label">{{ T().train.device }}</div>
+              <div class="f-label">{{ T().train.device }}<mlc-help [topic]="'train/device'" [label]="T().train.device" /></div>
               <div class="seg" role="radiogroup" [attr.aria-label]="T().train.device">
                 <button type="button" role="radio" [attr.aria-checked]="device() === 'cpu'" [class.on]="device() === 'cpu'"
                   (click)="device.set('cpu')">CPU</button>
@@ -1243,11 +1260,11 @@
             <div class="grp-h">{{ T().train.checkpoints }}</div>
             <label class="switch">
               <input type="checkbox" [checked]="saveCheckpoint()" (change)="saveCheckpoint.set($any($event).target.checked)" />
-              <span class="track"></span><span>{{ T().train.saveCheckpoint }}</span>
+              <span class="track"></span><span>{{ T().train.saveCheckpoint }}</span><mlc-help [topic]="'train/checkpoints#save'" [label]="T().train.saveCheckpoint" />
             </label>
             <label class="switch">
               <input type="checkbox" [checked]="resumeCheckpoint()" (change)="resumeCheckpoint.set($any($event).target.checked)" />
-              <span class="track"></span><span>{{ T().train.resumeCheckpoint }}</span>
+              <span class="track"></span><span>{{ T().train.resumeCheckpoint }}</span><mlc-help [topic]="'train/checkpoints#resume'" [label]="T().train.resumeCheckpoint" />
             </label>
           }
           <!-- 08.12: the settings are kept with the project as they change; Defaults brings back a new project's -->
@@ -1519,7 +1536,7 @@
                 } @else {
                   <div class="field">
                     <label class="f-label" for="try-row">
-                      {{ tryTable() ? T().tryit.rowTable(tryTable()!.join(', ')) : T().tryit.row(tryRun()?.inShape?.[0] ?? 0) }}
+                      {{ tryTable() ? T().tryit.rowTable(tryTable()!.join(', ')) : T().tryit.row(tryRun()?.inShape?.[0] ?? 0) }}<mlc-help [topic]="'result/try#row'" [label]="T().tryit.guessBtn" />
                     </label>
                     <div class="try-row">
                       <input id="try-row" class="input mono" [placeholder]="tryRun()?.example || T().tryit.rowPh" [value]="tryRow()"
@@ -1531,7 +1548,7 @@
                   </div>
                 }
                 <div class="field try-compare">
-                  <label class="f-label" for="try-compare">{{ T().tryit.compare }}</label>
+                  <label class="f-label" for="try-compare">{{ T().tryit.compare }}<mlc-help [topic]="'result/try#compare'" [label]="T().tryit.compare" /></label>
                   <select id="try-compare" class="select" [disabled]="!compareRuns().length"
                     (change)="setCompare($any($event).target.value)">
                     <option value="" [selected]="!compareRunId()">{{ compareRuns().length ? '—' : T().tryit.compareNone }}</option>
@@ -1862,7 +1879,7 @@
                       }
                       @if (insideLayers()[0]; as first) {
                         <div class="field">
-                          <div class="f-label">{{ T().inside.epoch }} · {{ T().inside.epochAt(first.epochs[weightsIdx()]) }}</div>
+                          <div class="f-label">{{ T().inside.epoch }} · {{ T().inside.epochAt(first.epochs[weightsIdx()]) }}<mlc-help [topic]="'result/inside#epoch'" [label]="T().inside.epoch" /></div>
                           <input class="range" type="range" min="0" [max]="first.epochs.length - 1" step="1" [value]="weightsIdx()"
                             [style.--pct]="first.epochs.length > 1 ? (weightsIdx() / (first.epochs.length - 1)) * 100 + '%' : '100%'"
                             [attr.aria-label]="T().inside.epoch" (input)="weightsAt.set(+$any($event).target.value)" />
@@ -1959,12 +1976,21 @@
   </aside>
 </div>
 
+<!-- Stage 37: the manual tab — kept once opened, so its place and its search stay -->
+@if (manualOpened()) {
+  @defer (on immediate) {
+    <mlc-manual [class.hidden-tab]="manualNav.tab() !== 'manual'" (openExample)="openManualExample($event)" />
+  } @loading {
+    <div class="manual-loading" [class.hidden-tab]="manualNav.tab() !== 'manual'">{{ T().manual.loading }}</div>
+  }
+}
+
 <!-- one field of the layer inspector: a switch, segments, a slider or a plain field, with its help -->
 <ng-template #paramField let-p let-params="params" let-node="node" let-inner="inner">
   @switch (paramKind(p)) {
     @case ('formula') {
       <div class="field">
-        <div class="f-label">{{ p.label || p.name }}</div>
+        <div class="f-label">{{ p.label || p.name }}<mlc-help [topic]="paramTopic(node, inner, p)" [label]="p.label || p.name" /></div>
         <input class="input mono insp-formula" spellcheck="false" [attr.aria-label]="p.label || p.name" [value]="paramValue(params, p)"
           (input)="setP(node, inner, p, $any($event).target.value)" />
         @if (formulaIssueOf(params, p.name); as msg) {
@@ -1977,7 +2003,7 @@
     }
     @case ('weights') {
       <div class="field">
-        <div class="f-label">{{ p.label || p.name }}</div>
+        <div class="f-label">{{ p.label || p.name }}<mlc-help [topic]="paramTopic(node, inner, p)" [label]="p.label || p.name" /></div>
         @if (weightsLine(params); as line) {
           <div class="f-help mono insp-weights">{{ line }}</div>
         }
@@ -1988,11 +2014,11 @@
     }
     @case ('growrules') {
       <div class="field insp-growrules">
-        <div class="f-label">{{ p.label || p.name }}</div>
+        <div class="f-label">{{ p.label || p.name }}<mlc-help [topic]="paramTopic(node, inner, p)" [label]="p.label || p.name" /></div>
         @for (r of growRulesOf(params); track r.def.key) {
           <label class="insp-rule" [title]="r.def.help">
             <span class="insp-rule-sym mono">{{ r.def.symbol }}</span>
-            <span class="insp-rule-lab">{{ r.def.label }}</span>
+            <span class="insp-rule-lab">{{ r.def.label }}<mlc-help [topic]="growRuleTopic(params, r.def.key)" [label]="r.def.label" /></span>
             <input class="input mono" type="number" [min]="r.def.lo" [max]="r.def.hi" [step]="r.def.integer ? 1 : 'any'" [value]="r.value"
               [attr.aria-label]="r.def.label" (change)="setGrowRule(node, inner, p, params, r.def, $event)" />
           </label>
@@ -2006,7 +2032,7 @@
     }
     @case ('coeffs') {
       <div class="field">
-        <div class="f-label">{{ p.label || p.name }}</div>
+        <div class="f-label">{{ p.label || p.name }}<mlc-help [topic]="paramTopic(node, inner, p)" [label]="p.label || p.name" /></div>
         <div class="f-help mono insp-coeffs">{{ coeffsLine(params) }}</div>
       </div>
     }
@@ -2015,6 +2041,7 @@
         <label class="switch">
           <input type="checkbox" [checked]="!!paramValue(params, p)" (change)="setP(node, inner, p, $any($event).target.checked)" />
           <span class="track"></span><span>{{ p.label || p.name }}</span>
+          <mlc-help [topic]="paramTopic(node, inner, p)" [label]="p.label || p.name" />
         </label>
         @if (p.help) {
           <span class="f-help">{{ p.help }}</span>
@@ -2023,7 +2050,7 @@
     }
     @case ('seg') {
       <div class="field">
-        <div class="f-label">{{ p.label || p.name }}</div>
+        <div class="f-label">{{ p.label || p.name }}<mlc-help [topic]="paramTopic(node, inner, p)" [label]="p.label || p.name" /></div>
         <div class="seg" role="radiogroup" [attr.aria-label]="p.label || p.name">
           @for (c of p.choices; track c; let ci = $index) {
             <button type="button" role="radio" [attr.aria-checked]="paramValue(params, p) === c"
@@ -2037,7 +2064,7 @@
     }
     @case ('select') {
       <div class="field">
-        <div class="f-label">{{ p.label || p.name }}</div>
+        <div class="f-label">{{ p.label || p.name }}<mlc-help [topic]="paramTopic(node, inner, p)" [label]="p.label || p.name" /></div>
         <select class="select" [attr.aria-label]="p.label || p.name" (change)="setP(node, inner, p, $any($event).target.value)">
           @for (c of p.choices; track c; let ci = $index) {
             <option [value]="c" [selected]="paramValue(params, p) === c">{{ p.choice_labels?.[ci] ?? c }}</option>
@@ -2050,7 +2077,7 @@
     }
     @case ('range') {
       <div class="field">
-        <div class="f-label">{{ p.label || p.name }}</div>
+        <div class="f-label">{{ p.label || p.name }}<mlc-help [topic]="paramTopic(node, inner, p)" [label]="p.label || p.name" /></div>
         <div class="slider-row">
           <input class="range" type="range" [min]="p.min" [max]="p.max" [step]="rangeStep(p)" [attr.aria-label]="p.label || p.name"
             [value]="paramValue(params, p)" [style.--pct]="rangePctOf(p, paramValue(params, p))"
@@ -2065,7 +2092,7 @@
     }
     @default {
       <div class="field">
-        <div class="f-label">{{ p.label || p.name }}</div>
+        <div class="f-label">{{ p.label || p.name }}<mlc-help [topic]="paramTopic(node, inner, p)" [label]="p.label || p.name" /></div>
         <input class="input" [class.mono]="paramKind(p) === 'list'" [attr.aria-label]="p.label || p.name"
           [type]="paramKind(p) === 'number' ? 'number' : 'text'" [attr.min]="p.min ?? null"
           [value]="paramValue(params, p)" (input)="setP(node, inner, p, $any($event).target.value)" />
@@ -2083,16 +2110,16 @@
   <div class="overlay" (click)="closeBlock()">
     <div class="sheet sheet-block" (click)="$event.stopPropagation()">
       <div class="sheet-h">
-        <span><svg class="ico"><use href="#i-block"></use></svg>{{ bd.mode === 'edit' ? T().block.edit : T().block.title }}</span>
+        <span><svg class="ico"><use href="#i-block"></use></svg>{{ bd.mode === 'edit' ? T().block.edit : T().block.title }}<mlc-help class="tight" [topic]="'canvas/block'" [label]="bd.mode === 'edit' ? T().block.edit : T().block.title" /></span>
         <button type="button" class="btn ghost sm icon" [title]="T().block.cancel" (click)="closeBlock()"><svg class="ico"><use href="#i-x"></use></svg></button>
       </div>
       <div class="sheet-body block-body">
         <label class="field">
-          <span class="f-label">{{ T().block.name }}</span>
+          <span class="f-label">{{ T().block.name }}<mlc-help [topic]="'canvas/block#name'" [label]="T().block.name" /></span>
           <input class="input block-name" [value]="bd.name" [placeholder]="T().block.namePh" (input)="setBlockDraft({ name: $any($event).target.value })" />
         </label>
         <label class="field">
-          <span class="f-label">{{ T().block.description }}</span>
+          <span class="f-label">{{ T().block.description }}<mlc-help [topic]="'canvas/block#description'" [label]="T().block.description" /></span>
           <input class="input block-desc" [value]="bd.description" [placeholder]="T().block.descriptionPh"
             (input)="setBlockDraft({ description: $any($event).target.value })" />
         </label>
@@ -2100,7 +2127,7 @@
         @if (bd.mode === 'new') {
           <label class="switch block-replace">
             <input type="checkbox" [checked]="bd.replace" (change)="setBlockDraft({ replace: $any($event).target.checked })" />
-            <span class="track"></span><span>{{ T().block.replace }}</span>
+            <span class="track"></span><span>{{ T().block.replace }}</span><mlc-help [topic]="'canvas/block#replace'" [label]="T().block.replace" />
           </label>
         }
         <div class="block-actions">
@@ -2116,7 +2143,7 @@
   <div class="overlay" (click)="closeFormula()">
     <div class="sheet sheet-formula" (click)="$event.stopPropagation()">
       <div class="sheet-h">
-        <span><svg class="ico"><use href="#i-act"></use></svg>{{ fd.mode === 'node' ? T().formula.titleNode : T().formula.title }}</span>
+        <span><svg class="ico"><use href="#i-act"></use></svg>{{ fd.mode === 'node' ? T().formula.titleNode : T().formula.title }}<mlc-help class="tight" [topic]="'window/formula'" [label]="fd.mode === 'node' ? T().formula.titleNode : T().formula.title" /></span>
         <button type="button" class="btn ghost sm icon" [title]="T().formula.close" (click)="closeFormula()"><svg class="ico"><use href="#i-x"></use></svg></button>
       </div>
       <div class="sheet-body">
@@ -2132,7 +2159,7 @@
   <div class="overlay" (click)="closeGrowing()">
     <div class="sheet sheet-grow" (click)="$event.stopPropagation()">
       <div class="sheet-h">
-        <span><svg class="ico"><use href="#i-grow"></use></svg>{{ T().grow.title }}</span>
+        <span><svg class="ico"><use href="#i-grow"></use></svg>{{ T().grow.title }}<mlc-help class="tight" [topic]="'window/growing'" [label]="T().grow.title" /></span>
         <button type="button" class="btn ghost sm icon" [title]="T().grow.close" (click)="closeGrowing()"><svg class="ico"><use href="#i-x"></use></svg></button>
       </div>
       <div class="sheet-body">
@@ -2152,7 +2179,7 @@
   <div class="overlay" (click)="closeHybrids()">
     <div class="sheet sheet-hybrids" (click)="$event.stopPropagation()">
       <div class="sheet-h">
-        <span><svg class="ico"><use href="#i-dna"></use></svg>{{ T().hybrids.title }}</span>
+        <span><svg class="ico"><use href="#i-dna"></use></svg>{{ T().hybrids.title }}<mlc-help class="tight" [topic]="'window/hybrids'" [label]="T().hybrids.title" /></span>
         <button type="button" class="btn ghost sm icon hy-close" [title]="T().hybrids.close" (click)="closeHybrids()"><svg class="ico"><use href="#i-x"></use></svg></button>
       </div>
       <div class="sheet-body">
@@ -2169,14 +2196,14 @@
   <div class="overlay" (click)="closeData()">
     <div class="sheet sheet-data" (click)="$event.stopPropagation()">
       <div class="sheet-h">
-        <span><svg class="ico"><use href="#i-data"></use></svg>{{ T().data.title }}</span>
+        <span><svg class="ico"><use href="#i-data"></use></svg>{{ T().data.title }}<mlc-help class="tight" [topic]="dataset() === 'candles' ? 'window/candles' : 'window/data'" [label]="T().data.title" /></span>
         <button type="button" class="btn ghost sm icon" [title]="T().data.close" (click)="closeData()"><svg class="ico"><use href="#i-x"></use></svg></button>
       </div>
       <div class="sheet-body">
         @if (dataset() === 'text') {
           <div class="custom-ed text-ed">
             <div class="custom-hint">
-              {{ T().data.textHint }}
+              {{ T().data.textHint }}<mlc-help [topic]="'data/text'" [label]="T().data.title" />
             </div>
             <textarea
               class="textarea custom-ta text-ta"
@@ -2199,7 +2226,7 @@
             }
             <!-- Stage 29: how the text becomes tokens -->
             <div class="tok-pick">
-              <span class="f-label">{{ T().data.tokens }}</span>
+              <span class="f-label">{{ T().data.tokens }}<mlc-help [topic]="'data/text#tokenizer'" [label]="T().data.tokens" /></span>
               <div class="seg">
                 <button type="button" class="seg-btn tok-char" [class.on]="tokenizer() === 'char'" [title]="T().data.tokCharTitle"
                   (click)="setTokenizer('char')">{{ T().data.tokChar }}</button>
@@ -2208,7 +2235,7 @@
               </div>
               @if (tokenizer() === 'bpe') {
                 <label class="tok-size" [title]="T().data.bpeSizeTitle">
-                  {{ T().data.bpeSize }}
+                  {{ T().data.bpeSize }}<mlc-help [topic]="'data/text#bpe_vocab'" [label]="T().data.bpeSize" />
                   <select class="select bpe-size" (change)="setBpeVocab(+$any($event).target.value)">
                     @for (n of bpeSizes(); track n) {
                       <option [value]="n" [selected]="bpeVocab() === n">{{ n | number : undefined : loc() }}</option>
@@ -2302,7 +2329,7 @@
   <div class="overlay" (click)="closeExport()">
     <div class="sheet sheet-wide" (click)="$event.stopPropagation()">
       <div class="sheet-h">
-        <span><svg class="ico"><use href="#i-code"></use></svg>{{ T().exp.title }}</span>
+        <span><svg class="ico"><use href="#i-code"></use></svg>{{ T().exp.title }}<mlc-help class="tight" [topic]="'train/export'" [label]="T().exp.title" /></span>
         <span class="sheet-actions">
           <button type="button" class="btn sm" [disabled]="!exportCode()" (click)="copyCode()">
             <svg class="ico"><use [attr.href]="exportCopied() ? '#i-check' : '#i-copy'"></use></svg>{{ exportCopied() ? T().exp.copied : T().exp.copy }}
@@ -2331,7 +2358,7 @@
   <div class="overlay" (click)="cheatOpen.set(false)">
     <div class="sheet sheet-wide" (click)="$event.stopPropagation()">
       <div class="sheet-h">
-        <span><svg class="ico"><use href="#i-keyboard"></use></svg>{{ T().cheat.title }}</span>
+        <span><svg class="ico"><use href="#i-keyboard"></use></svg>{{ T().cheat.title }}<mlc-help class="tight" [topic]="'canvas/shortcuts'" [label]="T().cheat.title" /></span>
         <button type="button" class="btn ghost sm icon" [title]="T().view.close" (click)="cheatOpen.set(false)">
           <svg class="ico"><use href="#i-x"></use></svg>
         </button>
@@ -2364,12 +2391,12 @@
   <div class="overlay" (click)="closeProjects()">
     <div class="sheet sheet-wide" (click)="$event.stopPropagation()">
       <div class="sheet-h">
-        <span><svg class="ico"><use href="#i-open"></use></svg>{{ T().proj.title }}</span>
+        <span><svg class="ico"><use href="#i-open"></use></svg>{{ T().proj.title }}<mlc-help class="tight" [topic]="'canvas/projects'" [label]="T().proj.title" /></span>
         <button type="button" class="btn ghost sm icon" [title]="T().data.close" (click)="closeProjects()"><svg class="ico"><use href="#i-x"></use></svg></button>
       </div>
       <div class="sheet-body projects">
         <section class="pj-current">
-          <label class="f-label" for="pj-name">{{ T().proj.name }}</label>
+          <label class="f-label" for="pj-name">{{ T().proj.name }}<mlc-help [topic]="'canvas/projects#name'" [label]="T().proj.name" /></label>
           <input
             id="pj-name"
             class="input pj-input"
@@ -2377,7 +2404,7 @@
             [value]="projectName()"
             (input)="projectName.set($any($event).target.value)"
           />
-          <label class="f-label pj-label" for="pj-desc">{{ T().proj.description }}</label>
+          <label class="f-label pj-label" for="pj-desc">{{ T().proj.description }}<mlc-help [topic]="'canvas/projects#description'" [label]="T().proj.description" /></label>
           <textarea
             id="pj-desc"
             class="textarea pj-input"

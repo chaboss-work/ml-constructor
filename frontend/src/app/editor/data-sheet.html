@@ -69,11 +69,11 @@
         <div class="ds-colpanel">
           <b>{{ T().table.column(col.name) }}</b>
           <label>
-            {{ T().table.colName }}
+            {{ T().table.colName }}<mlc-help [topic]="'window/data#column'" [label]="T().table.colName" />
             <input class="input sm ds-col-name" [value]="col.name" (change)="renameCol($any($event).target.value)" />
           </label>
           <label>
-            {{ T().table.colType }}
+            {{ T().table.colType }}<mlc-help [topic]="'window/data#column_type'" [label]="T().table.colType" />
             <select class="select sm ds-col-type" (change)="setColType($any($event).target.value)">
               @for (ty of EDIT_TYPES; track ty) {
                 <option [value]="ty" [selected]="ty === col.type">{{ T().table.type[ty] }}</option>
@@ -103,6 +103,7 @@
           <button type="button" class="seg-btn ds-view" [class.on]="shownView() === v" (click)="setView(v)">{{ viewName(v) }}</button>
         }
       </div>
+      <mlc-help [topic]="'window/data#views'" [label]="T().table.views" />
       @if (canSearch()) {
         <input
           class="input sm ds-search"
@@ -113,6 +114,7 @@
           (input)="setSearch($any($event).target.value)"
         />
       }
+      <mlc-help [topic]="'window/data#filters'" [label]="T().table.partAll" />
       <select class="select sm ds-part-pick" (change)="setPart($any($event).target.value)">
         <option value="" [selected]="part() === null">{{ T().table.partAll }}</option>
         <option value="0" [selected]="part() === 0">{{ T().data.partTrain }}</option>
@@ -167,7 +169,7 @@
     }
 
     <div class="ds-split" [title]="T().table.splitTitle">
-      <span class="ds-split-l">{{ T().table.split }}</span>
+      <span class="ds-split-l">{{ T().table.split }}<mlc-help [topic]="'window/data#split'" [label]="T().table.split" /></span>
       @if (splitKnown()) {
         <div class="ds-split-bar">
           @for (p of [0, 1, 2]; track p) {
@@ -301,7 +303,7 @@
           (dragleave)="onDragLeave('none')"
           (drop)="onDrop($event, 'none')"
         >
-          <div class="wr-h">{{ T().wiring.columns }}</div>
+          <div class="wr-h">{{ T().wiring.columns }}<mlc-help [topic]="'window/data#wiring'" [label]="T().wiring.columns" /></div>
           <div class="f-help">{{ T().wiring.columnsHint }}</div>
           @for (c of unwired(); track c.name) {
             <div class="wr-chip" draggable="true" [title]="T().wiring.drag" (dragstart)="onDragStart($event, c.name)">
@@ -324,7 +326,7 @@
             (drop)="onDrop($event, 'input')"
           >
             <div class="wr-h">
-              {{ T().wiring.input(net()?.inputId ?? 'Input') }}
+              {{ T().wiring.input(net()?.inputId ?? 'Input') }}<mlc-help [topic]="'window/data#input'" [label]="T().wiring.input(net()?.inputId ?? 'Input')" />
               <span class="wr-width" [class.bad]="net()?.inputWidth != null && (summary()?.features?.length ?? 0) !== net()!.inputWidth">
                 {{ T().wiring.width(summary()?.features?.length ?? 0, net()?.inputWidth != null ? '' + net()!.inputWidth : '') }}
               </span>
@@ -362,7 +364,7 @@
                   @if (ty === 'number') {
                     <label class="wr-log" [title]="T().wiring.logTitle">
                       <input type="checkbox" [checked]="!!mc.log" (change)="setWire(mc.column, { log: $any($event).target.checked })" />
-                      {{ T().wiring.log }}
+                      {{ T().wiring.log }}<mlc-help [topic]="'window/data#log'" [label]="T().wiring.log" />
                     </label>
                   }
                 }
@@ -382,7 +384,7 @@
             (dragleave)="onDragLeave('target')"
             (drop)="onDrop($event, 'target')"
           >
-            <div class="wr-h">{{ T().wiring.target }}</div>
+            <div class="wr-h">{{ T().wiring.target }}<mlc-help [topic]="'window/data#target'" [label]="T().wiring.target" /></div>
             @if (wiring().target; as tg) {
               <div class="wr-row wr-target-row" draggable="true" [title]="T().wiring.drag" (dragstart)="onDragStart($event, tg)">
                 <span class="wr-name">{{ tg }}</span>
@@ -396,7 +398,7 @@
               </div>
               <div class="wr-task">
                 <label>
-                  {{ T().wiring.task }}
+                  {{ T().wiring.task }}<mlc-help [topic]="'window/data#task'" [label]="T().wiring.task" />
                   <select class="select sm wr-task-pick" (change)="setTask($any($event).target.value)">
                     @for (k of TASKS; track k) {
                       <option [value]="k" [selected]="(wiring().task ?? 'auto') === k">{{ T().wiring.tasks[k] }}</option>
@@ -405,7 +407,7 @@
                 </label>
                 @if (summary()?.task === 'regression') {
                   <label>
-                    {{ T().wiring.loss }}
+                    {{ T().wiring.loss }}<mlc-help [topic]="'window/data#loss'" [label]="T().wiring.loss" />
                     <select class="select sm wr-loss" (change)="setLoss($any($event).target.value)">
                       @for (l of LOSSES; track l) {
                         <option [value]="l" [selected]="(wiring().loss ?? 'mse') === l">{{ T().wiring.losses[l] }}</option>
@@ -463,7 +465,7 @@
     @case ('chart') {
       <div class="ds-chart-tools">
         <label>
-          {{ T().table.chartY }}
+          {{ T().table.chartY }}<mlc-help [topic]="'window/data#chart'" [label]="T().table.chartY" />
           <select class="select sm ds-chart-y" (change)="setChartY($any($event).target.value)">
             @for (col of numberCols(); track col.j) {
               <option [value]="col.j" [selected]="col.j === yCol()">{{ col.name }}</option>
@@ -471,7 +473,7 @@
           </select>
         </label>
         <label>
-          {{ T().table.chartX }}
+          {{ T().table.chartX }}<mlc-help [topic]="'window/data#chart'" [label]="T().table.chartX" />
           <select class="select sm ds-chart-x" (change)="setChartX($any($event).target.value)">
             <option value="" [selected]="xCol() === null">{{ T().table.rowNumber }}</option>
             @for (col of axisCols(); track col.j) {

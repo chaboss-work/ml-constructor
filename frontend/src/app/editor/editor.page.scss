@@ -404,3 +404,32 @@
   color: var(--text-3);
   font-size: var(--fs-sm);
 }
+
+// ------------------------------------------------------------------ Stage 37: the editor or the manual
+.tab-seg {
+  flex: 0 0 auto;
+}
+.tab-seg button {
+  padding: 0 10px;
+}
+.tab-seg .ico {
+  width: 15px;
+  height: 15px;
+}
+.hidden-tab {
+  display: none !important;
+}
+// a window of the editor (or a card) belongs to the editor: hidden with it while the manual is open, back as it was
+:host(.on-manual) .overlay,
+:host(.on-manual) .hint-card {
+  display: none !important;
+}
+.topbar.manual-on .tb-file,
+.topbar.manual-on .tb-grow,
+.topbar.manual-on .tb-run {
+  display: none;
+}
+.manual-loading {
+  padding: var(--sp-5);
+  color: var(--text-3);
+}

@@ -92,6 +92,7 @@ import {
   wiringSummary,
 } from '../core/mapping';
 import { PictureCanvas } from './pictures';
+import { HelpLink } from './help-link';
 
 export type SheetView = 'table' | 'wiring' | 'grid' | 'chart' | 'columns';
 /** Stage 28 — where a dragged column is dropped: the Input (before `at`), the target, or left out */
@@ -132,7 +133,7 @@ const range = (a: number, b: number) => Array.from({ length: Math.max(0, b - a) 
 @Component({
   selector: 'mlc-data-sheet',
   standalone: true,
-  imports: [PictureCanvas],
+  imports: [PictureCanvas, HelpLink],
   templateUrl: './data-sheet.html',
   styleUrls: ['./data-sheet.scss', './data-sheet-wiring.scss'],
 })

@@ -49,6 +49,7 @@ import {
   type KnobValue,
 } from '../core/hybrids';
 import type { Dict } from '../core/i18n';
+import { HelpLink } from './help-link';
 
 /** the charts' drawing size (stretched to the window's width) */
 const CW = 600;
@@ -98,6 +99,7 @@ export interface HybridCard {
 @Component({
   selector: 'mlc-hybrids-panel',
   standalone: true,
+  imports: [HelpLink],
   templateUrl: './hybrids-panel.html',
   styleUrls: ['./hybrids-panel.scss'],
 })

@@ -123,9 +123,10 @@ describe('the language', () => {
 
 describe("the page's template", () => {
   // the page and, since Stage 27, the data table it opens (Stage 30: and the candles' panel; Stage 33: the growing network;
-  // Stage 35: Hybrids)
+  // Stage 35: Hybrids; Stage 37: the manual tab)
   const html = (read('app/editor/editor.page.html') + read('app/editor/data-sheet.html') + read('app/editor/candle-panel.html') +
-    read('app/editor/formula-editor.html') + read('app/editor/growing-panel.html') + read('app/editor/hybrids-panel.html'))
+    read('app/editor/formula-editor.html') + read('app/editor/growing-panel.html') + read('app/editor/hybrids-panel.html') +
+    read('app/editor/manual-view.html'))
     .replace(/<symbol[\s\S]*?<\/symbol>/g, '')
     .replace(/<!--[\s\S]*?-->/g, '');
 
@@ -134,7 +135,7 @@ describe("the page's template", () => {
     let out = src.replace(/="[^"]*"/g, '=""').replace(/\{\{[\s\S]*?\}\}/g, ' ');
     let res = '';
     for (let i = 0; i < out.length; i++) {
-      const m = /^@(else if|if|for|switch|case)\s*\(/.exec(out.slice(i, i + 12));
+      const m = /^@(else if|if|for|switch|case|defer)\s*\(/.exec(out.slice(i, i + 12));
       if (m) {
         let depth = 0;
         let j = i + m[0].length - 1;
@@ -153,7 +154,7 @@ describe("the page's template", () => {
       }
       res += out[i];
     }
-    out = res.replace(/@(else|empty|default)\b/g, ' ').replace(/[{}]/g, ' ');
+    out = res.replace(/@(else|empty|default|loading|placeholder|error)\b/g, ' ').replace(/[{}]/g, ' ');
     return out;
   }
   /** the words a template may hold as they are: names, keys, units */

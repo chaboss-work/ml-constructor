@@ -1,0 +1,216 @@
+<!-- Stage 37: the manual tab -->
+<div class="manual">
+  <!-- ===================== contents and search ===================== -->
+  <aside class="m-side">
+    <label class="search m-search">
+      <svg class="ico"><use href="#i-search"></use></svg>
+      <input class="input" type="search" [placeholder]="T().manual.searchPh" [attr.aria-label]="T().manual.search"
+        [value]="query()" (input)="query.set($any($event).target.value ?? '')" />
+    </label>
+    @if (hits(); as hs) {
+      <div class="m-hits" role="list">
+        @for (h of hs; track h.topic.id) {
+          <a class="m-hit" role="listitem" [href]="linkHref(h.topic.id + (h.anchor ? '#' + h.anchor : ''))"
+            (click)="follow($event, h.topic.id + (h.anchor ? '#' + h.anchor : ''))">
+            <span class="m-hit-t">{{ h.topic.title }}</span>
+            <span class="m-hit-g">{{ groupTitle(h.topic.group) }}</span>
+            <span class="m-hit-s">{{ h.snippet || h.topic.summary }}</span>
+          </a>
+        } @empty {
+          <div class="m-empty">{{ T().manual.nothingFound }}</div>
+        }
+      </div>
+    } @else {
+      <nav class="m-toc" [attr.aria-label]="T().manual.contents">
+        @for (g of groups(); track g.key) {
+          <button type="button" class="m-group" [attr.aria-expanded]="openGroups().has(g.key)" (click)="toggleGroup(g.key)">
+            <svg class="ico chev" [class.open]="openGroups().has(g.key)"><use href="#i-chev"></use></svg>
+            <span class="m-group-t">{{ g.title }}</span>
+            <span class="m-group-n">{{ g.topics.length }}</span>
+          </button>
+          @if (openGroups().has(g.key)) {
+            @for (t of g.topics; track t.id) {
+              <a class="m-toc-item" [class.on]="topic()?.id === t.id" [href]="linkHref(t.id)" (click)="follow($event, t.id)"
+                [title]="t.summary">{{ t.title }}</a>
+            }
+          }
+        }
+      </nav>
+    }
+  </aside>
+
+  <!-- ===================== the topic ===================== -->
+  <main class="m-main" #main>
+    @if (error()) {
+      <div class="callout err m-err">{{ error() }}</div>
+    } @else if (!manual()) {
+      <div class="m-loading">{{ T().manual.loading }}</div>
+    } @else if (topic(); as t) {
+      <article class="m-topic">
+        <div class="m-top">
+          <button type="button" class="btn ghost sm m-back" [disabled]="!canGoBack()" (click)="back()" [title]="T().manual.backTitle">
+            <svg class="ico flip"><use href="#i-chev"></use></svg>{{ T().manual.back }}
+          </button>
+          <span class="m-crumb">{{ groupTitle(t.group) }}</span>
+        </div>
+        <h1 class="m-title">{{ t.title }}</h1>
+        <p class="m-summary">{{ t.summary }}</p>
+        @if (t.kind === 'component') {
+          <nav class="m-jumps" [attr.aria-label]="T().manual.onThisPage">
+            @for (p of parts(t); track p.key) {
+              <button type="button" class="chip" (click)="partJump(p.key)">{{ partShort(p) }}</button>
+            }
+          </nav>
+          @let fields = fieldAnchors(t);
+          @if (fields.length) {
+            <nav class="m-fields" [attr.aria-label]="T().manual.fields">
+              <span class="m-fields-h">{{ T().manual.fields }}:</span>
+              @for (f of fields; track f.id) {
+                <a class="m-field" [href]="linkHref('#' + f.id)" (click)="follow($event, '#' + f.id)">{{ f.text }}</a>
+              }
+            </nav>
+          }
+        }
+
+        @for (p of parts(t); track p.key + p.title) {
+          <section class="m-part" [id]="'m-part-' + p.key">
+            <h2>{{ p.title }}</h2>
+            @for (b of p.blocks; track $index; let bi = $index) {
+              @switch (b.t) {
+                @case ('p') {
+                  <p><ng-container *ngTemplateOutlet="inl; context: { $implicit: blk(b, 'p').c }"></ng-container></p>
+                }
+                @case ('h') {
+                  @let h = blk(b, 'h');
+                  @if (h.level === 3) {
+                    <h3 [id]="h.id ? 'm-' + h.id : null" [class.flash]="h.id && flash() === h.id" [class.m-fieldh]="isFieldHeading(b)">
+                      <ng-container *ngTemplateOutlet="inl; context: { $implicit: h.c }"></ng-container>
+                    </h3>
+                  } @else {
+                    <h4 [id]="h.id ? 'm-' + h.id : null" [class.flash]="h.id && flash() === h.id">
+                      <ng-container *ngTemplateOutlet="inl; context: { $implicit: h.c }"></ng-container>
+                    </h4>
+                  }
+                }
+                @case ('ul') {
+                  <ul>
+                    @for (it of items(b); track $index) {
+                      <li><ng-container *ngTemplateOutlet="inl; context: { $implicit: it }"></ng-container></li>
+                    }
+                  </ul>
+                }
+                @case ('ol') {
+                  <ol>
+                    @for (it of items(b); track $index) {
+                      <li><ng-container *ngTemplateOutlet="inl; context: { $implicit: it }"></ng-container></li>
+                    }
+                  </ol>
+                }
+                @case ('note') {
+                  <div class="m-note"><ng-container *ngTemplateOutlet="inl; context: { $implicit: blk(b, 'note').c }"></ng-container></div>
+                }
+                @case ('code') {
+                  <pre class="m-code" [attr.data-lang]="blk(b, 'code').lang || null"><code>{{ blk(b, 'code').text }}</code></pre>
+                }
+                @case ('table') {
+                  @let tb = blk(b, 'table');
+                  <div class="m-table-wrap">
+                    <table class="m-table">
+                      <thead>
+                        <tr>
+                          @for (c of tb.head; track $index) {
+                            <th><ng-container *ngTemplateOutlet="inl; context: { $implicit: c }"></ng-container></th>
+                          }
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (r of tb.rows; track $index) {
+                          <tr>
+                            @for (c of r; track $index) {
+                              <td><ng-container *ngTemplateOutlet="inl; context: { $implicit: c }"></ng-container></td>
+                            }
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                }
+                @case ('graph') {
+                  @let g = blk(b, 'graph').graph;
+                  <div class="m-example">
+                    <div class="m-ex-h">
+                      <svg class="ico"><use href="#i-wire"></use></svg>{{ T().manual.exampleNet }}
+                    </div>
+                    <div class="m-ex-chain" [class.branchy]="!isChain(g)">
+                      @for (n of nodesInOrder(g); track n.id; let last = $last) {
+                        <span class="m-node">
+                          <span class="m-node-id">{{ n.id }}</span>
+                          <b class="m-node-type">{{ n.type }}</b>
+                          @if (paramsText(n)) {
+                            <span class="m-node-p">{{ paramsText(n) }}</span>
+                          }
+                        </span>
+                        @if (!last && isChain(g)) {
+                          <span class="m-arrow" aria-hidden="true">→</span>
+                        }
+                      }
+                    </div>
+                    @if (!isChain(g)) {
+                      <div class="m-ex-edges"><span>{{ T().manual.exampleEdges }}:</span> {{ edgesText(g) }}</div>
+                    }
+                    <div class="m-ex-foot">
+                      @if (g.expect; as ex) {
+                        <span class="m-ex-facts">
+                          @if (ex.params !== undefined) {
+                            <span>{{ T().manual.exampleParams(num(ex.params)) }}</span>
+                          }
+                          @if (ex.out) {
+                            <span>{{ T().manual.exampleOut(shape(ex.out)) }}</span>
+                          }
+                        </span>
+                      }
+                      <button type="button" class="btn primary sm m-ex-open" [title]="T().manual.openExampleTitle"
+                        (click)="open(g, exampleTitle(t, p, bi))">
+                        <svg class="ico"><use href="#i-open"></use></svg>{{ T().manual.openExample }}
+                      </button>
+                    </div>
+                  </div>
+                }
+              }
+            }
+          </section>
+        }
+
+        <nav class="m-pager">
+          @if (neighbours().prev; as pv) {
+            <a class="m-pg prev" [href]="linkHref(pv.id)" (click)="follow($event, pv.id)">
+              <span class="m-pg-dir">← {{ T().manual.prev }}</span><span class="m-pg-t">{{ pv.title }}</span>
+            </a>
+          } @else {
+            <span></span>
+          }
+          @if (neighbours().next; as nx) {
+            <a class="m-pg next" [href]="linkHref(nx.id)" (click)="follow($event, nx.id)">
+              <span class="m-pg-dir">{{ T().manual.next }} →</span><span class="m-pg-t">{{ nx.title }}</span>
+            </a>
+          }
+        </nav>
+      </article>
+    }
+  </main>
+</div>
+
+<!-- inline markup: text, `code`, **bold**, *italic*, [links] -->
+<ng-template #inl let-c>
+  @for (x of c; track $index) {
+    @switch (kind(x)) {
+      @case ('s') {{{ str(x) }}}
+      @case ('code') {<code class="m-ic">{{ code(x) }}</code>}
+      @case ('b') {<b><ng-container *ngTemplateOutlet="inl; context: { $implicit: kids(x) }"></ng-container></b>}
+      @case ('i') {<i><ng-container *ngTemplateOutlet="inl; context: { $implicit: kids(x) }"></ng-container></i>}
+      @case ('link') {<a class="m-link" [class.ext]="isExternal(link(x))" [href]="linkHref(link(x))"
+          [attr.target]="isExternal(link(x)) ? '_blank' : null" [attr.rel]="isExternal(link(x)) ? 'noopener noreferrer' : null"
+          (click)="follow($event, link(x))"><ng-container *ngTemplateOutlet="inl; context: { $implicit: kids(x) }"></ng-container></a>}
+    }
+  }
+</ng-template>

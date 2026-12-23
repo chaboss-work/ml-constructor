@@ -134,6 +134,9 @@ import {
   toProjectFile,
 } from '../core/project';
 import { applyFixOps, textParts } from '../core/fixes';
+import { ManualNav } from '../core/manual/manual-nav';
+import { HelpLink } from './help-link';
+import { ManualView, type ManualExample } from './manual-view';
 import {
   AlignMode,
   Fragment,
@@ -405,13 +408,18 @@ export function fitNote(o: ConnectionOptions): { text: string; kind: 'ok' | 'ada
   return { kind: 'bad', text: o.problem || d.msg.nothingFits };
 }
 
+/** Stage 37 — the datasets that have a topic of their own in the manual */
+const MANUAL_DATASETS = new Set(['blobs', 'shells', 'tokens', 'text', 'custom', 'candles', 'mnist', 'cifar10']);
+
 @Component({
   selector: 'app-editor',
   standalone: true,
   // Stage 22: the design system replaces Ionic's widgets (tokens: src/theme/tokens.css,
   // shared components: src/styles.scss) — the page is plain, themable HTML.
-  imports: [CommonModule, DataSheet, CandlePanel, FormulaEditor, GrowingPanel, HybridsPanel],
+  imports: [CommonModule, DataSheet, CandlePanel, FormulaEditor, GrowingPanel, HybridsPanel, HelpLink, ManualView],
   templateUrl: './editor.page.html',
+  // Stage 37: while the manual is open the editor's windows hide with it (editor.page.scss), back as they were
+  host: { '[class.on-manual]': "manualNav.tab() === 'manual'" },
   styleUrls: [
     './editor.page.scss',
     './canvas.scss',
@@ -444,6 +452,14 @@ export class EditorPage {
   readonly LANG_NAMES: Record<Lang, string> = { en: 'English', ru: 'Русский' };
   lang = signal<Lang>(startLang(this.themeEnv.store));
   T = computed(() => dictOf(this.lang()));
+  // ---- Stage 37: the manual tab; the "?" next to every field opens it at that field ----
+  readonly manualNav = inject(ManualNav);
+  /** the manual is kept once it has been opened (its place and its search stay) */
+  readonly manualOpened = signal(false);
+  private manualSync = effect(() => {
+    this.manualNav.lang.set(this.lang());
+    if (this.manualNav.tab() === 'manual') this.manualOpened.set(true);
+  });
   /** numbers and dates as the language writes them */
   loc = computed(() => (this.lang() === 'ru' ? 'ru' : 'en-US'));
   themeMode = signal<ThemeMode>(loadMode(this.themeEnv));
@@ -2009,7 +2025,7 @@ export class EditorPage {
   @HostListener('document:copy', ['$event'])
   @HostListener('document:cut', ['$event'])
   onClipboardEvent(ev: ClipboardEvent): void {
-    if (!this.clipboardJustSet || !this.clipboard || this.isTyping(ev.target)) return;
+    if (!this.clipboardJustSet || !this.clipboard || this.isTyping(ev.target) || this.onManual()) return;
     ev.clipboardData?.setData('text/plain', this.clipboardText);
     ev.preventDefault();
   }
@@ -2018,7 +2034,7 @@ export class EditorPage {
    * another tab, so its nodes win; with no nodes there, what was copied here is pasted. */
   @HostListener('document:paste', ['$event'])
   onPasteEvent(ev: ClipboardEvent): void {
-    if (this.isTyping(ev.target) || this.anySheetOpen()) return;
+    if (this.isTyping(ev.target) || this.anySheetOpen() || this.onManual()) return;
     this.pasteHandled = true;
     const text = ev.clipboardData?.getData('text/plain') ?? '';
     const f = text === this.clipboardText ? this.clipboard : parseFragment(text);
@@ -2396,6 +2412,11 @@ export class EditorPage {
         el.isContentEditable ||
         !!el.closest?.('ion-input, ion-searchbar, ion-textarea, ion-select'))
     );
+  }
+
+  /** Stage 37: the manual tab is in front — the canvas, its keys and its windows are put aside. */
+  private onManual(): boolean {
+    return this.manualNav.tab() === 'manual';
   }
 
   private anySheetOpen(): boolean {
@@ -3546,6 +3567,25 @@ export class EditorPage {
     const raw = params['rules'];
     const rules = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
     return defs.map((def) => ({ def, value: typeof rules[def.key] === 'number' ? (rules[def.key] as number) : def.value }));
+  }
+
+  // ---- Stage 37: where each field's "?" leads ----
+  /** A layer's setting: the layer's topic at that setting (an inner layer of a Repeat block: that layer's). */
+  paramTopic(nodeId: string, inner: number | null, p: ParamDef): string {
+    const n = this.nodes().find((x) => x.id === nodeId);
+    const type = inner != null && n && n.id === this.selectedId() ? (this.blockLayers()[inner]?.type ?? n.type) : n?.type;
+    return `layer/${type ?? ''}#${p.name}`;
+  }
+
+  /** The dataset field: the chosen dataset's own topic (an unknown one: the field's). */
+  readonly datasetTopic = computed(() => {
+    const id = this.dataset();
+    return MANUAL_DATASETS.has(id) ? `data/${id}` : 'train/dataset';
+  });
+
+  /** A growth rule of a growing network: its algorithm's topic, at the rule. */
+  growRuleTopic(params: Record<string, unknown>, key: string): string {
+    return `grow/${String(params['algorithm'] ?? 'gng')}#${key}`;
   }
 
   /** Stage 34 — one growth rule changed, kept in its range (the field shows what was kept). */
@@ -4843,6 +4883,39 @@ export class EditorPage {
     });
   }
 
+  /** Stage 37 — an example's network from the manual, opened as a new project (asks first, as a template does). */
+  openManualExample(ex: ManualExample): void {
+    if (this.busy() || !this.confirmDiscard()) return;
+    const g = ex.graph;
+    const settings = new Map((g.edge_settings ?? []).map((st) => [`${st.source}->${st.target}`, st]));
+    const t = (g.train ?? {}) as Record<string, unknown>;
+    // a new project's settings with the example's own on top: what the manual describes, whatever was set before
+    const train = { ...this.blankSnapshot().train } as Record<string, unknown>;
+    const trainExtra: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(t)) (UI_TRAIN_KEYS.includes(k) ? train : trainExtra)[k] = v;
+    this.manualNav.close();
+    this.runError.set(null);
+    this.proposals.set([]);
+    this.startFresh({
+      name: ex.title,
+      description: '',
+      createdAt: null,
+      nodes: layoutGraph(
+        g.nodes.map((n) => ({ id: n.id, type: n.type, params: { ...(n.params ?? {}) } })),
+        g.edges,
+      ),
+      edges: g.edges.map(([source, target]) => {
+        const st = settings.get(`${source}->${target}`);
+        return st ? { source, target, transform: st.transform, params: { ...(st.params ?? {}) } } : { source, target };
+      }),
+      train: train as EditorSnapshot['train'],
+      trainExtra,
+      table: this.customTable(),
+      view: { pan_x: 48, pan_y: 24, zoom: 0.8 },
+    });
+    this.showNotice('info', this.T().manual.openedExample(ex.title));
+  }
+
   // ------------------------------------------------ projects (Stage 13)
   openProjects(): void {
     this.localProjects.set(this.store.list());
@@ -5084,6 +5157,7 @@ export class EditorPage {
   onKeyDown(ev: KeyboardEvent): void {
     const sc = matchShortcut(ev);
     if (!sc) return;
+    if (this.onManual() && sc.action !== 'save') return; // the canvas is hidden: its keys would act unseen
     if (this.isTyping(ev.target) && !worksWhileTyping(sc.action)) return;
     if (sc.action === 'save') {
       ev.preventDefault();

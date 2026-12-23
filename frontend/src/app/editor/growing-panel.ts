@@ -58,6 +58,7 @@ import {
   type GrowSource,
 } from '../core/growing';
 import type { Dict } from '../core/i18n';
+import { HelpLink } from './help-link';
 
 /** the picture's side */
 export const SIZE = 520;
@@ -85,7 +86,7 @@ function download(name: string, text: string): void {
 @Component({
   selector: 'mlc-growing-panel',
   standalone: true,
-  imports: [DecimalPipe],
+  imports: [DecimalPipe, HelpLink],
   templateUrl: './growing-panel.html',
   styleUrls: ['./growing-panel.scss'],
 })

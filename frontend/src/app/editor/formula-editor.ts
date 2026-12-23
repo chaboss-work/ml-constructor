@@ -37,6 +37,7 @@ import {
 } from '../core/formula';
 import type { FormulaCoeff, FormulaWeight, LayerInfo } from '../core/graph.models';
 import type { Dict } from '../core/i18n';
+import { HelpLink } from './help-link';
 
 /** What the editor opens with, and what it gives back. */
 export interface FormulaDraft {
@@ -100,7 +101,7 @@ export const WEIGHT_PRESETS: readonly { key: 'linear' | 'gate' | 'poly' | 'norm'
 @Component({
   selector: 'mlc-formula-editor',
   standalone: true,
-  imports: [DecimalPipe],
+  imports: [DecimalPipe, HelpLink],
   templateUrl: './formula-editor.html',
   styleUrls: ['./formula-editor.scss'],
 })

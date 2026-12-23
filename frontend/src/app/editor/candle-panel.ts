@@ -36,6 +36,7 @@ import type { CandleFeature, CandleInfo, CandlePredictions, CandleSettings } fro
 import type { Dict } from '../core/i18n';
 import type { NetInfo } from '../core/mapping';
 import type { GraphFix } from './data-sheet';
+import { HelpLink } from './help-link';
 
 /** the chart's own units: its width and height (it is stretched to the window) */
 const W = 900;
@@ -45,7 +46,7 @@ const PART_KEYS = ['train', 'val', 'test', 'gap'] as const;
 @Component({
   selector: 'mlc-candle-panel',
   standalone: true,
-  imports: [DecimalPipe],
+  imports: [DecimalPipe, HelpLink],
   templateUrl: './candle-panel.html',
   styleUrls: ['./candle-panel.scss'],
 })

@@ -53,7 +53,7 @@ How many numbers each cell holds. 1,024 by default, as in TripoSR, at least 1.
 ## Limits
 
 - **An input is needed but not read.** Any shape will do. With no connection coming in, the build stops with the error "expects an input but has none".
-- **Both settings are whole numbers of at least 1.** The build refuses a smaller value ("size must be at least 1, got 0"), and the editor offers to set it to 1.
+- **Both settings are whole numbers of at least 1.** The build refuses a smaller value ("TriplaneTokens “…”: “Cells per side” must be at least 1, got 0"), and the editor offers the default value or 1.
 - **There are always three planes, and they are square.** You cannot give the axes different numbers of cells.
 - **One triplane for every example.** Each example of the batch gets the same copy. The triplane only becomes different for different pictures after the layer that reads the picture — the Triplane transformer.
 - **Size.** It has 3·size²·channels parameters: 3,145,728 with the default settings, over three million for one layer. A network of more than 25 million parameters is neither trained nor run on this server; you can only build it and look at it.

@@ -45,7 +45,7 @@ Neighbouring steps of the slider differ by 1.5–2.5 times, so moving along them
 
 ## Limits
 
-- **The rate must be above 0.** The server has no upper limit. The slider goes up to 1, and larger values can be typed into the number box.
+- **The rate must be above 0.** The server has no upper limit. The slider goes up to 1, and larger values can be typed into the number box — from 0.000001 to 10. The box keeps the rate within these limits: when you leave it, it sets the nearest limit.
 - **The warning does not block training.** "An unusual learning rate" is advice: training with such a rate still starts.
 - **A breakdown stops training.** If the loss or a gradient stops being a finite number, training stops at that step and keeps the weights of the step before. The outcome then says: "Training broke down at step N: the numbers grew too large to count (the loss or a gradient became infinite), so it stopped there and kept the weights of the step before. Lower the learning rate — try a tenth of it."
 - **One rate for the whole run.** A classifier trains at the same rate from the first step to the last. The exception is networks that reconstruct or draw pictures: their rate glides down to a tenth by the end of the run (see below).

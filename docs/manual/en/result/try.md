@@ -59,7 +59,6 @@ Pick a run, and the same example goes to both networks. Their answers stand in t
 - **It needs the version with a server.** In [the online version](start/static-site) the network trains in [Google Colab](train/colab), and the editor has no Try it box.
 - **Only networks that pick a class or predict a number.** Networks on [text](data/text) and [tokens](data/tokens) have a "Write with your model" box instead. Networks that draw have "Draw with your model". [Candles](data/candles) have a "Show on the candle chart" button.
 - **The network has no "I don't know".** The probabilities always add up to 100 %, and one class is always the likeliest, even for an example nothing like the training data.
-- **The caption of a row of numbers** counts only the first number of the Input's shape. For an Input of [2, 3] it says "A row of 2 numbers", while the network expects 6. For an Input with several dimensions, multiply all the numbers of its shape.
 - **An uploaded picture** is shrunk to 128 points along its longer side before it is sent. The server takes pictures of at most 512 points a side.
 - **A category in a table row** must be one the training table had. An unknown value is an error that lists the known ones.
 - **You can compare with the last five runs.** The page remembers the last six, the current one included, and a reload starts the list afresh. Runs on text and tokens are left out of the list.

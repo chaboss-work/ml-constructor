@@ -48,7 +48,7 @@ How much of space the planes cover. 0.87 by default, as in TripoSR, at least 0.
 ## Limits
 
 - **Exactly two inputs, in the order `triplane` → `points`.** The editor will not let you draw a third connection. If only one is connected, the build stops with the hint "Connect them in this order: triplane → points".
-- **The planes have four axes (3, C, H, W), and the first is exactly 3.** With another number of planes the build stops: "must hold 3 planes". The planes need not be square: H and W may differ.
+- **The planes have four axes (3, C, H, W), and the first is exactly 3.** With another number of planes the build stops: "its input “triplane” must hold 3 planes, got 2". The planes need not be square: H and W may differ.
 - **The points are (N, 3), with any N.** If there are not three coordinates, the build stops: "each point needs 3 coordinates (x, y, z), got 2".
 - **The output is (N, 3·C).** First the C features from the xy plane, then the C from xz, then the C from yz.
 - **No parameters.** But the output holds N·3·C numbers per example: for 4,096 points and 40 features that is 4,096 rows of 120 numbers.

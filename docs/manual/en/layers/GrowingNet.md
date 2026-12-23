@@ -104,7 +104,7 @@ If there are at least as many growth epochs as [training epochs](train/epochs), 
 
 ### Growth rules (rules) {#rules}
 
-The numbers that tune the algorithm's rules. In the inspector, under this field, the rules of the chosen algorithm are listed: a symbol, a name and a number. Each rule has its own "?" button that leads to the algorithm's section. A rule you have not changed keeps its starting value. The field itself brings a number outside the allowed range back into it.
+The numbers that tune the algorithm's rules. In the inspector, under this field, the rules of the chosen algorithm are listed: a symbol, a name and a number. Each rule has its own "?" button that leads to the algorithm's section. A rule you have not changed keeps its starting value. The field itself brings a number outside the allowed range back into it. If such a number comes from a project file, the check stops the build, for example: "growing network “grow”: Winner's step must be from 0 to 1, not 1.5", with the fix "Set “Winner's step” to 0.2 (the default)".
 
 | Algorithm | Rule | Starting value | Range |
 |---|---|---|---|

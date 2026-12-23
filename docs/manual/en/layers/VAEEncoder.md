@@ -61,7 +61,7 @@ Into how many groups each GroupNorm inside the layer splits the channels. GroupN
 
 What the output latent is multiplied by. The default is 0.18215: Stable Diffusion does this so that the latent's numbers are about as large as diffusion noise. As the field's hint says, the decoder divides by the same number before it starts.
 
-When the encoder and the decoder follow each other with the same scale, the multiplication and the division cancel and the value changes nothing. When the latent goes on into [VAE sampling](layer/Reparameterize), or into a diffusion model you train from scratch, 1 is handy: the latent leaves unchanged. The build does not check this value; 0 makes the latent all zeros.
+When the encoder and the decoder follow each other with the same scale, the multiplication and the division cancel and the value changes nothing. When the latent goes on into [VAE sampling](layer/Reparameterize), or into a diffusion model you train from scratch, 1 is handy: the latent leaves unchanged. The smallest value is 0.001, and the check lets no smaller one through: the decoder divides by this number, and 0 would make the latent all zeros.
 
 ## Limits
 

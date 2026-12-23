@@ -40,7 +40,7 @@ The output's height and width, separated by a comma, such as "1, 1" or "4, 4". "
 - **One number sets a square:** "4" is the same as "4, 4".
 - **The height and the width may differ:** "2, 5" gives 2×5 maps.
 
-Use numbers from 1. The editor itself does not stop a zero: with "0, 0" the network builds, but empty 0×0 maps come out of the layer.
+Use numbers from 1. The check lets no zero through: with "0, 0" the build stops — "AdaptiveAvgPool2d “…”: the output size must be at least 1×1, got [0, 0]" — with the fix "Set the output size to 1×1".
 
 ## Limits
 

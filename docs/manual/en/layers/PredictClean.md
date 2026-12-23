@@ -42,13 +42,13 @@ How many steps the noise schedule has. The default is 1,000; the smallest value 
 
 ### Noise at the first step (beta_start) {#beta_start}
 
-β at step 0. The default is 0.00085, as in Stable Diffusion; DDPM uses 0.0001. It must match the schedule the noise was added with. The number is at least 0 and below 1.
+β at step 0. The default is 0.00085, as in Stable Diffusion; DDPM uses 0.0001. It must match the schedule the noise was added with. The number is from 0 to 0.999; the check lets no other through.
 
 ### Noise at the last step (beta_end) {#beta_end}
 
-β at the last step. The default is 0.012, as in Stable Diffusion; DDPM uses 0.02. It must match the schedule the noise was added with. The number is at least 0 and below 1.
+β at the last step. The default is 0.012, as in Stable Diffusion; DDPM uses 0.02. It must match the schedule the noise was added with. The number is from 0 to 0.999; the check lets no other through.
 
-The build checks neither beta_start nor beta_end. If β equals 1 at some step, the signal's share ā is zero from that step on, and the layer divides by zero. If β is above 1, ā is negative, and the square root of a negative number is NaN (not a number). At those steps the output is infinities or NaN. A negative β breaks the schedule too.
+Why these limits: if β equalled 1 at some step, the signal's share ā would be zero from that step on, and the layer would divide by zero. If β were above 1, ā would be negative, and the square root of a negative number is NaN (not a number). At those steps the output would be infinities or NaN. A negative β breaks the schedule too.
 
 ### Schedule (schedule) {#schedule}
 

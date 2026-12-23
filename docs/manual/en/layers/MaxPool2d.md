@@ -53,7 +53,7 @@ How many rows to add around every feature map before pooling. 0 by default, at l
 
 Padding lets the windows cover the picture's borders. For example, a kernel of 3, stride 2 and padding 1 turn 112×112 into 56×56, as at the start of ResNet. A padded cell never wins: PyTorch fills them with minus infinity, not with zeros.
 
-PyTorch allows a padding of at most half the window, rounded down: at most 1 for a window of 2 or 3. The editor does not check this when building. A network with a window of 2 and padding 2 builds, but PyTorch refuses to compute that layer once the network runs.
+PyTorch allows a padding of at most half the window, rounded down: at most 1 for a window of 2 or 3. The network check watches this itself: with a window of 2 and padding 2 the build stops — "MaxPool2d “…”: padding 2 is more than half of the 2×2 window — it can be at most 1" — with the fix "Set padding to 1".
 
 ## Limits
 

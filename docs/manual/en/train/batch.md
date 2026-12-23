@@ -24,8 +24,8 @@ The batch size is a trade between the number of steps and their accuracy.
 ## How to use it
 
 - **The slider** moves over powers of two: 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024 and 2048.
-- **The number box** next to the slider takes any whole number from 1, such as 100 or 3,500.
-- **The live check's warning.** If the batch is bigger than the number of training rows, [Problems](check/diagnosis) shows "The batch is bigger than the data" with the fix "Use batches of …". The fix sets 64 or, with fewer than 64 training rows, their number.
+- **The number box** next to the slider takes a whole number from 1 to 4,096, such as 100 or 3,500. It does not take a number outside these limits: when you leave the box, it sets the nearest limit, and rounds a fraction.
+- **The live check's warning.** If the batch is bigger than the number of training rows, [Problems](check/diagnosis) shows "The batch is bigger than the data" with the fix "Use batches of …". The fix sets 64 or, with fewer than 64 training rows, their number. [Rprop](opt/rprop) and [L-BFGS](opt/lbfgs) get no such warning: a batch of all the rows is just what they need. For them the check warns about the opposite — a batch smaller than the training rows: "Rprop or L-BFGS with small batches", with the fixes "Use one batch of all … rows" and "Switch to Adam (learning rate 0.001)".
 - **Search.** The [Hybrids](window/hybrids#batch_size) window can look for the batch size along with other settings.
 
 ### How much to set {#choose}
@@ -41,12 +41,12 @@ How many rows go to training depends on the [Samples](train/samples), [Check on 
 
 - **From 1 to 4096.** The slider goes up to 2048; values up to 4096 can be typed into the number box. The server accepts no more than 4096.
 - **A batch bigger than the data is cut down.** If a batch holds more rows than the training part, the server takes all the training rows, and an epoch has one step.
-- **Rprop and L-BFGS with a batch smaller than all the rows** warn in the outcome that their steps are noisy (see [Optimizer](train/optimizer)).
-- **A batch of one row and BatchNorm1d.** The [BatchNorm1d](layer/BatchNorm1d) layer, when training, takes the mean over the batch's rows. On a vector, PyTorch cannot train it on a single row and stops training with an error. This also applies to an epoch's last batch if a single row is left for it.
+- **Rprop and L-BFGS with a batch smaller than all the rows** warn before training ("Rprop or L-BFGS with small batches") and in the outcome that their steps are noisy (see [Optimizer](train/optimizer)).
+- **A batch of one row and BatchNorm1d.** The [BatchNorm1d](layer/BatchNorm1d) layer, when training, takes the mean over the batch's rows. On a vector, PyTorch cannot train it on a single row and stops training with an error — as happens with a batch of 1. An epoch's last batch is spared this: a single row left over joins the batch before it (see below).
 
 ## How it works
 
-Say the training part has n rows and the batch size is b. The server takes bs = min(b, n). Every epoch it shuffles the rows into a new random order and cuts them in a row into portions of bs. That makes ⌈n / bs⌉ steps. The last portion may be shorter than the rest: for instance, 3,500 rows with a batch of 64 are 54 full batches and a 55th of 44 rows.
+Say the training part has n rows and the batch size is b. The server takes bs = min(b, n). Every epoch it shuffles the rows into a new random order and cuts them in a row into portions of bs. That makes ⌈n / bs⌉ steps. The last portion may be shorter than the rest: for instance, 3,500 rows with a batch of 64 are 54 full batches and a 55th of 44 rows. A single row never makes a step of its own: if one row would be left for the last portion, it joins the one before, and there is one step fewer. For instance, 65 rows with a batch of 32 make two steps, of 32 and 33 rows. With a batch of 1 every row is a step of its own, as asked.
 
 At every step the loss is the mean over the batch's rows. So the bigger the batch, the less a point of the loss curve depends on which rows happened to land in the portion.
 
@@ -133,4 +133,4 @@ With the usual shares of the check and the test, 350 of the 500 pictures go to t
 
 **Fix it.** Press "Use batches of 64" and train again. Now there are ⌈350 / 64⌉ = 6 steps per epoch and 60 steps over 10 epochs. Compare the two loss curves and the two accuracies "On new data".
 
-**For Rprop and L-BFGS it is the other way round.** They need exactly one step over all the rows. Pick L-BFGS and set the batch to 350, exactly the number of training rows: there is no warning about too big a batch, and L-BFGS itself does not complain about noisy steps. Mind the learning rate too: L-BFGS's usual one is 1.
+**For Rprop and L-BFGS it is the other way round.** They need exactly one step over all the rows. Pick L-BFGS and set the batch to 350, exactly the number of training rows: there is no warning about too big a batch, and L-BFGS itself does not complain about noisy steps. With a batch smaller than 350 the check warns the other way: "Rprop or L-BFGS with small batches". Mind the learning rate too: L-BFGS's usual one is 1.

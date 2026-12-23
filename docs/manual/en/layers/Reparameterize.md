@@ -38,7 +38,7 @@ When you don't need it:
 
 ### KL weight (beta) (kl_weight) {#kl_weight}
 
-How strongly the KL penalty pulls the codes towards plain noise N(0, I), the usual name for independent random numbers with mean 0 and spread 1. The default is 1. The field suggests 0 as the smallest value; there is no upper bound.
+How strongly the KL penalty pulls the codes towards plain noise N(0, I), the usual name for independent random numbers with mean 0 and spread 1. The default is 1. The smallest value is 0 (the check lets no negative one through); there is no upper bound.
 
 - **1**: a standard VAE.
 - **0**: no penalty. The layer still adds randomness to the code, but nothing keeps the codes near the noise any more. The network learns almost like a plain autoencoder, and the noise fed in when drawing may land far from where the codes of real pictures lie.
@@ -52,7 +52,7 @@ Tip: start with 1. If the reconstructions are too blurry, try a smaller weight. 
 - **It always splits the example's first axis.** For a vector (2k) that is the numbers themselves, and the output is (k). For a picture (2C, H, W) it is the channels, and the output is (C, H, W). For a sequence (L, D) it is the positions, not the features: you get (L/2, D), which is rarely what you want for tokens.
 - **The KL penalty only works when the network learns to reconstruct.** That needs one Input and an Output with "Any shape" switched on and the input's shape. If the network learns classification, the layer still adds noise to the code, but KL never reaches the loss.
 - **The log-variance is clipped** to the range −30 to 20, so that e raised to it cannot overflow. You cannot change these bounds.
-- **A negative KL weight is not checked by the build.** The field only suggests 0 as the minimum. A negative weight turns the penalty into a reward and pushes the codes away from the noise. Don't use one.
+- **The KL weight is at least 0.** A negative weight would turn the penalty into a reward and push the codes away from the noise. That is why the check lets none through: "Reparameterize “…”: “KL weight (beta)” must be at least 0, got -1", with the fix "Set “KL weight (beta)” to 1 (the default)".
 - **You may use several of these layers.** Their KL penalties add up. The layer also works inside a [Repeat block](layer/Repeat).
 - **Training limit.** The layer adds no parameters, but the whole network must stay within 25 million parameters; a bigger one can only be built and inspected.
 

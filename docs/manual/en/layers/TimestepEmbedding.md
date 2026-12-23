@@ -60,7 +60,7 @@ The value is not checked. At 0 all angles are zero, and the vector no longer dep
 ## Limits
 
 - **The input is one number per example**, an Input of shape [1] for example. Otherwise the build stops: "it takes one number per example — the timestep, Input [1] — got 4".
-- **"Vector size" is a whole number from 1, "Sinusoid features" a whole number from 2.** Otherwise an error like "freq_dim must be at least 2, got 1".
+- **"Vector size" is a whole number from 1, "Sinusoid features" a whole number from 2.** Otherwise an error like "TimestepEmbedding “…”: “Sinusoid features” must be at least 2, got 1".
 - **The slowest frequency cannot be set.** The frequencies run from 1 down to almost 1/10,000. In the export this is the argument `max_period=10000.0`, which you can change only in code.
 - **Training understands exactly one step input.** If two different Inputs lead into two Timestep embeddings (the step and the guidance strength, as in FLUX.1 [dev], for example), the Train button refuses: "it has more than one timestep input". The graph still builds, and Run once and export work.
 - **The time factor is not checked**; see the setting above.

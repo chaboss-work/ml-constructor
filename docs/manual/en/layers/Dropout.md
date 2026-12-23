@@ -48,7 +48,7 @@ The [Hybrids](window/hybrids#dropout) window can pick p for you: it has a "Dropo
 ## Limits
 
 - **Any shape.** Dropout takes a vector, a sequence, a picture or a volume and gives back the same shape. Numbers are zeroed one by one, not as whole channels or tokens.
-- **p is between 0 and 1.** The slider does not go past these bounds. If you type a number outside them into the field, say 1.5, the build stops: PyTorch refuses to create a Dropout with that probability and says "dropout probability has to be between 0 and 1, but got 1.5".
+- **p is between 0 and 1.** The slider does not go past these bounds. If you type a number outside them into the field, say 1.5, the check stops the build: "Dropout “drop”: “Drop probability” must be from 0 to 1, got 1.5". The fixes are "Set “Drop probability” to 0.5 (the default)" and "Set “Drop probability” to 1".
 - **p from 0.7 to 1 — the warning "A very high dropout".** For example: "“drop” drops 90% of its numbers at every training step". The network builds and trains, but learns almost nothing. One-click fixes: "Set p to 0.5" and "Set p to 0.2". Other layers' own dropout setting is checked the same way, for example that of a [TransformerEncoderLayer](layer/TransformerEncoderLayer#dropout).
 - **p = 1 — the network does not learn.** At every training step only zeros go on. The layers before the Dropout get no gradient and never change. And at check time the Dropout is off, so the following layers suddenly get numbers they have never seen.
 - **Slower training.** At every step the network sees only part of the signal, so it may need more [epochs](train/epochs).

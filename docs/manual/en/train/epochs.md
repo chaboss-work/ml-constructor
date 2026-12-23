@@ -39,7 +39,7 @@ The hint under the field reads "How many times it goes through the training rows
 
 ## Limits
 
-- **1 to 100 epochs.** The slider goes up to 100, and the server accepts no more than 100: training with a bigger number does not start.
+- **1 to 100 epochs.** The slider goes up to 100, and the server accepts no more than 100: training with a bigger number does not start. The number box keeps the same limits: when you leave it, it sets the nearest limit and rounds a fraction.
 - **Time grows with the epochs.** The number of steps is the number of epochs times the steps per epoch, and the training time grows with it.
 - **Training cannot be stopped between epochs:** there is no stop button. That is why [early stopping](train/early-stop) is handy for long runs.
 - **Early stopping works only with the check.** If the [check on new data](train/validation) is off or there are too few rows, training runs every epoch, and the outcome warns about it. Early stopping does not work for networks that draw pictures either.

@@ -35,7 +35,9 @@ Nothing needs switching on: suggestions appear by themselves. A warning works li
 | "Softmax just before the Output" | in a classification task a [Softmax](layer/Softmax) stands right before the Output | "Remove “…”" |
 | "There is no Output node" | the network ends without an Output | "Add an Output after “…”" |
 | "An unusual learning rate" | the [learning rate](train/lr) is above 0.1 (for optimizers whose usual rate is itself 0.1 or more — above ten times the usual) or below 0.00001 | "Set the learning rate to …" — the usual one for the chosen optimizer |
-| "The batch is bigger than the data" | the [batch size](train/batch) is bigger than the number of training rows | "Use batches of …" — the number of training rows, but no more than 64 |
+| "The batch is bigger than the data" | the [batch size](train/batch) is bigger than the number of training rows (except with [Rprop](opt/rprop) and [L-BFGS](opt/lbfgs): they need all the rows) | "Use batches of …" — the number of training rows, but no more than 64 |
+| "Rprop or L-BFGS with small batches" | Rprop or L-BFGS is chosen, and the batch size is smaller than the number of training rows | "Use one batch of all … rows" (with at most 4,096 rows) and "Switch to Adam (learning rate 0.001)" |
+| "L-BFGS with Dropout" | L-BFGS is chosen, and the network has a [Dropout](layer/Dropout) with p above 0 or a layer whose dropout setting is above 0 | "Turn the dropout off in “…”" and "Switch to Adam (learning rate 0.001)" |
 
 The [Formula](layer/Formula) layer has warnings of its own, about the formula itself. Their button is "Open the formula editor".
 

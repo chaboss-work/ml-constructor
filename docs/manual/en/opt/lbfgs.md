@@ -41,8 +41,8 @@ The batch has to hold all the training rows.
 
 - The training rows are "Samples" minus the validation and test shares (0.2 and 0.1 by default). For example, 1,000 rows give 700 training rows.
 - Why the full batch. L-BFGS estimates the curvature from how the gradient changed between neighbouring points. If the gradients come from different batches, their difference is mostly noise, and the curvature estimate is spoiled.
-- If the batch is smaller, the training results show a warning: "L-BFGS takes every batch for the whole data: with batches of … out of … training rows its steps get noisy…".
-- If the batch is larger, training still takes all the rows, but the network check warns that the batch is bigger than the training rows. Its fix sets a batch of 64, which does not suit L-BFGS: set exactly the number of training rows instead.
+- If the batch is smaller, the network check shows "Rprop or L-BFGS with small batches" before training: "L-BFGS takes every step on the whole data, but the batch is … of the … training rows". The fixes are "Use one batch of all … rows" and "Switch to Adam (learning rate 0.001)". Trained as it is, the training results show a warning: "L-BFGS takes every batch for the whole data: with batches of … out of … training rows its steps get noisy…".
+- If the batch is larger, training still takes all the rows, and the network check does not warn about it: for L-BFGS that is the full batch.
 - The box takes up to 4,096. With the full batch there is one step per epoch, and there are at most 100 epochs: at most 100 steps per training run, that is up to 1,000 iterations.
 - More on the setting itself: [Batch size](train/batch).
 
@@ -57,7 +57,7 @@ This is η in the formulas below. In L-BFGS it is the first trial length of the 
 ## Limits
 
 - **It needs the full batch.** With batches smaller than the training rows its steps get noisy.
-- **The loss must be the same at every evaluation.** Dropout switches off different neurons at every evaluation, so the loss comes out different. There is no separate check for Dropout: training runs, but the line search is thrown off.
+- **The loss must be the same at every evaluation.** Dropout switches off different neurons at every evaluation, so the loss comes out different. The network check warns about it: "L-BFGS with Dropout" — "L-BFGS measures the loss several times per step, but the dropout in “…” switches off different numbers every time". The fixes are "Turn the dropout off in “…”" (it sets its p or dropout setting to 0) and "Switch to Adam (learning rate 0.001)". Training still runs, but the line search is thrown off.
 - **No generative networks.** A generative network takes fresh noise at every evaluation, so the network check and training refuse: "L-BFGS evaluates the loss several times per step and needs the same loss every time, but a generative network draws new noise at every evaluation: choose another optimizer, e.g. AdamW". The "Train with AdamW" button switches the optimizer.
 - **No weight decay.** The "Weight decay" field is hidden, and a value the project had is dropped when you choose L-BFGS.
 - **Only the rate can be set.** The app sets `max_iter=10`, `history_size=10` and `line_search_fn="strong_wolfe"`; the rest are PyTorch's defaults: `max_eval=12`, `tolerance_grad=1e-07`, `tolerance_change=1e-09`. You can change them in `OPTIMIZER_KW` in the exported file ([Export to PyTorch](train/export)).

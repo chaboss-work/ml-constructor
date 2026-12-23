@@ -38,8 +38,8 @@ The "?" button next to "Optimizer" always opens the topic of the optimizer chose
 For Rprop this is the main setting: the batch has to hold all the training rows.
 
 - The training rows are "Samples" minus the validation and test shares (0.2 and 0.1 by default). For example, 1,000 rows give 700 training rows.
-- If the batch is smaller, the training results show a warning: "Rprop takes every batch for the whole data: with batches of … out of … training rows its steps get noisy…".
-- If the batch is larger, training still takes all the rows, but the network check warns that the batch is bigger than the training rows. Its fix sets a batch of 64, which does not suit Rprop: set exactly the number of training rows instead.
+- If the batch is smaller, the network check shows "Rprop or L-BFGS with small batches" before training: "Rprop takes every step on the whole data, but the batch is … of the … training rows". The fixes are "Use one batch of all … rows" and "Switch to Adam (learning rate 0.001)". Trained as it is, the training results show a warning: "Rprop takes every batch for the whole data: with batches of … out of … training rows its steps get noisy…".
+- If the batch is larger, training still takes all the rows, and the network check does not warn about it: for Rprop that is the full batch.
 - The slider goes up to 2,048; the box takes up to 4,096. More than 4,096 training rows will not fit in one step.
 - With the full batch there is one step per epoch, and there are at most 100 epochs. So Rprop takes at most 100 steps in one training run.
 - More on the setting itself: [Batch size](train/batch).

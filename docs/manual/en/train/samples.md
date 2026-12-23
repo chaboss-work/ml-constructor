@@ -43,12 +43,12 @@ The number is saved in the project with the other training settings.
 
 ## Limits
 
-- **From 16 to 100,000.** The server refuses fewer than 16 or more than 100,000, and training does not start. The slider stops at 60,000; type larger numbers into the box.
+- **From 16 to 100,000.** The server refuses fewer than 16 or more than 100,000, and training does not start. The slider stops at 60,000; type larger numbers into the box. The box keeps these limits itself: when you leave it, it sets the nearest limit and rounds a fraction.
 - **A real dataset does not stretch.** Ask MNIST or CIFAR-10 for more pictures than they have, and you get the whole dataset.
 - **Your text.** If the text has fewer windows than you ask for, all of them are used.
 - **Candles.** The newest windows are taken. If more windows could train, the [candles](window/candles) panel in the Data window says: "N windows could train; the newest M are taken (Samples in the training settings)".
 - **Your data.** The number has no effect: training uses the rows of your table, and a table holds at most 10,000 rows.
-- **A batch bigger than the training rows.** If the Batch size is larger than the number of training rows, [Problems](check/diagnosis) warns and offers "Use batches of …".
+- **A batch bigger than the training rows.** If the Batch size is larger than the number of training rows, [Problems](check/diagnosis) warns and offers "Use batches of …". [Rprop](opt/rprop) and [L-BFGS](opt/lbfgs) are the other way round: they need a batch of all the rows, and the check warns when it is smaller.
 - **Too few rows for a test.** First every class keeps at least one row to train on. If no row is left for the test after that, the training result warns: "Too few rows to keep a test part aside as well". And Test on loaded weights refuses ("too few rows to keep a test part aside: add rows"), and [Problems](check/diagnosis) offers the fix "Use … rows": twice as many rows, but at least 1,024 and at most 100,000.
 - **Memory.** The server keeps all the rows in memory at once. When training on the GPU they all sit in the GPU's memory.
 - **The data fingerprint.** The number of rows is part of the data "fingerprint" kept with the weights. Change it after training, and Test warns that the check is not fair: some of the test rows may have been among the training rows. For Your data the fingerprint holds the table itself, not this number.

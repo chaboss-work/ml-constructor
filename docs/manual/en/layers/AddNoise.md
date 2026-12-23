@@ -43,13 +43,13 @@ How many steps the noise schedule has, that is, how many rows the table of propo
 
 ### Noise at the first step (beta_start) {#beta_start}
 
-β at step 0: which share of the variance is replaced by fresh noise at the very first step. The default is 0.00085, as in Stable Diffusion; DDPM uses 0.0001. The number must be at least 0 and below 1, and it is usually small: during the first steps the picture is almost clean.
+β at step 0: which share of the variance is replaced by fresh noise at the very first step. The default is 0.00085, as in Stable Diffusion; DDPM uses 0.0001. The number is from 0 to 0.999, and it is usually small: during the first steps the picture is almost clean.
 
 ### Noise at the last step (beta_end) {#beta_end}
 
-β at the last step. The default is 0.012, as in Stable Diffusion; DDPM uses 0.02. The larger β is at the end, the less of the picture is left by the last step. The number must be at least 0 and below 1.
+β at the last step. The default is 0.012, as in Stable Diffusion; DDPM uses 0.02. The larger β is at the end, the less of the picture is left by the last step. The number is from 0 to 0.999.
 
-The build checks neither beta_start nor beta_end. The field only suggests 0 as the smallest value. If β is above 1 at some step, the signal's share ā is negative from that step on, and the square root of a negative number is NaN (not a number): at those steps the output is NaN. If β equals 1, nothing of the picture is left from that step on. A negative β breaks the schedule too.
+Why these limits: if β were above 1 at some step, the signal's share ā would be negative from that step on, and the square root of a negative number is NaN (not a number), so at those steps the output would be NaN. If β equalled 1, nothing of the picture would be left from that step on. A negative β breaks the schedule too.
 
 ### Schedule (schedule) {#schedule}
 
@@ -65,8 +65,8 @@ How β changes from the first step to the last. The field's hint: "scaled_linear
 - **The noise has the latent's shape.** Otherwise you get an error such as "the noise (1×14×14) must have the latent's shape (1×28×28)".
 - **The step number is one number per example.** An Input of shape [1] fits. Otherwise: "its input “timestep” is one number per example (Input [1])…".
 - **The latent can have any non-empty shape:** a vector, a sequence or a picture.
-- **"Steps in the schedule" is a whole number from 1.** Otherwise: "steps must be at least 1, got 0". The schedule is scaled_linear or linear only.
-- **β is not checked**; see the settings above.
+- **"Steps in the schedule" is a whole number from 1.** Otherwise: "AddNoise “…”: “Steps in the schedule” must be at least 1, got 0". The schedule is scaled_linear or linear only.
+- **β is from 0 to 0.999.** Otherwise the check stops the build, for example: "AddNoise “…”: “Noise at the last step” must be from 0 to 0.999, got 1.5", with a fix back to the default. With β = 1 nothing of the picture would be left, and [PredictClean](layer/PredictClean) would divide by zero.
 - **The Train button does not train such a graph.** Diffusion training here fills only three inputs by itself: the noisy picture, the step number and the class. A graph with this layer also has a clean picture and the noise, so Train refuses and explains: "it also takes …, which diffusion training here cannot fill". The graph builds, and Run once and export work.
 - **The schedule's settings do not carry over to training.** The built-in diffusion training uses its own schedule (DDPM: linear, 0.0001 → 0.02, 1,000 steps), not this layer's settings.
 

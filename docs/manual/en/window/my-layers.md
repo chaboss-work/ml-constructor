@@ -29,7 +29,7 @@ My layers is the topmost group of the palette; the number beside its title is ho
 - **Clicking a layer's row** puts it into the graph: a new, selected node appears on the visible part of the canvas. A formula layer becomes a [Formula](layer/Formula) node, a block becomes a [Repeat](layer/Repeat) node with the chain inside. Draw its connections yourself.
 - **Hover over a row** to see its card: the name, the mark "One of My layers" or "One of My layers · a block", the formula and the description, and for a block "A block of N layers" with the chain itself, e.g. "Linear → MyNorm".
 - **The pencil "Change"** opens the formula editor for a formula layer, and the sheet "Change the name and description" for a block.
-- **The cross "Remove from My layers"** removes the layer at once, without asking.
+- **The cross "Remove from My layers"** asks first: "Remove «…» from My layers? The networks that already use it keep it, but the list cannot get it back." The layer goes only if you answer OK.
 - **The palette's search** ("Search layers…") filters My layers too: by name, formula and description.
 
 The shelf fills two ways: "Save to My layers" in the formula editor, and "Save as a layer…" in the menu that a right click on a chosen chain of layers opens (see [a block of your own](canvas/block)). After saving, a message shows under the group, e.g. «Swish-β» is among My layers.
@@ -45,7 +45,7 @@ Two buttons sit under the list:
 
 - **The browser keeps its shelf to itself.** Another browser, another computer or clearing the site's data means no layers from the browser. A project keeps only the layers saved or changed while it was open, and those that came with it. If the browser's storage is blocked or full, the shelf simply starts empty, and the project still has its own layers.
 - **A node in the graph is a copy.** Changing or removing a layer on the shelf later leaves the nodes already placed as they were.
-- **Removing asks no question.** The cross takes the layer out of the browser and out of the project's list at once, and Ctrl+Z does not bring it back: the editor's undo is about the graph.
+- **Removing asks, and it is for good.** After OK the cross takes the layer out of the browser and out of the project's list, and Ctrl+Z does not bring it back: the editor's undo is about the graph. The layer's nodes already in the graph stay as they were.
 - **Only its own kind of file.** Not JSON: "This file is not a file of layers (not JSON)." Some other JSON: "This file is not a file of My layers." A file from a newer version of the app is refused: "This file comes from a newer version (format N): update the app to read it."
 - **Layers that cannot be used are left out**, with the reason: "not a layer"; "its formula cannot be read"; "a layer this app does not have" — a block holding a layer this version lacks.
 - **Layers from a file go into this browser's library.** They get into a project once you save or change them with that project open.

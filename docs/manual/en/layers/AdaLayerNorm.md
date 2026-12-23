@@ -38,7 +38,7 @@ When not to use it:
 
 A small number added to the variance before dividing. It protects against division by zero when all the numbers of a token are equal. The default is 0.000001 (1e-6), as in DiT and FLUX.
 
-The field suggests 0 as the smallest value, but the build does not check the value. At 0, a token of equal numbers, all zeros for example, gives NaN (not a number).
+The smallest value is 0: the check lets no negative number through. It does let 0 through, but at 0 a token of equal numbers, all zeros for example, gives NaN (not a number).
 
 ## Limits
 
@@ -47,7 +47,7 @@ The field suggests 0 as the smallest value, but the build does not check the val
 - **The condition can have any length.** The Linear inside converts it to the size needed. The parameter count grows with the condition's length.
 - **The tokens' last axis is normalized.** An L×D sequence (each token on its own) and a vector of D both fit.
 - **A C×H×W picture does not fit, although the build lets it through.** The layer normalizes only the last axis, the width. The shift and the scale are meant for a sequence or a vector and do not line up with a picture's axes. Running it ends in a size error or a wrong result. Turn the picture into tokens first: a [Patch embedding](layer/PatchEmbed) or a connection with the ["Read the image as a sequence"](edge/image_to_sequence) transform.
-- **The epsilon is not checked**; see the setting above.
+- **The epsilon is at least 0**; see the setting above.
 
 ## How it works
 

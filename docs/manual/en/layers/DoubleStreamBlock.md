@@ -52,7 +52,7 @@ The head size must equal the sum of the rotary axes: the rotation splits the hea
 
 ### Text tokens in front (txt_len) {#txt_len}
 
-How many of the sequence's first tokens are text. 512 by default, as in FLUX.1 [schnell]; at least 0.
+How many of the sequence's first tokens are text. 512 by default, as in FLUX.1 [schnell]; at least 0. With 0 there is no text: every token is the picture and goes through the picture stream's weights.
 
 The first txt_len tokens go through the text stream's weights and get the position (0, 0, 0) — the block does not rotate them. The rest are the picture. The number must be smaller than the sequence's length, or there is an error. Whether it matches the real number of text tokens the block cannot check — keep an eye on it yourself. Use at least 1: at 0 the text stream gets no tokens at all.
 

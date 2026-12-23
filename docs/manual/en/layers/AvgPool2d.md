@@ -53,7 +53,7 @@ How many rows of zeros to add around every feature map before pooling. 0 by defa
 
 The padded zeros take part in the average: a window on the border, half of it lying on the padding, is still divided by k², so its average comes out lower. The map's borders get darker. This is how PyTorch's AvgPool2d works by default, and the constructor does not change it.
 
-PyTorch allows a padding of at most half the window, rounded down: at most 1 for a window of 2 or 3. The editor does not check this when building: such a network builds, but PyTorch refuses to compute that layer once the network runs.
+PyTorch allows a padding of at most half the window, rounded down: at most 1 for a window of 2 or 3. The network check watches this itself: with a window of 3 and padding 2 the build stops — "AvgPool2d “…”: padding 2 is more than half of the 3×3 window — it can be at most 1" — with the fix "Set padding to 1".
 
 ## Limits
 

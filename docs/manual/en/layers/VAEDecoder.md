@@ -59,7 +59,7 @@ Into how many groups each GroupNorm inside the layer splits the channels. GroupN
 
 What the decoder divides the latent by before it starts. The default is 0.18215, the number the [VAE encoder](layer/VAEEncoder) multiplies the latent by in Stable Diffusion. The division brings the latent back to its original size.
 
-Use the same scale as the encoder you pair it with. If the decoder follows convolutions or [VAE sampling](layer/Reparameterize) rather than a VAE encoder, 1 is handy: the latent enters unchanged. The build does not check this value. Zero means dividing by zero: the outputs become infinities and NaN, and Run once warns "Some outputs are not finite numbers (NaN or infinity)."
+Use the same scale as the encoder you pair it with. If the decoder follows convolutions or [VAE sampling](layer/Reparameterize) rather than a VAE encoder, 1 is handy: the latent enters unchanged. The smallest value is 0.001, and the check lets no smaller one through: zero would mean dividing by zero, and the outputs would become infinities and NaN.
 
 ## Limits
 

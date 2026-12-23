@@ -14,7 +14,7 @@ import { formulaFindings } from './formula-check';
 import * as fx from './fx';
 import { resolveTask, type TaskPlan } from './generative';
 import { plural, tr } from './i18n';
-import { PyError, PyFloat, PyTuple, f, float, floatRepr, int, num, prod, str, truthy, type PyVal } from './py';
+import { PyError, PyFloat, PyTuple, f, float, floatRepr, int, num, prod, pyRound, str, truthy, type PyVal } from './py';
 import { GraphError, fmt, type Fix, type Op, type Shape } from './shapes';
 import type { GraphSpec, NodeSpec, Params } from './spec';
 import type { LayerClass } from './layers/base';
@@ -1524,9 +1524,10 @@ export function lint(spec: GraphSpec, plan: GraphPlan | null = null, build: Buil
     const good = opt.lr;
     warn('lr_extreme', tr('the learning rate is {lr:g}', { lr: f(lr) }), null, [fx.setTrain('lr', good, tr('Set the learning rate to {good:g}', { good: f(good) }))]);
   }
-  const trainRows = Math.trunc(num(t.samples as PyVal) * (1 - float(t.val_fraction as PyVal) - float(t.test_fraction as PyVal)));
+  const trainRows = trainRowsOf(int(t.samples as PyVal), float(t.val_fraction as PyVal), float(t.test_fraction as PyVal));
   const batch = num(t.batch_size as PyVal);
-  if (task !== null && batch > trainRows && trainRows > 0) {
+  const full = opt['family'] === 'full'; // Rprop, L-BFGS: every step on the whole data
+  if (task !== null && !full && batch > trainRows && trainRows > 0) {
     const good = Math.max(1, Math.min(64, trainRows));
     warn(
       'batch_too_big',
@@ -1534,6 +1535,63 @@ export function lint(spec: GraphSpec, plan: GraphPlan | null = null, build: Buil
       null,
       [fx.setTrain('batch_size', good, tr('Use batches of {good}', { good }))],
     );
+  }
+  // Stage 38: a batch bigger than the rows is just what they want (training takes all the rows); a smaller one is not
+  if (task !== null && full && batch > 0 && batch < trainRows) {
+    const fixes = trainRows <= BATCH_MAX ? [fx.setTrain('batch_size', trainRows, tr('Use one batch of all {n:,} rows', { n: trainRows }))] : [];
+    warn(
+      'full_batch_small',
+      tr('{name} takes every step on the whole data, but the batch is {batch_size} of the {train_rows:,} training rows', {
+        name: tr(String(opt['name'])),
+        batch_size: t.batch_size as PyVal,
+        train_rows: trainRows,
+      }),
+      null,
+      [...fixes, toAdam()],
+    );
+  }
+  if (task !== null && needsClosure(spec)) {
+    const dropping = droppingOf(spec);
+    if (dropping.length) {
+      const nodes = dropping.map(([nid]) => `“${nid}”`).join(', ');
+      warn(
+        'lbfgs_dropout',
+        tr('L-BFGS measures the loss several times per step, but the dropout in {nodes} switches off different numbers every time', { nodes }),
+        dropping[0][0],
+        [fx.fix(tr('Turn the dropout off in {nodes}', { nodes }), ...dropping.map(([nid, p]) => fx.opSetParam(nid, p, f(0)))), toAdam()],
+      );
+    }
+  }
+  return out;
+}
+
+/** The largest batch the backend takes (schema.TrainSpec). */
+const BATCH_MAX = 4096;
+
+/** How many of n rows training keeps to learn on — as datasets.split_parts counts its parts (diagnostics.py's _train_rows). */
+export function trainRowsOf(n: number, valFraction: number, testFraction: number): number {
+  const share = (fraction: number) => (n >= 2 && fraction > 0 ? Math.min(Math.max(1, pyRound(n * fraction)), n - 1) : 0);
+  const held = (m: number, want: number) => (m < 2 || want <= 0 ? 0 : Math.min(want, m - 1));
+  const test = held(n, share(testFraction));
+  const val = held(n - test, share(valFraction));
+  return n - test - val;
+}
+
+/** Stage 38: switch to Adam, with its own learning rate. */
+function toAdam(): Fix {
+  const adam = optimizerById('adam');
+  return fx.fix(tr('Switch to Adam (learning rate {lr:g})', { lr: f(adam.lr) }), fx.opSetTrain('optimizer', 'adam'), fx.opSetTrain('lr', f(adam.lr)));
+}
+
+/** The layers that drop numbers at random while training: a Dropout, or a layer whose own dropout is above 0. */
+function droppingOf(spec: GraphSpec): [string, string][] {
+  const out: [string, string][] = [];
+  for (const n of spec.nodes) {
+    const param = n.type === 'Dropout' ? 'p' : 'dropout';
+    const defs = layerDefaults(n.type);
+    if (!Object.prototype.hasOwnProperty.call(defs, param)) continue;
+    const v = Object.prototype.hasOwnProperty.call(n.params ?? {}, param) ? (n.params as Params)[param] : defs[param];
+    if (isNumber(v) && num(v) > 0) out.push([n.id, param]);
   }
   return out;
 }

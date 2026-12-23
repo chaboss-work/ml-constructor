@@ -248,6 +248,7 @@ def plan_graph(spec: GraphSpec, tolerant: bool = False) -> GraphPlan:
         try:
             if isinstance(node, _UnknownNode):
                 node._unknown()
+            node.check_settings()  # Stage 38: a setting outside its field's range, before anything reads it
             if not node.needs_input:  # Input / source
                 if ps:
                     raise ShapeError(

@@ -3530,6 +3530,15 @@ BROKEN_GRAPHS = {
                       train={"lr": 5.0}), "lr_extreme", None, None),
     "batch_too_big": (_g([_I784, ("fc", "Linear", {"out_features": 10}), _OUT], [["in", "fc"], ["fc", "out"]],
                          train={"batch_size": 2048, "samples": 512}), "batch_too_big", None, None),
+    # Stage 38 — Rprop and L-BFGS step on the whole data: a small batch; a dropout that changes the loss L-BFGS remeasures
+    "full_batch_small": (_g([_I784, ("fc", "Linear", {"out_features": 10}), _OUT], [["in", "fc"], ["fc", "out"]],
+                            train={"optimizer": "rprop", "lr": 0.01, "batch_size": 32, "samples": 512}),
+                         "full_batch_small", None, None),
+    "lbfgs_dropout": (_g([_I784, ("fc", "Linear", {"out_features": 64}), ("drop", "Dropout", {"p": 0.2}), ("act", "ReLU", {}),
+                          ("head", "Linear", {"out_features": 10}), _OUT],
+                         [["in", "fc"], ["fc", "drop"], ["drop", "act"], ["act", "head"], ["head", "out"]],
+                         train={"optimizer": "lbfgs", "lr": 1.0, "batch_size": 512, "samples": 512}),
+                      "lbfgs_dropout", "drop", None),
     # Stage 34 — a growing network: no gradient through its output to the layers before; growth taking every epoch
     "growing_no_gradient": (_g([_I784, ("fc", "Linear", {"out_features": 32}), ("act", "ReLU", {}),
                                 ("grow", "GrowingNet", {"output": "onehot", "max_nodes": 16}), ("head", "Linear", {"out_features": 10}), _OUT],
@@ -4158,6 +4167,43 @@ def test_russian_table_is_complete():
     print(f"[stage24] {len(ids)} texts of the backend, every one translated (placeholders and glossary words kept)")
 
 
+def test_layer_messages_go_through_the_translation():
+    """Stage 38 — a layer never tells the user a bare English literal: what ``_bad``, ``_fail``, ``ShapeError`` and
+    ``GraphError`` say (and their hints), ``_rank``'s description and ``_require_shape``'s ``what`` go through tr()
+    or N_() (a shape's notation alone, such as "(C,H,W)", needs no words)."""
+    import ast
+    import re as _re
+
+    def bare(a) -> bool:
+        if isinstance(a, ast.JoinedStr):
+            return True
+        return (isinstance(a, ast.Constant) and isinstance(a.value, str) and a.value.strip() != ""
+                and not _re.fullmatch(r"\([\w ,]+\)", a.value))
+
+    root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "mlconstructor", "layers")
+    found = []
+    for fname in sorted(os.listdir(root)):
+        if not fname.endswith(".py"):
+            continue
+        with open(os.path.join(root, fname), encoding="utf-8") as fh:
+            tree = ast.parse(fh.read())
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            f = node.func
+            name = f.attr if isinstance(f, ast.Attribute) else f.id if isinstance(f, ast.Name) else ""
+            texts = []
+            if name in ("_bad", "_fail", "ShapeError", "GraphError"):
+                texts += node.args[:1] + [k.value for k in node.keywords if k.arg == "hint"]
+            if name == "_require_shape":
+                texts += node.args[2:3] + [k.value for k in node.keywords if k.arg == "what"]
+            if name == "_rank":
+                texts += node.args[3:4] + [k.value for k in node.keywords if k.arg == "what"]
+            found += [f"{fname}:{a.lineno} {name}: {ast.unparse(a)[:80]}" for a in texts if bare(a)]
+    assert not found, found
+    print("[stage38] every message of a layer goes through the translation (no bare English literal)")
+
+
 def test_backend_speaks_russian():
     """In Russian: the palette, the error catalogue, the library — and every problem of the 49 broken
     graphs, with its fixes, has no English phrase left."""
@@ -4208,12 +4254,19 @@ def test_language_follows_the_request():
 
 
 def test_numbers_agree_in_russian():
+    from mlconstructor.i18n import tr as _tr
+
     with language("ru"):
         assert [plural(n, "node") for n in (1, 2, 5, 11, 21, 22, 112)] == [
             "1 нода", "2 ноды", "5 нод", "11 нод", "21 нода", "22 ноды", "112 нод"]
-        assert plural(3, "row") == "3 строки" and plural(1234, "number", grouped=True) == "1,234 числа"
-        assert plural(1235, "number", grouped=True) == "1,235 чисел"
+        # Stage 38: Russian writes 1 234 (a no-break space between thousands) and 0,001
+        assert plural(3, "row") == "3 строки" and plural(1234, "number", grouped=True) == "1\u00a0234 числа"
+        assert plural(1235, "number", grouped=True) == "1\u00a0235 чисел"
+        assert _tr("Set the learning rate to {good:g}", good=0.001).endswith("0,001")
+        assert _tr("{type_name} “{id}”: “{label}” {rule}, got {v}", type_name="Dropout", id="d", label="p",
+                   rule="", v=1.5).endswith("1,5") and _tr("{n!r}", n=0.5) == "0.5"  # a repr stays as Python writes it
     assert plural(1, "node") == "1 node" and plural(2, "class") == "2 classes"
+    assert plural(1234, "number", grouped=True) == "1,234 numbers"
     assert all(len(forms) == 5 for forms in NOUNS.values())
     print("[stage24] numbers agree with their nouns in Russian (1 нода, 2 ноды, 5 нод)")
 
@@ -8143,6 +8196,7 @@ if __name__ == "__main__":
     test_switched_off_layer_stays_off_in_a_project()
     test_stage23_http()
     test_russian_table_is_complete()
+    test_layer_messages_go_through_the_translation()
     test_backend_speaks_russian()
     test_language_follows_the_request()
     test_numbers_agree_in_russian()

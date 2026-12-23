@@ -37,7 +37,8 @@ import torch.nn.functional as F
 
 from .i18n import N_, current_lang, plural, tr
 from .builder import build_model
-from .datasets import (TOKENS, candle_classes, candle_data, candle_info, candle_settings, canonical_dataset_id, get_dataset,
+from .datasets import (TOKENS, batch_spans, candle_classes, candle_data, candle_info, candle_settings, canonical_dataset_id,
+                       get_dataset,
                        make_rows, split_for, text_stats, tokens_of)
 from .mapping import Fit, fit_of, mapping_of, wire
 from .generative import (
@@ -482,7 +483,8 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec, shuffle_seed:
         fit_rows = _fit_values
     total_params = int(sum(p.numel() for p in model.parameters()))
     # Stage 22: how many steps the run takes (the editor's progress ring on the canvas)
-    total_steps = spec.epochs * math.ceil(n / bs)
+    spans = batch_spans(n, bs)  # Stage 38: a lone last row joins the batch before it
+    total_steps = spec.epochs * len(spans)
     if spec.steps:
         total_steps = min(total_steps, int(spec.steps))
 
@@ -548,8 +550,8 @@ def train_iter(model: nn.Module, in_shape: Shape, spec: TrainSpec, shuffle_seed:
     for epoch in range(spec.epochs):
         gradient = growth_phase(model, epoch, spec.epochs) if growers else True
         perm = torch.randperm(n)
-        for i in range(0, n, bs):
-            idx = perm[i : i + bs]
+        for a, b in spans:
+            idx = perm[a:b]
             if not gradient:  # Stage 34 — a growth phase: the growing networks grow on the batch, no gradient step
                 with torch.no_grad():
                     lv = float(loss_fn(*fit_rows(model(X[idx]), y[idx])))
@@ -1360,7 +1362,8 @@ def _generative_iter(model: nn.Module, plan, spec: TrainSpec) -> Iterator[dict]:
     total_params = int(sum(p.numel() for p in model.parameters()))
     gen = torch.Generator().manual_seed(int(spec.seed) + 303)  # timesteps, noise, dropped labels: per seed
     # the learning rate falls along a cosine to a tenth; a diffusion model draws with its averaged weights
-    total_steps = spec.epochs * math.ceil(n / bs)
+    spans = batch_spans(n, bs)  # Stage 38: a lone last row joins the batch before it
+    total_steps = spec.epochs * len(spans)
     if spec.steps:
         total_steps = min(total_steps, int(spec.steps))
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: lr_factor(s, total_steps))
@@ -1389,8 +1392,8 @@ def _generative_iter(model: nn.Module, plan, spec: TrainSpec) -> Iterator[dict]:
     model.train()
     for epoch in range(spec.epochs):
         perm = torch.randperm(n)
-        for i in range(0, n, bs):
-            idx = perm[i:i + bs]
+        for a, b in spans:
+            idx = perm[a:b]
             opt.zero_grad()
             loss, _rec, _kl = g.loss(X[idx], y[idx], gen, train=True)
             lv = float(loss.detach())

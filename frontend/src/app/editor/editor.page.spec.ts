@@ -1124,7 +1124,7 @@ describe('try the model (Stage 25)', () => {
     expect(text('.try-box .grp-h')).toBe('Попробовать');
     expect(text('label[for="try-row"]')).toBe('Строка из 3 чисел');
     await guessRow('1 2 3');
-    expect(text('.try-guess')).toBe('Ответ: 1 · 60.0 %');
+    expect(text('.try-guess')).toBe('Ответ: 1 · 60,0 %'); // Stage 38: a Russian decimal comma
     (host.querySelector('.lang-seg button[lang="en"]') as HTMLButtonElement).click();
     await settle();
   });
@@ -1318,8 +1318,8 @@ describe('inside the model (Stage 26)', () => {
     );
     await open();
     expect(texts('.inside-tabs button')).toEqual(['Ошибки', 'Активации', 'Веса']);
-    expect(text('.inside-sum')).toBe('25 отложенных строк · верно 76.0 %');
-    expect(clsRows()[1]).toBe('1 60.0 % путает с 2: 3');
+    expect(text('.inside-sum')).toBe('25 отложенных строк · верно 76,0 %'); // Stage 38: a Russian decimal comma
+    expect(clsRows()[1]).toBe('1 60,0 % путает с 2: 3');
     await tab('Веса');
     expect(text('.inside-box .field .f-label')).toBe('Эпоха · после эпохи 2');
     expect(texts('.wl-rms span')[1]).toBe('типичный градиент 2,8e-3');
@@ -1892,8 +1892,22 @@ describe('your own activations (Stage 31)', () => {
     expect([...host.querySelectorAll('.mine-item .li-name')].map((e) => e.textContent!.trim())).toEqual(['GELU-ish']);
     expect(JSON.parse(localStorage.getItem('mlc.myLayers') ?? '[]').map((l: { key: string }) => l.key)).toEqual(['gelu-ish']);
     expect(toProjectFile(page().snapshot()).layers?.map((l) => l.key)).toEqual(['gelu-ish']); // the project keeps them too
-    (host.querySelector('.mine-del') as HTMLButtonElement).click();
-    await settle();
+    // 23.12: Ctrl+Z cannot bring a layer of the library back, so it is asked first — "no" keeps it
+    const keep = window.confirm;
+    const asked: string[] = [];
+    try {
+      window.confirm = (m?: string) => (asked.push(m ?? ''), false);
+      (host.querySelector('.mine-del') as HTMLButtonElement).click();
+      await settle();
+      expect(asked).toEqual(['Remove «GELU-ish» from My layers? The networks that already use it keep it, but the list cannot get it back.']);
+      expect(host.querySelectorAll('.mine-item').length).toBe(1);
+      window.confirm = (m?: string) => (asked.push(m ?? ''), true);
+      (host.querySelector('.mine-del') as HTMLButtonElement).click();
+      await settle();
+    } finally {
+      window.confirm = keep;
+    }
+    expect(asked.length).toBe(2);
     expect(host.querySelectorAll('.mine-item').length).toBe(0);
     expect(localStorage.getItem('mlc.myLayers')).toBe('[]');
   });
@@ -2212,6 +2226,8 @@ describe('your table wired to the network (Stage 28)', () => {
     expect(ed.customMapping()).toBeNull();
     expect(texts('.wr-input .wr-row .wr-name')).toEqual(['size', 'city']);
     expect(text('.wr-target .wr-name')).toBe('price');
+    // 23.12: a category's "How" offers each way once (Auto is the same one-hot, so it is not listed)
+    expect(texts('.wr-input .wr-encode option')).toEqual(['one-hot', 'a number']);
     expect(issues().filter((i) => i.includes('no such column'))).toEqual([]);
   });
 

@@ -242,7 +242,7 @@ class SimilarityNode(_Ported):
                          help="The score is the cosine times e^this; CLIP starts at log(1 / 0.07) = 2.6592")]
 
     def check_port(self, index: int, shape: Shape) -> Shape:
-        return self._rank(index, shape, 1, "a vector (an embedding)")
+        return self._rank(index, shape, 1, tr("a vector (an embedding)"))
 
     def out_shape_ports(self, shapes: list[Shape]) -> Shape:
         a, b = (self.check_port(i, s) for i, s in enumerate(shapes))
@@ -315,7 +315,7 @@ class CrossAttentionBlockNode(_Ported):
         ]
 
     def check_port(self, index: int, shape: Shape) -> Shape:
-        return self._rank(index, shape, 2, "a sequence (L, D)")
+        return self._rank(index, shape, 2, tr("a sequence (L, D)"))
 
     def out_shape_ports(self, shapes: list[Shape]) -> Shape:
         x, _ctx = (self.check_port(i, s) for i, s in enumerate(shapes))
@@ -406,9 +406,9 @@ class AdaLayerNormNode(_Ported):
 
     def check_port(self, index: int, shape: Shape) -> Shape:
         if index == 1:
-            return self._rank(1, shape, 1, "a vector (the condition)")
+            return self._rank(1, shape, 1, tr("a vector (the condition)"))
         if not shape:
-            self._bad("its input “tokens” is empty")
+            self._bad(tr("its input “tokens” is empty"))
         return tuple(int(d) for d in shape)
 
     def out_shape_ports(self, shapes: list[Shape]) -> Shape:
@@ -427,7 +427,7 @@ class _CondBlock(_Ported):
 
     def check_port(self, index: int, shape: Shape) -> Shape:
         if index == 1:
-            return self._rank(1, shape, 1, "a vector (the condition: timestep, class, text)")
+            return self._rank(1, shape, 1, tr("a vector (the condition: timestep, class, text)"))
         return self._rank(0, shape, 2, tr("a sequence of tokens (L, D)"))
 
 
@@ -555,7 +555,7 @@ class UNet2DNode(_Ported):
 
     def check_port(self, index: int, shape: Shape) -> Shape:
         if index == 0:
-            return self._rank(0, shape, 3, "a latent image (C, H, W)")
+            return self._rank(0, shape, 3, tr("a latent image (C, H, W)"))
         if index == 1:
             return self._one_number(1, shape)
         if len(shape) == 1:  # one vector: a class, added to the timestep's embedding too
@@ -569,7 +569,7 @@ class UNet2DNode(_Ported):
         attn = self._ints("attention_levels", [1, 1, 1, 0])
         if len(attn) != len(chans):
             even = (attn + [attn[-1] if attn else 0] * len(chans))[:len(chans)]
-            self._fail(f"{len(chans)} levels but {len(attn)} cross-attention flags",
+            self._fail(tr("{levels} levels but {flags} cross-attention flags", levels=len(chans), flags=len(attn)),
                        hint=tr("Give one 0/1 flag per level."), param="attention_levels",
                        fixes=[fx.set_param(self.id, "attention_levels", even,
                                            tr("Use one flag per level: {v}", v=', '.join(map(str, even))))])
@@ -611,7 +611,8 @@ class _VAENode(_Gen):
             ParamDef(name="block_channels", type="intlist", default=[128, 256, 512, 512], label="Channels per level"),
             ParamDef(name="layers_per_block", type="int", default=2, min=1, label="ResNet blocks per level"),
             ParamDef(name="groups", type="int", default=32, min=1, label="Norm groups"),
-            ParamDef(name="scaling", type="float", default=0.18215, label="Latent scale",
+            # Stage 38: above 0 — the decoder divides the latent by it
+            ParamDef(name="scaling", type="float", default=0.18215, min=0.001, label="Latent scale",
                      help="Stable Diffusion multiplies the latent by 0.18215 (and divides before decoding)"),
         ]
 
@@ -674,8 +675,9 @@ class _NoiseNode(_Ported):
     def param_defs(cls) -> list[ParamDef]:
         return [
             ParamDef(name="steps", type="int", default=1000, min=1, label="Steps in the schedule"),
-            ParamDef(name="beta_start", type="float", default=0.00085, min=0.0, label="Noise at the first step"),
-            ParamDef(name="beta_end", type="float", default=0.012, min=0.0, label="Noise at the last step"),
+            # Stage 38: a step's noise share stays under 1, as diffusers keeps it (0.999)
+            ParamDef(name="beta_start", type="float", default=0.00085, min=0.0, max=0.999, label="Noise at the first step"),
+            ParamDef(name="beta_end", type="float", default=0.012, min=0.0, max=0.999, label="Noise at the last step"),
             ParamDef(name="schedule", type="str", default="scaled_linear", label="Schedule",
                      help="scaled_linear (Stable Diffusion) or linear (DDPM)", choices=["scaled_linear", "linear"]),
         ]
@@ -684,7 +686,7 @@ class _NoiseNode(_Ported):
         if index == 2:
             return self._one_number(2, shape)
         if not shape:
-            self._bad(f"its input “{self.input_ports()[index]}” is empty")
+            self._bad(tr("its input “{port}” is empty", port=self.input_ports()[index]))
         return tuple(int(d) for d in shape)
 
     def out_shape_ports(self, shapes: list[Shape]) -> Shape:
@@ -857,9 +859,9 @@ class TriplaneSampleNode(_Ported):
         if index == 0:
             sh = self._rank(0, shape, 4, tr("three feature planes (3, C, H, W)"))
             if sh[0] != 3:
-                self._bad(f"its input “triplane” must hold 3 planes, got {sh[0]}")
+                self._bad(tr("its input “triplane” must hold 3 planes, got {n}", n=sh[0]))
             return sh
-        sh = self._rank(1, shape, 2, "points (N, 3)")
+        sh = self._rank(1, shape, 2, tr("points (N, 3)"))
         if sh[1] != 3:
             self._bad(tr("each point needs 3 coordinates (x, y, z), got {sh}", sh=sh[1]))
         return sh

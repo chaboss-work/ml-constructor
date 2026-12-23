@@ -84,9 +84,9 @@ def modulate(x, shift, scale):
 
 
 def heads_split(x, heads):
-    """(B, L, H * D) -> (B, H, L, D)."""
-    b, n, _ = x.shape
-    return x.view(b, n, heads, -1).transpose(1, 2)
+    """(B, L, H * D) -> (B, H, L, D). The head size is said, not -1: an empty part (no text tokens) splits too."""
+    b, n, width = x.shape
+    return x.view(b, n, heads, width // heads).transpose(1, 2)
 
 
 def heads_merge(x):

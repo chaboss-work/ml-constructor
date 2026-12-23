@@ -132,6 +132,8 @@ export const EN = {
     connectHint: "Click another node's top port (input) to connect · click the canvas to cancel",
     outdated: 'The server still runs an older backend than this page. Connections will not adapt by themselves, errors come without hints, and accuracy on new data, the final test and saved weights are missing until the backend is restarted.',
     dropHint: 'Drop a .mlc.json project file to open it',
+    /** a Repeat block with no name of its own, as the canvas titles it */
+    blockTimes: (n: number | string) => `Block ×${n}`,
   },
   prob: {
     hide: 'Hide the problems',
@@ -194,6 +196,8 @@ export const EN = {
     autoRecommended: 'Auto (recommended)',
     learns: ' · learns weights',
     noFit: ' — does not fit here',
+    /** a preset of Vector → sequence: how many steps */
+    presetSteps: (n: number) => `${n} ${enForm(n, 'step', 'steps')}`,
     autoExplain: (target: string, source: string) =>
       `Auto picks the simplest change that lets ${target} take what ${source} sends — nothing at all when the shapes already fit. Pick a transform above to choose yourself.`,
     deleteConnection: 'Delete connection',
@@ -480,10 +484,13 @@ export const EN = {
     dropToConnect: 'Drop it to connect',
     untitled: 'Untitled',
     colabSaved: (file: string) => `Saved the task ${file} and opened the notebook in Colab, in a new tab.`,
-    colabSteps: (file: string) => [
+    /** `site`: the online version, which has no Load weights — the weights go to the full version */
+    colabSteps: (file: string, site = false) => [
       'In Colab: Runtime → Run all, then Run anyway.',
       `When Choose files appears, pick ${file}.`,
-      'The charts and the final test show in the notebook; the weights (.weights.pt) load back here with Load weights.',
+      site
+        ? 'The charts and the final test show in the notebook, and it saves the weights (.weights.pt): they load with Load weights in the full version of the constructor (from GitHub).'
+        : 'The charts and the final test show in the notebook; the weights (.weights.pt) load back here with Load weights.',
     ],
     colabPopup: (url: string) => `The browser kept the new tab closed — open the notebook yourself: ${url}`,
     themeLight: 'Light theme',
@@ -492,6 +499,8 @@ export const EN = {
     badgeTraining: (epoch: unknown, epochs: unknown, withAcc: boolean) =>
       `Training: epoch ${epoch} of ${epochs}${withAcc ? ', accuracy after the last epoch' : ''}`,
     badgeError: (err: unknown) => `Error on new pictures: ${err}`,
+    /** the Output's short badge of a generative network: its error */
+    badgeErr: (err: string) => `err ${err}`,
     badgeAccNew: (acc: string) => `Accuracy on new data: ${acc}`,
     badgeAccTrain: (acc: string) => `Accuracy on the training rows: ${acc}`,
     badgeR2: (r2: string, mae: string) => `R² ${r2}; off by ${mae} on average`,
@@ -536,6 +545,8 @@ export const EN = {
     newProject: 'New project — add layers from the palette.',
     noStorage: 'This browser does not allow storage here — use Download to keep a file.',
     savedCopy: (name: string) => `Saved a copy: «${name}».`,
+    copyName: (name: string) => `${name} (copy)`,
+    downloaded: (file: string) => `Downloaded ${file}`,
     savedHere: (name: string) => `Saved «${name}» in this browser.`,
     storageFull: 'Could not save: browser storage is full. Download the project as a file, or delete old projects.',
     gone: 'That project is no longer in this browser.',
@@ -1003,6 +1014,8 @@ export const EN = {
     mineTitle: (formula: string, description: string) => `f(x) = ${formula}${description ? ' — ' + description : ''}`,
     edit: 'Change',
     remove: 'Remove from My layers',
+    confirmRemove: (name: string) =>
+      `Remove «${name}» from My layers? The networks that already use it keep it, but the list cannot get it back.`,
     fromThis: (type: string) => `Create a layer from ${type}`,
     fromThisTitle: 'Open this activation as a formula, change it and keep it among My layers',
     openEditor: 'Open the formula editor',

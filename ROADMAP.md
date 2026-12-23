@@ -1422,6 +1422,51 @@ and ends with two examples, a simple one and an advanced one.
   own settings, a window's «?» puts the window aside with the editor, the editor's keys leave the
   hidden canvas alone, the manual speaks Russian.
 
+### Stage 38 — Loose ends the manual turned up · **DONE (2026-12-23)**
+Writing the manual (stage 37) turned up 22 places where the constructor did not do what its text
+had to say; asked on 2026-12-23 to fix them.
+- **Every message in the language of the screen.** The last English texts of the server (the
+  diffusion, language-model and sequence layers; a triplane that gets the wrong number of planes)
+  and of the editor (a project's copy, "Downloaded", a block with no name — «Блок ×N»), and a test
+  that fails when a layer's message skips the translation. In Russian a number is written the
+  Russian way — 0,5 and 1 234 — in the messages, in the fixes («Задать p = 0,5»), on the Output
+  badges, in the probabilities of «Попробовать» and «Внутри модели» and in the samples; a
+  connection's presets say «1 шаг» / «24 шага».
+- **The training fields keep their limits** (epochs 1–100, learning rate 0.000001–10, batch
+  1–4 096, rows 16–100 000, pictures to draw 1–64 and their steps 1–1 000, text to write 1–2 000):
+  a number outside them is not taken while it is typed, and leaving the field puts the value back
+  into its range; a project file's numbers are brought into it too.
+- **A layer's settings are checked when the network is built.** A number outside its limits — a
+  stride of 0, a padding of −1, a KL weight below 0, a β of 1, a latent scale of 0, a growth rule
+  outside its range — stops the build with a message that names the setting and offers its default
+  and the nearest limit; so do a pooling's padding over half its window and an adaptive pooling to
+  0×0. Before, some of them answered «Internal Server Error», others built a network that failed
+  once it ran.
+- **Batches.** The training rows are counted the way training splits them (359 of 512, not 358).
+  Rprop and L-BFGS, which take every step on all the data, no longer hear that the batch is bigger
+  than the data; they are warned when it is smaller, with two fixes: one batch of all the rows, or
+  Adam. L-BFGS with Dropout is warned too (it measures the loss several times per step, and the
+  dropout switches off other numbers each time). A last batch of one row joins the batch before
+  it, so BatchNorm no longer fails on it (70 rows at a batch of 69: one step) — in the editor and
+  in the exported script alike.
+- **Smaller ones.** FLUX's double-stream block takes txt_len 0; the Colab tip of the online version
+  says the weights are loaded in the full version; removing a layer from My layers asks first;
+  «Попробовать» counts all the numbers of the Input's shape (6 for [2, 3]); a generative network
+  exported on data the script does not carry says so in a comment; requirements.txt asks for torch
+  2.5 (Adafactor; RMSNorm needs 2.4).
+- **Checked**: the backend's 216 tests — among them the 55 broken graphs, the two new ones each
+  explained and repaired by its first button; the editor without a server answers as the backend
+  on all 511 cases and applies its 80 fixes the same way (these cases found that copying a fix
+  turned Python's floats into objects in the static editor, so its switch to Adam was dropped);
+  the manual's 147 topics in both languages with their 269 example networks; the editor's tests;
+  and in the browser, on the static site: the training fields keep their limits, Rprop with a
+  batch of 32 gets its warning and its first button sets 700, the presets say «1 шаг» / «24 шага»,
+  My layers asks before removing, the Colab tip names the full version, and a GRU with a hidden
+  size of 0 is stopped with its three fixes.
+- **Left as tasks of their own** (they change how models learn): the MoE router's bias, which gets
+  no gradient, and top_k 1 with renormalisation; PredictClean before Output in a network being
+  trained; AdaLayerNorm on a picture C×H×W; «Переподключить входы» by the meaning of the ports.
+
 ---
 
 ## Как это работает (кратко, по-русски)
@@ -2753,3 +2798,46 @@ Colab, — поэтому редактор передаёт Colab задание
   оставляет Ctrl+щелчок браузеру, пример открывается проектом со своими настройками, «?» в окне прячет
   окно вместе с редактором, клавиши редактора не трогают скрытый холст, документация говорит
   по-русски.
+
+#### Этап 38 — мелочи, найденные при работе над документацией · ГОТОВО (2026-12-23)
+Когда писалась документация (этап 37), нашлось 22 места, где конструктор делал не то, что
+пришлось бы написать в тексте; просьба 2026-12-23 — исправить их.
+- **Все сообщения — на языке интерфейса.** Последние английские тексты сервера (слои диффузии,
+  языковых моделей и последовательностей; триплан, которому пришло не три плоскости) и редактора
+  (копия проекта, «Downloaded», блок без имени — «Блок ×N»), и тест, который падает, если
+  сообщение слоя идёт мимо перевода. По-русски числа пишутся по-русски — 0,5 и 1 234 — в
+  сообщениях, в исправлениях («Задать p = 0,5»), на значках Output, в вероятностях «Попробовать»
+  и «Внутри модели» и в образцах; заготовки связи — «1 шаг» / «24 шага».
+- **Поля обучения держат свои пределы** (эпохи 1–100, скорость обучения 0,000001–10, батч
+  1–4 096, строки 16–100 000, картинок нарисовать 1–64 и их шагов 1–1 000, текста написать
+  1–2 000): число вне пределов при наборе не принимается, а при выходе из поля значение
+  возвращается в пределы; числа из файла проекта — тоже.
+- **Настройки слоя проверяются при сборке сети.** Число вне пределов — шаг 0, дополнение −1, вес
+  KL меньше 0, β = 1, масштаб латента 0, правило роста вне своих пределов — останавливает сборку
+  сообщением, которое называет настройку, и предлагает её значение по умолчанию и ближайшую
+  границу; так же — дополнение пулинга больше половины окна и адаптивный пулинг в 0×0. Раньше
+  одни из них давали «Internal Server Error», другие собирали сеть, которая падала при запуске.
+- **Батчи.** Строки обучения считаются так, как их делит обучение (359 из 512, а не 358). Rprop и
+  L-BFGS, которые делают каждый шаг по всем данным, больше не слышат, что батч больше данных;
+  их предупреждают, когда он меньше, с двумя исправлениями: один батч из всех строк или Adam.
+  L-BFGS с Dropout тоже получает предупреждение (он меряет потерю несколько раз за шаг, а dropout
+  каждый раз выключает другие числа). Последний батч из одной строки присоединяется к предыдущему,
+  и BatchNorm на нём больше не падает (70 строк при батче 69 — один шаг) — и в редакторе, и в
+  экспортированном скрипте.
+- **Мелочи.** Двухпоточный блок FLUX принимает txt_len 0; подсказка Colab в онлайн-версии говорит,
+  что веса загружаются в полной версии; «Мои слои» спрашивают перед удалением слоя;
+  «Попробовать» считает все числа формы Input (6 для [2, 3]); генеративная сеть, экспортированная
+  на данных, которых в скрипте нет, говорит об этом в комментарии; requirements.txt требует
+  torch 2.5 (Adafactor; RMSNorm нужен 2.4).
+- **Проверено**: 216 тестов бэкенда — среди них 55 сломанных графов, оба новых объясняются и
+  чинятся первой кнопкой; редактор без сервера отвечает как бэкенд на всех 511 случаях и
+  применяет его 80 исправлений так же (эти случаи нашли, что копия исправления в статическом
+  редакторе превращала дробные числа Python в объекты и теряла переход на Adam); 147 разделов
+  документации на обоих языках и их 269 сетей-примеров; тесты редактора; и в браузере, на
+  статическом сайте: поля обучения держат пределы, Rprop с батчем 32 получает предупреждение и
+  первая кнопка ставит 700, заготовки — «1 шаг» / «24 шага», «Мои слои» спрашивают перед
+  удалением, подсказка Colab называет полную версию, а GRU со скрытым размером 0 останавливается
+  с тремя исправлениями.
+- **Оставлено отдельными задачами** (они меняют то, как учатся модели): смещение маршрутизатора
+  MoE, до которого не доходит градиент, и top_k 1 с перенормировкой; PredictClean перед Output в
+  обучаемой сети; AdaLayerNorm на картинке C×H×W; «Переподключить входы» по смыслу портов.

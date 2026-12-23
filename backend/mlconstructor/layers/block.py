@@ -69,12 +69,16 @@ class RepeatNode(LayerNode):
                 else:
                     ops.append(o)
             if ops:
-                moved.append({"label": f"{f['label']} (layer {i + 1} of the block)", "ops": ops})
+                moved.append({"label": tr("{label} (layer {n} of the block)", label=f["label"], n=i + 1), "ops": ops})
         exc.fixes = moved
         return exc
 
+    def check_settings(self) -> None:
+        """The repeat count has its own check (:meth:`_repeat`); the inner layers are checked one by one (_inner_out)."""
+
     def _inner_out(self, i: int, node: LayerNode, sh, extra: dict | None = None):
         try:
+            node.check_settings()
             ports = node.input_ports()
             if extra is not None and ports:
                 return node.out_shape_ports([sh] + [extra[n] for n in ports[1:]])

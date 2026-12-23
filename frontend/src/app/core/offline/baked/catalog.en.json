@@ -2336,6 +2336,30 @@
     "title": "The batch is bigger than the data",
     "todo": "Use a smaller batch.",
     "why": "A [[batch]] bigger than the training rows means one step per [[epoch]] — the network learns very slowly."
+   },
+   {
+    "category": "training",
+    "code": "full_batch_small",
+    "fixes": [],
+    "severity": "warning",
+    "terms": [
+     "batch"
+    ],
+    "title": "Rprop or L-BFGS with small batches",
+    "todo": "Make the batch as big as the training rows, or switch to Adam.",
+    "why": "Rprop and L-BFGS take every step on the whole data: with smaller [[batch]]es each step sees other rows, and their steps get noisy."
+   },
+   {
+    "category": "training",
+    "code": "lbfgs_dropout",
+    "fixes": [],
+    "severity": "warning",
+    "terms": [
+     "dropout"
+    ],
+    "title": "L-BFGS with Dropout",
+    "todo": "Turn the dropout off, or switch to Adam.",
+    "why": "L-BFGS measures the loss several times per step and expects the same answer each time; [[dropout]] switches off different numbers every time, so its steps go astray."
    }
   ],
   "glossary": {
@@ -3074,7 +3098,7 @@
      "default": 0.00085,
      "help": null,
      "label": "Noise at the first step",
-     "max": null,
+     "max": 0.999,
      "min": 0.0,
      "name": "beta_start",
      "type": "float"
@@ -3085,7 +3109,7 @@
      "default": 0.012,
      "help": null,
      "label": "Noise at the last step",
-     "max": null,
+     "max": 0.999,
      "min": 0.0,
      "name": "beta_end",
      "type": "float"
@@ -5011,7 +5035,7 @@
      "default": 0.00085,
      "help": null,
      "label": "Noise at the first step",
-     "max": null,
+     "max": 0.999,
      "min": 0.0,
      "name": "beta_start",
      "type": "float"
@@ -5022,7 +5046,7 @@
      "default": 0.012,
      "help": null,
      "label": "Noise at the last step",
-     "max": null,
+     "max": 0.999,
      "min": 0.0,
      "name": "beta_end",
      "type": "float"
@@ -5886,7 +5910,7 @@
      "help": "Stable Diffusion multiplies the latent by 0.18215 (and divides before decoding)",
      "label": "Latent scale",
      "max": null,
-     "min": null,
+     "min": 0.001,
      "name": "scaling",
      "type": "float"
     }
@@ -5958,7 +5982,7 @@
      "help": "Stable Diffusion multiplies the latent by 0.18215 (and divides before decoding)",
      "label": "Latent scale",
      "max": null,
-     "min": null,
+     "min": 0.001,
      "name": "scaling",
      "type": "float"
     }

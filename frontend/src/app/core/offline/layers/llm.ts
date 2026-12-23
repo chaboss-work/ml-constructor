@@ -49,7 +49,7 @@ abstract class SeqNode extends LayerNode {
     return this.dims(inShape);
   }
   fail(msg: string, o: FailOpts = {}): never {
-    throw new ShapeError(`${this.label} (${where(this.id)}): ${msg}`, {
+    throw new ShapeError(tr('{label} ({where}): {msg}', { label: tr(this.label), where: where(this.id), msg }), {
       node_id: this.id,
       hint: o.hint ?? null,
       settings: true,

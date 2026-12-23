@@ -30,7 +30,7 @@ from .builder import build_model
 from .connections import ImageToSeq, SeqPool
 from . import series as SERIES
 from . import text as TEXTMOD
-from .datasets import split_parts, split_rows
+from .datasets import batch_spans, split_parts, split_rows
 from .layers.attention import _PositionalEncoding, _SelfAttention
 from .layers.formula import FormulaModule
 from .layers.growing import GrowingModule
@@ -241,14 +241,14 @@ def _growing_body(body: str) -> str:
     whether the gradient steps run (a growth epoch only feeds the batches through it); at the end its last clean-up."""
     loop = """    for epoch in range(EPOCHS):
         perm = torch.randperm(n)
-        for i in range(0, n, bs):
-            idx = perm[i : i + bs]
+        for a, b in batch_spans(n, bs):  # a lone last row joins the batch before it
+            idx = perm[a:b]
 """
     phased = """    for epoch in range(EPOCHS):
         gradient = growth_phase(model, epoch, EPOCHS)  # which growing networks grow this epoch
         perm = torch.randperm(n)
-        for i in range(0, n, bs):
-            idx = perm[i : i + bs]
+        for a, b in batch_spans(n, bs):  # a lone last row joins the batch before it
+            idx = perm[a:b]
             if not gradient:  # a growth epoch: the batch only goes through, the growing networks grow on it
                 with torch.no_grad():
                     loss = loss_fn(*_fit(model(X[idx]), y[idx]))
@@ -493,8 +493,8 @@ def main():
     model.train()
     for epoch in range(EPOCHS):
         perm = torch.randperm(n)
-        for i in range(0, n, bs):
-            idx = perm[i : i + bs]
+        for a, b in batch_spans(n, bs):  # a lone last row joins the batch before it
+            idx = perm[a:b]
 
             def closure(idx=idx):  # L-BFGS evaluates the batch several times per step, the others once
                 opt.zero_grad()
@@ -740,14 +740,14 @@ def main():
     gen = torch.Generator().manual_seed(SEED + 303)
     n = X.shape[0]
     bs = min(BATCH_SIZE, n)
-    total = EPOCHS * math.ceil(n / bs)
+    total = EPOCHS * len(batch_spans(n, bs))
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: lr_factor(s, total))
     ema = EMA(model, ema_decay(total)) if TASK == "diffusion" else None
     model.train()
     for epoch in range(EPOCHS):
         perm = torch.randperm(n)
-        for i in range(0, n, bs):
-            idx = perm[i:i + bs]
+        for a, b in batch_spans(n, bs):  # a lone last row joins the batch before it
+            idx = perm[a:b]
             opt.zero_grad()
             loss = batch_loss(model, X[idx], y[idx], alphas, gen, unit, null)
             loss.backward()
@@ -991,8 +991,12 @@ def generate_pytorch(spec: GraphSpec, include_training: bool = True) -> str:
         out.extend(consts)
         if ds.id == "custom" and t.custom_rows:  # your own rows: embedded, as for classification
             out.append("CUSTOM_ROWS = " + repr(t.custom_rows) + "\n\n\n" + _CUSTOM_DATA_SRC.strip("\n"))
-        else:
-            out.append(_DATA_SRC.get(ds.id, _DATA_SRC["blobs"]).strip("\n"))
+        elif ds.id in _DATA_SRC:
+            out.append(_DATA_SRC[ds.id].strip("\n"))
+        else:  # Stage 38: a stand-in is said, as the other exports say it (CIFAR-10 is not built in)
+            what = "no custom rows provided" if ds.id == "custom" else f"{ds.id} is not built into the export"
+            out.append(f"# ---- {what}: synthetic 'blobs' as a placeholder ----")
+            out.append(_DATA_SRC["blobs"].strip("\n"))
         out.append("")
         out.append("")
         out.append(_generative_source())
@@ -1002,6 +1006,9 @@ def generate_pytorch(spec: GraphSpec, include_training: bool = True) -> str:
         out.append("")
         out.append("")
         out.append(inspect.getsource(split_rows).strip("\n"))
+        out.append("")
+        out.append("")
+        out.append(inspect.getsource(batch_spans).strip("\n"))  # Stage 38: the app's batches, verbatim
         out.append("")
         out.append("")
         out.append(_GEN_MAIN.strip("\n"))
@@ -1068,6 +1075,9 @@ def generate_pytorch(spec: GraphSpec, include_training: bool = True) -> str:
             out.append(inspect.getsource(split_rows).strip("\n"))
             out.append("")
             out.append("")
+        out.append(inspect.getsource(batch_spans).strip("\n"))  # Stage 38: the app's batches, verbatim
+        out.append("")
+        out.append("")
         out.append(_growing_body(_TRAIN_BODY) if "GROWING" in needs else _TRAIN_BODY.strip("\n"))
         out.append("")
         out.append("")

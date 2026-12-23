@@ -140,7 +140,7 @@
  "Mode": "Режим",
  "Picture channels": "Каналы картинки",
  "Latent scale": "Масштаб латента",
- "Stable Diffusion multiplies the latent by 0.18215 (and divides before decoding)": "Stable Diffusion умножает латент на 0.18215 (а перед декодированием делит на него)",
+ "Stable Diffusion multiplies the latent by 0.18215 (and divides before decoding)": "Stable Diffusion умножает латент на 0,18215 (а перед декодированием делит на него)",
  "Latent channels": "Каналы латента",
  "Multi-head self-attention over a (L, E) sequence.": "Многоголовое самовнимание по последовательности (L, E). ``embed_dim`` = E определяется автоматически.",
  "One transformer-encoder block (self-attention + feed-forward, each with a residual connection and LayerNorm) over a (L, D) sequence.": "Один блок энкодера трансформера (самовнимание + полносвязная часть, у каждой из них — обходная связь и LayerNorm) по последовательности (L, D).",

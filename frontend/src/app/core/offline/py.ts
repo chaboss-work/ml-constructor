@@ -201,8 +201,14 @@ export function format(v: PyVal, spec: string): string {
   return group(int) + (frac !== undefined ? '.' + frac : '');
 }
 
-/** Python's str.format(**values) for the templates the backend uses: {name}, {name!r}, {name:spec}, {{ and }}. */
-export function formatTemplate(template: string, values: { readonly [k: string]: PyVal }): string {
+/** A number written the English way (1,234.5) written the Russian way (1 234,5 — a no-break space): i18n.py's ru_number. */
+export function ruNumber(text: string): string {
+  return text.replace(/,/g, '\u00a0').replace(/\./g, ',');
+}
+
+/** Python's str.format(**values) for the templates the backend uses: {name}, {name!r}, {name:spec}, {{ and }}.
+ * `russian`: its numbers as Russian writes them (i18n.py's _RussianNumbers): 0,001 and 1 234. */
+export function formatTemplate(template: string, values: { readonly [k: string]: PyVal }, russian = false): string {
   let out = '';
   let i = 0;
   while (i < template.length) {
@@ -223,7 +229,8 @@ export function formatTemplate(template: string, values: { readonly [k: string]:
       let v: PyVal = values[name];
       if (conv === 'r' || conv === 'a') v = repr(v);
       else if (conv === 's') v = str(v);
-      out += format(v, spec ?? '');
+      const text = format(v, spec ?? '');
+      out += russian && (typeof v === 'number' || v instanceof PyFloat) ? ruNumber(text) : text;
       i = end + 1;
       continue;
     }
@@ -329,6 +336,14 @@ export function eq(a: PyVal, b: PyVal): boolean {
 }
 
 /** Python's floor division of whole numbers (rounds towards minus infinity). */
+/** Python's round(x) to a whole number: a half goes to the even neighbour (round(2.5) is 2, round(3.5) is 4). */
+export function pyRound(x: number): number {
+  const fl = Math.floor(x);
+  const d = x - fl;
+  if (d !== 0.5) return d < 0.5 ? fl : fl + 1;
+  return fl % 2 === 0 ? fl : fl + 1;
+}
+
 export function floordiv(a: number, b: number): number {
   if (b === 0) throw new PyError('ZeroDivisionError', 'integer division or modulo by zero');
   return Math.floor(a / b);

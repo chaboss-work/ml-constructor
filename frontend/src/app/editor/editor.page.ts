@@ -12,6 +12,7 @@ import {
   signal,
   untracked,
   viewChild,
+  type WritableSignal,
 } from '@angular/core';
 
 import { ApiService } from '../core/api.service';
@@ -33,11 +34,15 @@ import {
   BATCH_STEPS,
   EPOCH_STEPS,
   FrameBatcher,
+  LIMITS,
   LR_STEPS,
+  type Range,
   PASS_MS,
   SAMPLE_STEPS,
   WAVE_TICK_MS,
   downsample,
+  fits,
+  keepIn,
   ladderPct,
   nearestIndex,
   glowAt,
@@ -477,6 +482,7 @@ export class EditorPage {
   readonly LR_STEPS = LR_STEPS;
   readonly BATCH_STEPS = BATCH_STEPS;
   readonly SAMPLE_STEPS = SAMPLE_STEPS;
+  readonly LIMITS = LIMITS;
   /** Live training on the canvas: where the run is (null when no run streams). */
   trainLive = signal<{
     step: number;
@@ -950,6 +956,11 @@ export class EditorPage {
   /** Stage 28 — the run being trained predicts a number: its badge shows R². */
   liveR2 = signal(false);
   tryPicture = computed(() => readsPictures(this.tryRun()?.inShape));
+  /** How many numbers a typed row needs: every number of the Input's shape ([2, 3] takes 6, as the backend reads it). */
+  tryRowSize = computed(() => {
+    const sh = this.tryRun()?.inShape;
+    return sh?.length ? sh.reduce((a, b) => a * b, 1) : 0;
+  });
   tryRow = signal('');
   tryResult = signal<PredictResult | null>(null);
   tryCompare = signal<PredictResult | null>(null);
@@ -1216,10 +1227,10 @@ export class EditorPage {
     if (live) {
       const acc = live.valAcc ?? live.acc;
       if (this.liveR2() && acc != null) {
-        return { text: `R² ${acc.toFixed(2)}`, title: this.T().msg.badgeTrainingR2(live.epoch, live.epochs), good: false, live: true };
+        return { text: `R² ${this.dec(acc, 2)}`, title: this.T().msg.badgeTrainingR2(live.epoch, live.epochs), good: false, live: true };
       }
       return {
-        text: acc != null ? `${(acc * 100).toFixed(1)} %` : `${Math.floor(this.trainPct() * 100)} %`,
+        text: acc != null ? `${this.dec(acc * 100, 1)} %` : `${Math.floor(this.trainPct() * 100)} %`,
         title: this.T().msg.badgeTraining(live.epoch, live.epochs, acc != null),
         good: false,
         live: true,
@@ -1229,13 +1240,13 @@ export class EditorPage {
     if (!t) return null;
     if (this.isGenerative(t.task)) {
       const err = t.final_val_loss ?? t.final_loss ?? NaN; // Stage 26: a run that broke down has no loss
-      return { text: `err ${err.toFixed(3)}`, title: this.T().msg.badgeError(err), good: t.fit === 'generalises', live: false };
+      return { text: this.T().msg.badgeErr(this.dec(err, 3)), title: this.T().msg.badgeError(this.dec(err, 3)), good: t.fit === 'generalises', live: false };
     }
     const acc = t.final_val_accuracy ?? t.final_accuracy;
     if (t.metric === 'r2') {
       // Stage 28: a number to predict — R² (1 = every value right) and the average error in the target's units
       return {
-        text: `R² ${acc.toFixed(2)}`,
+        text: `R² ${this.dec(acc, 2)}`,
         title: this.T().msg.badgeR2(this.sig(acc, 3), this.sig(t.final_val_mae ?? t.final_mae)),
         good: t.final_val_accuracy != null && t.fit === 'generalises',
         live: false,
@@ -1243,8 +1254,8 @@ export class EditorPage {
     }
 
     return {
-      text: `${(acc * 100).toFixed(1)} %`,
-      title: t.final_val_accuracy != null ? this.T().msg.badgeAccNew(acc.toFixed(3)) : this.T().msg.badgeAccTrain(acc.toFixed(3)),
+      text: `${this.dec(acc * 100, 1)} %`,
+      title: t.final_val_accuracy != null ? this.T().msg.badgeAccNew(this.dec(acc, 3)) : this.T().msg.badgeAccTrain(this.dec(acc, 3)),
       good: t.final_val_accuracy != null && t.fit === 'generalises',
       live: false,
     };
@@ -2521,7 +2532,7 @@ export class EditorPage {
   presetLabel(p: Record<string, unknown>): string {
     if ('channels' in p) return `${p['channels']}×${p['height']}×${p['width']}`;
     if ('shape' in p) return Array.isArray(p['shape']) ? (p['shape'] as number[]).join('×') : String(p['shape']);
-    if ('length' in p) return `${p['length']} step${p['length'] === 1 ? '' : 's'}`;
+    if ('length' in p) return this.T().conn.presetSteps(Number(p['length']));
     if ('mode' in p) return p['mode'] === 'patches' ? `patches ${p['patch']}²` : String(p['mode']);
     return Object.values(p).join(', ');
   }
@@ -2660,7 +2671,12 @@ export class EditorPage {
   }
 
   probPct(p: number): string {
-    return `${(p * 100).toFixed(1)} %`;
+    return `${this.dec(p * 100, 1)} %`;
+  }
+
+  /** `v` with exactly `digits` decimals, as the page's language writes numbers (87,5 in Russian; NaN: —). */
+  dec(v: number, digits: number): string {
+    return Number.isFinite(v) ? formatNumber(v, this.loc(), `1.${digits}-${digits}`).replace(/\u00a0|\s/g, '') : '—';
   }
 
   /** The bars to show: every class (up to 12), else the 10 most likely. */
@@ -3195,6 +3211,20 @@ export class EditorPage {
     this.fixNoteTimer = setTimeout(() => this.fixNote.set(null), 3500);
   }
 
+  /** A number field typed in (epochs, batch, learning rate…): taken while it is in its range; on leaving the field
+   * (change) kept in it, and the field shows what was kept — the backend refuses anything outside (schema.py). */
+  typeIn(sig: WritableSignal<number>, r: Range, ev: Event, leaving = false): void {
+    const el = ev.target as HTMLInputElement;
+    const v = el.value.trim() === '' ? NaN : Number(el.value);
+    if (!leaving) {
+      if (fits(r, v)) sig.set(v);
+      return;
+    }
+    const kept = keepIn(r, v) ?? sig();
+    sig.set(kept);
+    el.value = String(kept);
+  }
+
   /** A training setting a fix changes. */
   private setTrainValue(name: string, v: unknown): void {
     switch (name) {
@@ -3636,7 +3666,7 @@ export class EditorPage {
       const reps = Number(n.params['repeat'] ?? 1);
       return reps > 1 ? `${n.params['name'].trim()} ×${reps}` : n.params['name'].trim(); // Stage 32: a block of yours
     }
-    return n.type === 'Repeat' ? `Block ×${n.params['repeat'] ?? 1}` : n.type;
+    return n.type === 'Repeat' ? this.T().canvas.blockTimes(String(n.params['repeat'] ?? 1)) : n.type;
   }
 
   innerSummary(n: EditorNode): string {
@@ -3879,7 +3909,7 @@ export class EditorPage {
   }
 
   sampleStr(v: number[]): string {
-    return v.map((x) => (Math.abs(x) >= 100 ? x.toExponential(2) : x.toFixed(3))).join('  ');
+    return v.map((x) => (Math.abs(x) >= 100 ? x.toExponential(2) : this.dec(x, 3))).join('  ');
   }
 
   /** Stage 16 — the "Final test" picker. */
@@ -4034,7 +4064,7 @@ export class EditorPage {
     // could not be told apart; the new tab loses its link back to this page by hand instead.
     const tab = window.open(COLAB_NOTEBOOK_URL, '_blank');
     if (tab) tab.opener = null;
-    const steps = this.T().msg.colabSteps(file);
+    const steps = this.T().msg.colabSteps(file, this.staticSite);
     // A blocked pop-up still gets its way to Colab: the link, in words, after the steps.
     this.showNotice('info', this.T().msg.colabSaved(file), tab === null ? [...steps, this.T().msg.colabPopup(COLAB_NOTEBOOK_URL)] : steps, true);
   }
@@ -4525,6 +4555,8 @@ export class EditorPage {
   }
 
   removeMyLayer(l: CustomLayer): void {
+    // the library is kept outside the undo history (Ctrl+Z cannot bring it back): asked first, as a project's delete
+    if (!confirm(this.T().formula.confirmRemove(l.name))) return;
     this.keepLibrary(this.myLibrary().filter((x) => x.key !== l.key));
     this.projectLayers.update((ls) => ls.filter((x) => x.key !== l.key));
   }
@@ -4951,7 +4983,7 @@ export class EditorPage {
     const prevName = this.projectName();
     const prevCreated = this.projectCreated();
     if (asCopy) {
-      this.projectName.set(`${prevName} (copy)`.slice(0, 120));
+      this.projectName.set(this.T().msg.copyName(prevName).slice(0, 120));
       this.projectCreated.set(null);
     }
     try {
@@ -5023,7 +5055,7 @@ export class EditorPage {
       this.origin.set('file');
       this.markSaved(fingerprint(project));
     }
-    this.showNotice('info', `Downloaded ${a.download}`);
+    this.showNotice('info', this.T().msg.downloaded(a.download));
   }
 
   onProjectFile(ev: Event): void {
@@ -5272,10 +5304,11 @@ export class EditorPage {
     this.nodes.set(s.nodes);
     this.edges.set(s.edges);
     this.dataset.set(typeof t.dataset === 'string' && t.dataset ? t.dataset : (this.datasets()[0]?.id ?? 'synthetic'));
-    this.epochs.set(num(t.epochs, DEFAULT_TRAIN.epochs));
-    this.lr.set(num(t.lr, DEFAULT_TRAIN.lr));
-    this.batchSize.set(num(t.batch_size, DEFAULT_TRAIN.batch_size));
-    this.samples.set(num(t.samples, DEFAULT_TRAIN.samples));
+    // a project written by hand may hold what the backend refuses (500 epochs, a batch of 0): kept in range
+    this.epochs.set(keepIn(LIMITS.epochs, num(t.epochs, DEFAULT_TRAIN.epochs)) ?? DEFAULT_TRAIN.epochs);
+    this.lr.set(keepIn(LIMITS.lr, num(t.lr, DEFAULT_TRAIN.lr)) ?? DEFAULT_TRAIN.lr);
+    this.batchSize.set(keepIn(LIMITS.batch, num(t.batch_size, DEFAULT_TRAIN.batch_size)) ?? DEFAULT_TRAIN.batch_size);
+    this.samples.set(keepIn(LIMITS.samples, num(t.samples, DEFAULT_TRAIN.samples)) ?? DEFAULT_TRAIN.samples);
     this.customTable.set(s.table); // Stage 27: your data is the project's table
     this.customMapping.set(t.mapping && typeof t.mapping === 'object' ? structuredClone(t.mapping) : null); // Stage 28
     this.candleSettings.set(readCandleSettings(t.candles)); // Stage 30

@@ -183,8 +183,8 @@ register('TimestepEmbedding', TimestepEmbeddingNode, { category: 'diffusion', la
 
 class AdaLayerNormNode extends PortedNode {
   override checkPort(index: number, shape: Shape): Shape {
-    if (index === 1) return this.rankOf(1, shape, 1, 'a vector (the condition)');
-    if (!shape.length) this.bad('its input “tokens” is empty');
+    if (index === 1) return this.rankOf(1, shape, 1, tr('a vector (the condition)'));
+    if (!shape.length) this.bad(tr('its input “tokens” is empty'));
     return shape.map((d) => int(d));
   }
   override outShapePorts(shapes: Shape[]): Shape {
@@ -202,7 +202,7 @@ register('AdaLayerNorm', AdaLayerNormNode, { category: 'diffusion', label: 'Adap
 /** _CondBlock: a transformer block over (L, D) tokens steered by a condition vector. */
 abstract class CondBlockNode extends PortedNode {
   override checkPort(index: number, shape: Shape): Shape {
-    if (index === 1) return this.rankOf(1, shape, 1, 'a vector (the condition: timestep, class, text)');
+    if (index === 1) return this.rankOf(1, shape, 1, tr('a vector (the condition: timestep, class, text)'));
     return this.rankOf(0, shape, 2, tr('a sequence of tokens (L, D)'));
   }
 }
@@ -345,7 +345,7 @@ function levelsOf(node: GenNode, name: string, def: readonly number[], groups: n
 
 class UNet2DNode extends PortedNode {
   override checkPort(index: number, shape: Shape): Shape {
-    if (index === 0) return this.rankOf(0, shape, 3, 'a latent image (C, H, W)');
+    if (index === 0) return this.rankOf(0, shape, 3, tr('a latent image (C, H, W)'));
     if (index === 1) return this.oneNumber(1, shape);
     if (shape.length === 1) return shape.map((d) => int(d)); // one vector: a class, added to the timestep's embedding too
     return this.rankOf(2, shape, 2, tr('a context (L, D) — the text from a text encoder — or one vector (a class)'));
@@ -357,7 +357,7 @@ class UNet2DNode extends PortedNode {
     const attn = this.intList('attention_levels', [1, 1, 1, 0]);
     if (attn.length !== chans.length) {
       const even = [...attn, ...new Array<number>(chans.length).fill(attn.length ? attn[attn.length - 1] : 0)].slice(0, chans.length);
-      this.fail(`${chans.length} levels but ${attn.length} cross-attention flags`, {
+      this.fail(tr('{levels} levels but {flags} cross-attention flags', { levels: chans.length, flags: attn.length }), {
         hint: tr('Give one 0/1 flag per level.'),
         param: 'attention_levels',
         fixes: [fx.setParam(this.id, 'attention_levels', even, tr('Use one flag per level: {v}', { v: even.map(String).join(', ') }))],
@@ -454,7 +454,7 @@ register('VAEDecoder', VAEDecoderNode, { category: 'diffusion', label: 'VAE deco
 abstract class NoiseNode extends PortedNode {
   override checkPort(index: number, shape: Shape): Shape {
     if (index === 2) return this.oneNumber(2, shape);
-    if (!shape.length) this.bad(`its input “${this.inputPorts()[index]}” is empty`);
+    if (!shape.length) this.bad(tr('its input “{port}” is empty', { port: this.inputPorts()[index] }));
     return shape.map((d) => int(d));
   }
   override outShapePorts(shapes: Shape[]): Shape {
@@ -571,10 +571,10 @@ class TriplaneSampleNode extends PortedNode {
   override checkPort(index: number, shape: Shape): Shape {
     if (index === 0) {
       const sh = this.rankOf(0, shape, 4, tr('three feature planes (3, C, H, W)'));
-      if (sh[0] !== 3) this.bad(`its input “triplane” must hold 3 planes, got ${sh[0]}`);
+      if (sh[0] !== 3) this.bad(tr('its input “triplane” must hold 3 planes, got {n}', { n: sh[0] }));
       return sh;
     }
-    const sh = this.rankOf(1, shape, 2, 'points (N, 3)');
+    const sh = this.rankOf(1, shape, 2, tr('points (N, 3)'));
     if (sh[1] !== 3) this.bad(tr('each point needs 3 coordinates (x, y, z), got {sh}', { sh: sh[1] }));
     return sh;
   }

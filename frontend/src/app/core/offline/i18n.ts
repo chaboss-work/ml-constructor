@@ -37,7 +37,7 @@ export function inLanguage<T>(lang: Lang, table: Readonly<Record<string, string>
 /** `text` in the current language, its {placeholders} filled from `values` (none given: left as it is). */
 export function tr(text: string, values?: { readonly [k: string]: PyVal }): string {
   if (LANG !== 'en') text = TABLE[text] ?? text;
-  return values && Object.keys(values).length ? formatTemplate(text, values) : text;
+  return values && Object.keys(values).length ? formatTemplate(text, values, LANG === 'ru') : text;
 }
 
 /** Marks a text translated where it is shown (as N_ does in the backend). */
@@ -80,7 +80,7 @@ export function noun(n: number, word: string): string {
   return n === 1 ? enOne : enMany;
 }
 
-/** "3 nodes" / "3 ноды" (grouped: 1,234 with the thousands marked). */
+/** "3 nodes" / "3 ноды" (grouped: 1,234 with the thousands marked — 1 234 in Russian). */
 export function plural(n: number, word: string, grouped = false): string {
-  return `${grouped ? formatTemplate('{n:,}', { n }) : formatTemplate('{n}', { n })} ${noun(n, word)}`;
+  return `${grouped ? formatTemplate('{n:,}', { n }, LANG === 'ru') : formatTemplate('{n}', { n })} ${noun(n, word)}`;
 }

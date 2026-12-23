@@ -84,6 +84,13 @@ class Pool2d extends LayerNode {
   outShape(inShape: Shape | null): Shape {
     const [c, h, w] = this.requireShape(inShape, 3, '(C,H,W)');
     const [k, s, p] = this.geom();
+    const half = floordiv(k, 2);
+    if (p > half)
+      // Stage 38: PyTorch refuses it only when the network runs
+      throw new ShapeError(
+        tr('{type_name} “{id}”: padding {p} is more than half of the {k}×{k} window — it can be at most {half}', { type_name: this.typeName, id: this.id, p, k, half }),
+        { node_id: this.id, code: 'param_range', param: 'padding', settings: true, fixes: [fx.setParam(this.id, 'padding', half, tr('Set padding to {v}', { v: half }))] },
+      );
     const ho = floordiv(h + 2 * p - k, s) + 1;
     const wo = floordiv(w + 2 * p - k, s) + 1;
     if (ho <= 0 || wo <= 0)
@@ -111,12 +118,23 @@ register('AvgPool2d', class extends Pool2d {}, { category: 'pool', label: 'AvgPo
 export class AdaptiveAvgPool2dNode extends LayerNode {
   size(): [number, number] {
     const sz = this.p('output_size', [1, 1]);
-    if (typeof sz === 'number' && Number.isInteger(sz)) return [sz, sz];
-    if (typeof sz === 'boolean') return [int(sz), int(sz)];
-    if (typeof sz !== 'string' && !Array.isArray(sz)) throw new PyError('TypeError', `'${pyTypeName(sz)}' object is not subscriptable`);
-    const items: PyVal[] = typeof sz === 'string' ? [...sz] : [...(sz as PyVal[])];
-    if (!items.length) throw new PyError('IndexError', 'list index out of range');
-    return [int(items[0]), int(items[items.length - 1])];
+    let size: [number, number];
+    if (typeof sz === 'number' && Number.isInteger(sz)) size = [sz, sz];
+    else if (typeof sz === 'boolean') size = [int(sz), int(sz)];
+    else {
+      if (typeof sz !== 'string' && !Array.isArray(sz)) throw new PyError('TypeError', `'${pyTypeName(sz)}' object is not subscriptable`);
+      const items: PyVal[] = typeof sz === 'string' ? [...sz] : [...(sz as PyVal[])];
+      size = items.length ? [int(items[0]), int(items[items.length - 1])] : [0, 0]; // Stage 38: an empty size was a server error
+    }
+    if (Math.min(...size) < 1)
+      throw new ShapeError(tr('{type_name} “{id}”: the output size must be at least 1×1, got {v}', { type_name: this.typeName, id: this.id, v: sz }), {
+        node_id: this.id,
+        code: 'param_range',
+        param: 'output_size',
+        settings: true,
+        fixes: [fx.setParam(this.id, 'output_size', [1, 1], tr('Set the output size to 1×1'))],
+      });
+    return size;
   }
   outShape(inShape: Shape | null): Shape {
     const [c] = this.requireShape(inShape, 3, '(C,H,W)');

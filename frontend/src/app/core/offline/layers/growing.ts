@@ -5,6 +5,8 @@
  * prototype, cluster or number). What it grows lives in buffers, so its module holds no weights: the summary
  * counts none. The growth rules each algorithm knows are mlconstructor/growing_core.py's DEFAULTS.
  */
+import { growRules } from '../catalog';
+import * as fx from '../fx';
 import { N_, tr } from '../i18n';
 import { PyFloat, PyTuple, float, int, str, truthy, type PyVal } from '../py';
 import { GraphError, type Shape } from '../shapes';
@@ -82,6 +84,7 @@ export class GrowingNode extends LayerNode {
       throw this.wrong('rules', rules, 'rules');
     const bad = Object.keys(rules).filter((k) => !RULES[algorithm].includes(k));
     if (bad.length) throw this.wrong('rule', bad[0], 'rules');
+    this.rulesInRange(algorithm, rules as Record<string, PyVal>);
     return {
       algorithm,
       max_nodes: Math.max(2, Math.min(MAX_NODES, int(this.p('max_nodes', 32)))),
@@ -92,6 +95,24 @@ export class GrowingNode extends LayerNode {
       grow_epochs: Math.max(1, int(this.p('grow_epochs', 1))),
       rules: Object.fromEntries(Object.entries(rules).map(([k, v]) => [k, float(v)])),
     };
+  }
+
+  /** Stage 38 — a growth rule outside the range its field keeps, named, with a fix that gives it its starting value back. */
+  rulesInRange(algorithm: string, rules: Record<string, PyVal>): void {
+    for (const d of growRules(algorithm)) {
+      if (!Object.prototype.hasOwnProperty.call(rules, d.key)) continue;
+      const v = float(rules[d.key]);
+      if (d.lo <= v && v <= d.hi) continue;
+      const label = tr(d.label);
+      const rule = tr('{name} must be from {lo} to {hi}, not {value}', { name: label, lo: d.lo, hi: d.hi, value: v });
+      const rest = Object.fromEntries(Object.entries(rules).filter(([k]) => k !== d.key));
+      throw new GraphError(tr('growing network “{id}”: {rule}', { id: this.id, rule }), {
+        code: 'param_range',
+        node_id: this.id,
+        param: 'rules',
+        fixes: [fx.setParam(this.id, 'rules', rest, tr('Set “{label}” to {value} (the default)', { label, value: d.value }))],
+      });
+    }
   }
 
   wrong(what: string, value: PyVal, param: string): GraphError {

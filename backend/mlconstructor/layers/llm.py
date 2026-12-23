@@ -65,7 +65,7 @@ class _SeqNode(LayerNode):
 
     def _fail(self, msg: str, hint: str | None = None, *, code: str = "settings_conflict", param: str | None = None,
               fixes: list | None = None):
-        raise ShapeError(f"{self.label} ({_where(self.id)}): {msg}", node_id=self.id, hint=hint, settings=True,
+        raise ShapeError(tr("{label} ({where}): {msg}", label=tr(self.label), where=_where(self.id), msg=msg), node_id=self.id, hint=hint, settings=True,
                          code=code, param=param, fixes=fixes)
 
 

@@ -12291,7 +12291,7 @@
            "The values are checked when building."
           ]
          },
-         " Channels, kernel and stride start at 1, padding at 0. Otherwise there is an error such as \"stride must be at least 1, got 0\", with a fix that sets the smallest allowed value."
+         " Channels, kernel and stride start at 1, padding at 0. Otherwise there is an error such as \"Conv1d “…”: “Stride” must be at least 1, got 0\", with a fix that sets the default value (and, when it differs, the nearest limit)."
         ],
         [
          {
@@ -13258,7 +13258,7 @@
            "The values are checked when building."
           ]
          },
-         " Channels, kernel and stride start at 1, padding at 0. Otherwise there is an error such as \"stride must be at least 1, got 0\" and a fix."
+         " Channels, kernel and stride start at 1, padding at 0. Otherwise there is an error such as \"Conv3d “…”: “Stride” must be at least 1, got 0\" and a fix."
         ],
         [
          {
@@ -16073,7 +16073,7 @@
       {
        "t": "p",
        "c": [
-        "PyTorch allows a padding of at most half the window, rounded down: at most 1 for a window of 2 or 3. The editor does not check this when building. A network with a window of 2 and padding 2 builds, but PyTorch refuses to compute that layer once the network runs."
+        "PyTorch allows a padding of at most half the window, rounded down: at most 1 for a window of 2 or 3. The network check watches this itself: with a window of 2 and padding 2 the build stops — \"MaxPool2d “…”: padding 2 is more than half of the 2×2 window — it can be at most 1\" — with the fix \"Set padding to 1\"."
        ]
       }
      ]
@@ -17045,7 +17045,7 @@
       {
        "t": "p",
        "c": [
-        "PyTorch allows a padding of at most half the window, rounded down: at most 1 for a window of 2 or 3. The editor does not check this when building: such a network builds, but PyTorch refuses to compute that layer once the network runs."
+        "PyTorch allows a padding of at most half the window, rounded down: at most 1 for a window of 2 or 3. The network check watches this itself: with a window of 3 and padding 2 the build stops — \"AvgPool2d “…”: padding 2 is more than half of the 3×3 window — it can be at most 1\" — with the fix \"Set padding to 1\"."
        ]
       }
      ]
@@ -17770,7 +17770,7 @@
       {
        "t": "p",
        "c": [
-        "Use numbers from 1. The editor itself does not stop a zero: with \"0, 0\" the network builds, but empty 0×0 maps come out of the layer."
+        "Use numbers from 1. The check lets no zero through: with \"0, 0\" the build stops — \"AdaptiveAvgPool2d “…”: the output size must be at least 1×1, got [0, 0]\" — with the fix \"Set the output size to 1×1\"."
        ]
       }
      ]
@@ -28791,7 +28791,7 @@
            "p is between 0 and 1."
           ]
          },
-         " The slider does not go past these bounds. If you type a number outside them into the field, say 1.5, the build stops: PyTorch refuses to create a Dropout with that probability and says \"dropout probability has to be between 0 and 1, but got 1.5\"."
+         " The slider does not go past these bounds. If you type a number outside them into the field, say 1.5, the check stops the build: \"Dropout “drop”: “Drop probability” must be from 0 to 1, got 1.5\". The fixes are \"Set “Drop probability” to 0.5 (the default)\" and \"Set “Drop probability” to 1\"."
         ],
         [
          {
@@ -53146,7 +53146,7 @@
       {
        "t": "p",
        "c": [
-        "How strongly the KL penalty pulls the codes towards plain noise N(0, I), the usual name for independent random numbers with mean 0 and spread 1. The default is 1. The field suggests 0 as the smallest value; there is no upper bound."
+        "How strongly the KL penalty pulls the codes towards plain noise N(0, I), the usual name for independent random numbers with mean 0 and spread 1. The default is 1. The smallest value is 0 (the check lets no negative one through); there is no upper bound."
        ]
       },
       {
@@ -53228,10 +53228,10 @@
         [
          {
           "b": [
-           "A negative KL weight is not checked by the build."
+           "The KL weight is at least 0."
           ]
          },
-         " The field only suggests 0 as the minimum. A negative weight turns the penalty into a reward and pushes the codes away from the noise. Don't use one."
+         " A negative weight would turn the penalty into a reward and push the codes away from the noise. That is why the check lets none through: \"Reparameterize “…”: “KL weight (beta)” must be at least 0, got -1\", with the fix \"Set “KL weight (beta)” to 1 (the default)\"."
         ],
         [
          {
@@ -54189,7 +54189,7 @@
           "VAE sampling"
          ]
         },
-        ", or into a diffusion model you train from scratch, 1 is handy: the latent leaves unchanged. The build does not check this value; 0 makes the latent all zeros."
+        ", or into a diffusion model you train from scratch, 1 is handy: the latent leaves unchanged. The smallest value is 0.001, and the check lets no smaller one through: the decoder divides by this number, and 0 would make the latent all zeros."
        ]
       }
      ]
@@ -55165,7 +55165,7 @@
           "VAE sampling"
          ]
         },
-        " rather than a VAE encoder, 1 is handy: the latent enters unchanged. The build does not check this value. Zero means dividing by zero: the outputs become infinities and NaN, and Run once warns \"Some outputs are not finite numbers (NaN or infinity).\""
+        " rather than a VAE encoder, 1 is handy: the latent enters unchanged. The smallest value is 0.001, and the check lets no smaller one through: zero would mean dividing by zero, and the outputs would become infinities and NaN."
        ]
       }
      ]
@@ -56107,7 +56107,7 @@
            "\"Vector size\" is a whole number from 1, \"Sinusoid features\" a whole number from 2."
           ]
          },
-         " Otherwise an error like \"freq_dim must be at least 2, got 1\"."
+         " Otherwise an error like \"TimestepEmbedding “…”: “Sinusoid features” must be at least 2, got 1\"."
         ],
         [
          {
@@ -56938,7 +56938,7 @@
       {
        "t": "p",
        "c": [
-        "β at step 0: which share of the variance is replaced by fresh noise at the very first step. The default is 0.00085, as in Stable Diffusion; DDPM uses 0.0001. The number must be at least 0 and below 1, and it is usually small: during the first steps the picture is almost clean."
+        "β at step 0: which share of the variance is replaced by fresh noise at the very first step. The default is 0.00085, as in Stable Diffusion; DDPM uses 0.0001. The number is from 0 to 0.999, and it is usually small: during the first steps the picture is almost clean."
        ]
       },
       {
@@ -56952,13 +56952,13 @@
       {
        "t": "p",
        "c": [
-        "β at the last step. The default is 0.012, as in Stable Diffusion; DDPM uses 0.02. The larger β is at the end, the less of the picture is left by the last step. The number must be at least 0 and below 1."
+        "β at the last step. The default is 0.012, as in Stable Diffusion; DDPM uses 0.02. The larger β is at the end, the less of the picture is left by the last step. The number is from 0 to 0.999."
        ]
       },
       {
        "t": "p",
        "c": [
-        "The build checks neither beta_start nor beta_end. The field only suggests 0 as the smallest value. If β is above 1 at some step, the signal's share ā is negative from that step on, and the square root of a negative number is NaN (not a number): at those steps the output is NaN. If β equals 1, nothing of the picture is left from that step on. A negative β breaks the schedule too."
+        "Why these limits: if β were above 1 at some step, the signal's share ā would be negative from that step on, and the square root of a negative number is NaN (not a number), so at those steps the output would be NaN. If β equalled 1, nothing of the picture would be left from that step on. A negative β breaks the schedule too."
        ]
       },
       {
@@ -57051,15 +57051,22 @@
            "\"Steps in the schedule\" is a whole number from 1."
           ]
          },
-         " Otherwise: \"steps must be at least 1, got 0\". The schedule is scaled_linear or linear only."
+         " Otherwise: \"AddNoise “…”: “Steps in the schedule” must be at least 1, got 0\". The schedule is scaled_linear or linear only."
         ],
         [
          {
           "b": [
-           "β is not checked"
+           "β is from 0 to 0.999."
           ]
          },
-         "; see the settings above."
+         " Otherwise the check stops the build, for example: \"AddNoise “…”: “Noise at the last step” must be from 0 to 0.999, got 1.5\", with a fix back to the default. With β = 1 nothing of the picture would be left, and ",
+         {
+          "link": "layer/PredictClean",
+          "c": [
+           "PredictClean"
+          ]
+         },
+         " would divide by zero."
         ],
         [
          {
@@ -57871,7 +57878,7 @@
       {
        "t": "p",
        "c": [
-        "β at step 0. The default is 0.00085, as in Stable Diffusion; DDPM uses 0.0001. It must match the schedule the noise was added with. The number is at least 0 and below 1."
+        "β at step 0. The default is 0.00085, as in Stable Diffusion; DDPM uses 0.0001. It must match the schedule the noise was added with. The number is from 0 to 0.999; the check lets no other through."
        ]
       },
       {
@@ -57885,13 +57892,13 @@
       {
        "t": "p",
        "c": [
-        "β at the last step. The default is 0.012, as in Stable Diffusion; DDPM uses 0.02. It must match the schedule the noise was added with. The number is at least 0 and below 1."
+        "β at the last step. The default is 0.012, as in Stable Diffusion; DDPM uses 0.02. It must match the schedule the noise was added with. The number is from 0 to 0.999; the check lets no other through."
        ]
       },
       {
        "t": "p",
        "c": [
-        "The build checks neither beta_start nor beta_end. If β equals 1 at some step, the signal's share ā is zero from that step on, and the layer divides by zero. If β is above 1, ā is negative, and the square root of a negative number is NaN (not a number). At those steps the output is infinities or NaN. A negative β breaks the schedule too."
+        "Why these limits: if β equalled 1 at some step, the signal's share ā would be zero from that step on, and the layer would divide by zero. If β were above 1, ā would be negative, and the square root of a negative number is NaN (not a number). At those steps the output would be infinities or NaN. A negative β breaks the schedule too."
        ]
       },
       {
@@ -58785,7 +58792,7 @@
       {
        "t": "p",
        "c": [
-        "The field suggests 0 as the smallest value, but the build does not check the value. At 0, a token of equal numbers, all zeros for example, gives NaN (not a number)."
+        "The smallest value is 0: the check lets no negative number through. It does let 0 through, but at 0 a token of equal numbers, all zeros for example, gives NaN (not a number)."
        ]
       }
      ]
@@ -58861,7 +58868,7 @@
         [
          {
           "b": [
-           "The epsilon is not checked"
+           "The epsilon is at least 0"
           ]
          },
          "; see the setting above."
@@ -61893,7 +61900,7 @@
       {
        "t": "p",
        "c": [
-        "How many of the sequence's first tokens are text. 512 by default, as in FLUX.1 [schnell]; at least 0."
+        "How many of the sequence's first tokens are text. 512 by default, as in FLUX.1 [schnell]; at least 0. With 0 there is no text: every token is the picture and goes through the picture stream's weights."
        ]
       },
       {
@@ -64279,7 +64286,7 @@
            "Both settings are whole numbers of at least 1."
           ]
          },
-         " The build refuses a smaller value (\"size must be at least 1, got 0\"), and the editor offers to set it to 1."
+         " The build refuses a smaller value (\"TriplaneTokens “…”: “Cells per side” must be at least 1, got 0\"), and the editor offers the default value or 1."
         ],
         [
          {
@@ -66856,7 +66863,7 @@
            "The planes have four axes (3, C, H, W), and the first is exactly 3."
           ]
          },
-         " With another number of planes the build stops: \"must hold 3 planes\". The planes need not be square: H and W may differ."
+         " With another number of planes the build stops: \"its input “triplane” must hold 3 planes, got 2\". The planes need not be square: H and W may differ."
         ],
         [
          {
@@ -67989,7 +67996,7 @@
       {
        "t": "p",
        "c": [
-        "The numbers that tune the algorithm's rules. In the inspector, under this field, the rules of the chosen algorithm are listed: a symbol, a name and a number. Each rule has its own \"?\" button that leads to the algorithm's section. A rule you have not changed keeps its starting value. The field itself brings a number outside the allowed range back into it."
+        "The numbers that tune the algorithm's rules. In the inspector, under this field, the rules of the chosen algorithm are listed: a symbol, a name and a number. Each rule has its own \"?\" button that leads to the algorithm's section. A rule you have not changed keeps its starting value. The field itself brings a number outside the allowed range back into it. If such a number comes from a project file, the check stops the build, for example: \"growing network “grow”: Winner's step must be from 0 to 1, not 1.5\", with the fix \"Set “Winner's step” to 0.2 (the default)\"."
        ]
       },
       {
@@ -78826,10 +78833,53 @@
             "batch size"
            ]
           },
-          " is bigger than the number of training rows"
+          " is bigger than the number of training rows (except with ",
+          {
+           "link": "opt/rprop",
+           "c": [
+            "Rprop"
+           ]
+          },
+          " and ",
+          {
+           "link": "opt/lbfgs",
+           "c": [
+            "L-BFGS"
+           ]
+          },
+          ": they need all the rows)"
          ],
          [
           "\"Use batches of …\" — the number of training rows, but no more than 64"
+         ]
+        ],
+        [
+         [
+          "\"Rprop or L-BFGS with small batches\""
+         ],
+         [
+          "Rprop or L-BFGS is chosen, and the batch size is smaller than the number of training rows"
+         ],
+         [
+          "\"Use one batch of all … rows\" (with at most 4,096 rows) and \"Switch to Adam (learning rate 0.001)\""
+         ]
+        ],
+        [
+         [
+          "\"L-BFGS with Dropout\""
+         ],
+         [
+          "L-BFGS is chosen, and the network has a ",
+          {
+           "link": "layer/Dropout",
+           "c": [
+            "Dropout"
+           ]
+          },
+          " with p above 0 or a layer whose dropout setting is above 0"
+         ],
+         [
+          "\"Turn the dropout off in “…”\" and \"Switch to Adam (learning rate 0.001)\""
          ]
         ]
        ]
@@ -83316,7 +83366,7 @@
            "1 to 100 epochs."
           ]
          },
-         " The slider goes up to 100, and the server accepts no more than 100: training with a bigger number does not start."
+         " The slider goes up to 100, and the server accepts no more than 100: training with a bigger number does not start. The number box keeps the same limits: when you leave it, it sets the nearest limit and rounds a fraction."
         ],
         [
          {
@@ -85890,7 +85940,7 @@
            "The rate must be above 0."
           ]
          },
-         " The server has no upper limit. The slider goes up to 1, and larger values can be typed into the number box."
+         " The server has no upper limit. The slider goes up to 1, and larger values can be typed into the number box — from 0.000001 to 10. The box keeps the rate within these limits: when you leave it, it sets the nearest limit."
         ],
         [
          {
@@ -86506,7 +86556,7 @@
            "The number box"
           ]
          },
-         " next to the slider takes any whole number from 1, such as 100 or 3,500."
+         " next to the slider takes a whole number from 1 to 4,096, such as 100 or 3,500. It does not take a number outside these limits: when you leave the box, it sets the nearest limit, and rounds a fraction."
         ],
         [
          {
@@ -86521,7 +86571,21 @@
            "Problems"
           ]
          },
-         " shows \"The batch is bigger than the data\" with the fix \"Use batches of …\". The fix sets 64 or, with fewer than 64 training rows, their number."
+         " shows \"The batch is bigger than the data\" with the fix \"Use batches of …\". The fix sets 64 or, with fewer than 64 training rows, their number. ",
+         {
+          "link": "opt/rprop",
+          "c": [
+           "Rprop"
+          ]
+         },
+         " and ",
+         {
+          "link": "opt/lbfgs",
+          "c": [
+           "L-BFGS"
+          ]
+         },
+         " get no such warning: a batch of all the rows is just what they need. For them the check warns about the opposite — a batch smaller than the training rows: \"Rprop or L-BFGS with small batches\", with the fixes \"Use one batch of all … rows\" and \"Switch to Adam (learning rate 0.001)\"."
         ],
         [
          {
@@ -86650,7 +86714,7 @@
            "Rprop and L-BFGS with a batch smaller than all the rows"
           ]
          },
-         " warn in the outcome that their steps are noisy (see ",
+         " warn before training (\"Rprop or L-BFGS with small batches\") and in the outcome that their steps are noisy (see ",
          {
           "link": "train/optimizer",
           "c": [
@@ -86672,7 +86736,7 @@
            "BatchNorm1d"
           ]
          },
-         " layer, when training, takes the mean over the batch's rows. On a vector, PyTorch cannot train it on a single row and stops training with an error. This also applies to an epoch's last batch if a single row is left for it."
+         " layer, when training, takes the mean over the batch's rows. On a vector, PyTorch cannot train it on a single row and stops training with an error — as happens with a batch of 1. An epoch's last batch is spared this: a single row left over joins the batch before it (see below)."
         ]
        ]
       }
@@ -86685,7 +86749,7 @@
       {
        "t": "p",
        "c": [
-        "Say the training part has n rows and the batch size is b. The server takes bs = min(b, n). Every epoch it shuffles the rows into a new random order and cuts them in a row into portions of bs. That makes ⌈n / bs⌉ steps. The last portion may be shorter than the rest: for instance, 3,500 rows with a batch of 64 are 54 full batches and a 55th of 44 rows."
+        "Say the training part has n rows and the batch size is b. The server takes bs = min(b, n). Every epoch it shuffles the rows into a new random order and cuts them in a row into portions of bs. That makes ⌈n / bs⌉ steps. The last portion may be shorter than the rest: for instance, 3,500 rows with a batch of 64 are 54 full batches and a 55th of 44 rows. A single row never makes a step of its own: if one row would be left for the last portion, it joins the one before, and there is one step fewer. For instance, 65 rows with a batch of 32 make two steps, of 32 and 33 rows. With a batch of 1 every row is a step of its own, as asked."
        ]
       },
       {
@@ -87105,7 +87169,7 @@
           "For Rprop and L-BFGS it is the other way round."
          ]
         },
-        " They need exactly one step over all the rows. Pick L-BFGS and set the batch to 350, exactly the number of training rows: there is no warning about too big a batch, and L-BFGS itself does not complain about noisy steps. Mind the learning rate too: L-BFGS's usual one is 1."
+        " They need exactly one step over all the rows. Pick L-BFGS and set the batch to 350, exactly the number of training rows: there is no warning about too big a batch, and L-BFGS itself does not complain about noisy steps. With a batch smaller than 350 the check warns the other way: \"Rprop or L-BFGS with small batches\". Mind the learning rate too: L-BFGS's usual one is 1."
        ]
       }
      ]
@@ -87298,7 +87362,7 @@
            "From 16 to 100,000."
           ]
          },
-         " The server refuses fewer than 16 or more than 100,000, and training does not start. The slider stops at 60,000; type larger numbers into the box."
+         " The server refuses fewer than 16 or more than 100,000, and training does not start. The slider stops at 60,000; type larger numbers into the box. The box keeps these limits itself: when you leave it, it sets the nearest limit and rounds a fraction."
         ],
         [
          {
@@ -87352,7 +87416,21 @@
            "Problems"
           ]
          },
-         " warns and offers \"Use batches of …\"."
+         " warns and offers \"Use batches of …\". ",
+         {
+          "link": "opt/rprop",
+          "c": [
+           "Rprop"
+          ]
+         },
+         " and ",
+         {
+          "link": "opt/lbfgs",
+          "c": [
+           "L-BFGS"
+          ]
+         },
+         " are the other way round: they need a batch of all the rows, and the check warns when it is smaller."
         ],
         [
          {
@@ -92996,7 +93074,7 @@
            "Weights load only into the full version."
           ]
          },
-         " The note with the steps says the weights \"load back here with Load weights\", but the online version has no such button. Weights from Colab are loaded into the full version, run on your own machine (it is on GitHub)."
+         " The online version has no Load weights button, and the note with the steps says so itself: the weights \"load with Load weights in the full version of the constructor (from GitHub)\". The full version runs on your own machine."
         ],
         [
          {
@@ -106908,10 +106986,10 @@
          "The training rows are \"Samples\" minus the validation and test shares (0.2 and 0.1 by default). For example, 1,000 rows give 700 training rows."
         ],
         [
-         "If the batch is smaller, the training results show a warning: \"Rprop takes every batch for the whole data: with batches of … out of … training rows its steps get noisy…\"."
+         "If the batch is smaller, the network check shows \"Rprop or L-BFGS with small batches\" before training: \"Rprop takes every step on the whole data, but the batch is … of the … training rows\". The fixes are \"Use one batch of all … rows\" and \"Switch to Adam (learning rate 0.001)\". Trained as it is, the training results show a warning: \"Rprop takes every batch for the whole data: with batches of … out of … training rows its steps get noisy…\"."
         ],
         [
-         "If the batch is larger, training still takes all the rows, but the network check warns that the batch is bigger than the training rows. Its fix sets a batch of 64, which does not suit Rprop: set exactly the number of training rows instead."
+         "If the batch is larger, training still takes all the rows, and the network check does not warn about it: for Rprop that is the full batch."
         ],
         [
          "The slider goes up to 2,048; the box takes up to 4,096. More than 4,096 training rows will not fit in one step."
@@ -107853,10 +107931,10 @@
          "Why the full batch. L-BFGS estimates the curvature from how the gradient changed between neighbouring points. If the gradients come from different batches, their difference is mostly noise, and the curvature estimate is spoiled."
         ],
         [
-         "If the batch is smaller, the training results show a warning: \"L-BFGS takes every batch for the whole data: with batches of … out of … training rows its steps get noisy…\"."
+         "If the batch is smaller, the network check shows \"Rprop or L-BFGS with small batches\" before training: \"L-BFGS takes every step on the whole data, but the batch is … of the … training rows\". The fixes are \"Use one batch of all … rows\" and \"Switch to Adam (learning rate 0.001)\". Trained as it is, the training results show a warning: \"L-BFGS takes every batch for the whole data: with batches of … out of … training rows its steps get noisy…\"."
         ],
         [
-         "If the batch is larger, training still takes all the rows, but the network check warns that the batch is bigger than the training rows. Its fix sets a batch of 64, which does not suit L-BFGS: set exactly the number of training rows instead."
+         "If the batch is larger, training still takes all the rows, and the network check does not warn about it: for L-BFGS that is the full batch."
         ],
         [
          "The box takes up to 4,096. With the full batch there is one step per epoch, and there are at most 100 epochs: at most 100 steps per training run, that is up to 1,000 iterations."
@@ -107931,7 +108009,7 @@
            "The loss must be the same at every evaluation."
           ]
          },
-         " Dropout switches off different neurons at every evaluation, so the loss comes out different. There is no separate check for Dropout: training runs, but the line search is thrown off."
+         " Dropout switches off different neurons at every evaluation, so the loss comes out different. The network check warns about it: \"L-BFGS with Dropout\" — \"L-BFGS measures the loss several times per step, but the dropout in “…” switches off different numbers every time\". The fixes are \"Turn the dropout off in “…”\" (it sets its p or dropout setting to 0) and \"Switch to Adam (learning rate 0.001)\". Training still runs, but the line search is thrown off."
         ],
         [
          {
@@ -116458,14 +116536,6 @@
         [
          {
           "b": [
-           "The caption of a row of numbers"
-          ]
-         },
-         " counts only the first number of the Input's shape. For an Input of [2, 3] it says \"A row of 2 numbers\", while the network expects 6. For an Input with several dimensions, multiply all the numbers of its shape."
-        ],
-        [
-         {
-          "b": [
            "An uploaded picture"
           ]
          },
@@ -124059,7 +124129,7 @@
            "The cross \"Remove from My layers\""
           ]
          },
-         " removes the layer at once, without asking."
+         " asks first: \"Remove «…» from My layers? The networks that already use it keep it, but the list cannot get it back.\" The layer goes only if you answer OK."
         ],
         [
          {
@@ -124151,10 +124221,10 @@
         [
          {
           "b": [
-           "Removing asks no question."
+           "Removing asks, and it is for good."
           ]
          },
-         " The cross takes the layer out of the browser and out of the project's list at once, and Ctrl+Z does not bring it back: the editor's undo is about the graph."
+         " After OK the cross takes the layer out of the browser and out of the project's list, and Ctrl+Z does not bring it back: the editor's undo is about the graph. The layer's nodes already in the graph stay as they were."
         ],
         [
          {

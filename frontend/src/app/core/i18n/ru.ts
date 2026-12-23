@@ -132,6 +132,8 @@ export const RU: Dict = {
     connectHint: 'Щёлкните верхний порт (вход) другой ноды, чтобы соединить · щелчок по холсту — отмена',
     outdated: 'На сервере всё ещё старый бэкенд, старше этой страницы. Связи не будут подстраиваться сами, ошибки придут без подсказок, а точности на новых данных, финального теста и сохранённых весов не будет, пока бэкенд не перезапустят.',
     dropHint: 'Бросьте сюда файл проекта .mlc.json, чтобы открыть его',
+    /** a Repeat block with no name of its own, as the canvas titles it */
+    blockTimes: (n: number | string) => `Блок ×${n}`,
   },
   prob: {
     hide: 'Скрыть проблемы',
@@ -194,6 +196,8 @@ export const RU: Dict = {
     autoRecommended: 'Авто (рекомендуется)',
     learns: ' · учит веса',
     noFit: ' — здесь не подходит',
+    /** a preset of Vector → sequence: how many steps */
+    presetSteps: (n: number) => `${n} ${ruForm(n, ['шаг', 'шага', 'шагов'])}`,
     autoExplain: (target: string, source: string) =>
       `«Авто» выбирает самое простое изменение, с которым ${target} примет то, что отдаёт ${source}, — и ничего не меняет, если формы уже подходят. Чтобы выбрать самим, укажите преобразование выше.`,
     deleteConnection: 'Удалить связь',
@@ -481,10 +485,13 @@ export const RU: Dict = {
     dropToConnect: 'Отпустите, чтобы соединить',
     untitled: 'Без названия',
     colabSaved: (file: string) => `Задание сохранено: ${file}. Блокнот открыт в Colab, в новой вкладке.`,
-    colabSteps: (file: string) => [
+    /** `site`: the online version, which has no Load weights — the weights go to the full version */
+    colabSteps: (file: string, site = false) => [
       'В Colab: «Среда выполнения → Выполнить все», затем «Всё равно запустить».',
       `Когда появится «Выбрать файлы», выберите ${file}.`,
-      'Графики и итоговый тест — в блокноте; веса (.weights.pt) загружаются сюда кнопкой «Загрузить веса».',
+      site
+        ? 'Графики и итоговый тест — в блокноте, он же сохранит веса (.weights.pt): их загружают кнопкой «Загрузить веса» в полной версии конструктора (с GitHub).'
+        : 'Графики и итоговый тест — в блокноте; веса (.weights.pt) загружаются сюда кнопкой «Загрузить веса».',
     ],
     colabPopup: (url: string) => `Браузер не открыл новую вкладку — откройте блокнот сами: ${url}`,
     themeLight: 'Светлая тема',
@@ -493,6 +500,8 @@ export const RU: Dict = {
     badgeTraining: (epoch: unknown, epochs: unknown, withAcc: boolean) =>
       `Обучение: эпоха ${epoch} из ${epochs}${withAcc ? ', точность после последней эпохи' : ''}`,
     badgeError: (err: unknown) => `Ошибка на новых картинках: ${err}`,
+    /** the Output's short badge of a generative network: its error */
+    badgeErr: (err: string) => `ошибка ${err}`,
     badgeAccNew: (acc: string) => `Точность на новых данных: ${acc}`,
     badgeAccTrain: (acc: string) => `Точность на строках обучения: ${acc}`,
     badgeR2: (r2: string, mae: string) => `R² ${r2}; в среднем ошибка ${mae}`,
@@ -537,6 +546,8 @@ export const RU: Dict = {
     newProject: 'Новый проект — добавьте слои из палитры.',
     noStorage: 'Этот браузер не разрешает здесь хранилище — сохраните файл кнопкой «Скачать».',
     savedCopy: (name: string) => `Копия сохранена: «${name}».`,
+    copyName: (name: string) => `${name} (копия)`,
+    downloaded: (file: string) => `Скачан файл ${file}`,
     savedHere: (name: string) => `«${name}» сохранён в этом браузере.`,
     storageFull: 'Сохранить не удалось: хранилище браузера заполнено. Скачайте проект файлом или удалите старые проекты.',
     gone: 'Этого проекта в браузере больше нет.',
@@ -1010,6 +1021,8 @@ export const RU: Dict = {
     mineTitle: (formula: string, description: string) => `f(x) = ${formula}${description ? ' — ' + description : ''}`,
     edit: 'Изменить',
     remove: 'Убрать из «Моих слоёв»',
+    confirmRemove: (name: string) =>
+      `Убрать «${name}» из «Моих слоёв»? В сетях, где он уже стоит, он останется, но в список его будет не вернуть.`,
     fromThis: (type: string) => `Создать слой из ${type}`,
     fromThisTitle: 'Открыть эту активацию формулой, изменить и сохранить в «Мои слои»',
     openEditor: 'Открыть редактор формулы',

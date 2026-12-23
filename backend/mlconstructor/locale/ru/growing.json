@@ -130,6 +130,7 @@
   "growing network “{id}”: there is no training order {value!r}": "растущая сеть “{id}”: порядка обучения {value!r} нет",
   "growing network “{id}”: its growth rules are a list of names and numbers, not {value!r}": "растущая сеть “{id}”: правила роста — это имена и числа, а не {value!r}",
   "growing network “{id}”: its algorithm has no growth rule {value!r}": "растущая сеть “{id}”: у её алгоритма нет правила роста {value!r}",
+  "growing network “{id}”: {rule}": "растущая сеть “{id}”: {rule}",
   "Soft assignment": "Мягкое назначение",
   "One-hot winner": "Один победитель (one-hot)",
   "RBF units": "RBF-юниты",

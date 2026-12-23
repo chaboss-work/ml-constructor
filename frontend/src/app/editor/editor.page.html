@@ -1086,8 +1086,8 @@
               <input class="range" type="range" min="0" [max]="EPOCH_STEPS.length - 1" step="1" [attr.aria-label]="T().train.epochs"
                 [value]="ladderIdx(EPOCH_STEPS, epochs())" [style.--pct]="ladderPct(EPOCH_STEPS, epochs())"
                 (input)="epochs.set(EPOCH_STEPS[+$any($event).target.value])" />
-              <input class="input" type="number" min="1" [attr.aria-label]="T().train.epochs" [value]="epochs()"
-                (input)="epochs.set(+$any($event).target.value)" />
+              <input class="input" type="number" [min]="LIMITS.epochs.lo" [max]="LIMITS.epochs.hi" step="1" [attr.aria-label]="T().train.epochs"
+                [value]="epochs()" (input)="typeIn(epochs, LIMITS.epochs, $event)" (change)="typeIn(epochs, LIMITS.epochs, $event, true)" />
             </div>
             <span class="f-help">{{ T().train.epochsHelp }}</span>
           </div>
@@ -1156,8 +1156,8 @@
               <input class="range" type="range" min="0" [max]="LR_STEPS.length - 1" step="1" [attr.aria-label]="T().train.lr"
                 [value]="ladderIdx(LR_STEPS, lr())" [style.--pct]="ladderPct(LR_STEPS, lr())"
                 (input)="lr.set(LR_STEPS[+$any($event).target.value])" />
-              <input class="input" type="number" step="any" [attr.aria-label]="T().train.lr" [value]="lr()"
-                (input)="lr.set(+$any($event).target.value)" />
+              <input class="input" type="number" step="any" [min]="LIMITS.lr.lo" [max]="LIMITS.lr.hi" [attr.aria-label]="T().train.lr"
+                [value]="lr()" (input)="typeIn(lr, LIMITS.lr, $event)" (change)="typeIn(lr, LIMITS.lr, $event, true)" />
             </div>
             <span class="f-help">{{ T().train.lrHelp }}</span>
           </div>
@@ -1167,8 +1167,8 @@
               <input class="range" type="range" min="0" [max]="BATCH_STEPS.length - 1" step="1" [attr.aria-label]="T().train.batch"
                 [value]="ladderIdx(BATCH_STEPS, batchSize())" [style.--pct]="ladderPct(BATCH_STEPS, batchSize())"
                 (input)="batchSize.set(BATCH_STEPS[+$any($event).target.value])" />
-              <input class="input" type="number" min="1" [attr.aria-label]="T().train.batch" [value]="batchSize()"
-                (input)="batchSize.set(+$any($event).target.value)" />
+              <input class="input" type="number" [min]="LIMITS.batch.lo" [max]="LIMITS.batch.hi" step="1" [attr.aria-label]="T().train.batch"
+                [value]="batchSize()" (input)="typeIn(batchSize, LIMITS.batch, $event)" (change)="typeIn(batchSize, LIMITS.batch, $event, true)" />
             </div>
             <span class="f-help">{{ T().train.batchHelp }}</span>
           </div>
@@ -1178,8 +1178,8 @@
               <input class="range" type="range" min="0" [max]="SAMPLE_STEPS.length - 1" step="1" [attr.aria-label]="T().train.samples"
                 [value]="ladderIdx(SAMPLE_STEPS, samples())" [style.--pct]="ladderPct(SAMPLE_STEPS, samples())"
                 (input)="samples.set(SAMPLE_STEPS[+$any($event).target.value])" />
-              <input class="input" type="number" min="1" [attr.aria-label]="T().train.samples" [value]="samples()"
-                (input)="samples.set(+$any($event).target.value)" />
+              <input class="input" type="number" [min]="LIMITS.samples.lo" [max]="LIMITS.samples.hi" step="1" [attr.aria-label]="T().train.samples"
+                [value]="samples()" (input)="typeIn(samples, LIMITS.samples, $event)" (change)="typeIn(samples, LIMITS.samples, $event, true)" />
             </div>
             <span class="f-help">{{ T().train.samplesHelp }}</span>
           </div>
@@ -1536,7 +1536,7 @@
                 } @else {
                   <div class="field">
                     <label class="f-label" for="try-row">
-                      {{ tryTable() ? T().tryit.rowTable(tryTable()!.join(', ')) : T().tryit.row(tryRun()?.inShape?.[0] ?? 0) }}<mlc-help [topic]="'result/try#row'" [label]="T().tryit.guessBtn" />
+                      {{ tryTable() ? T().tryit.rowTable(tryTable()!.join(', ')) : T().tryit.row(tryRowSize()) }}<mlc-help [topic]="'result/try#row'" [label]="T().tryit.guessBtn" />
                     </label>
                     <div class="try-row">
                       <input id="try-row" class="input mono" [placeholder]="tryRun()?.example || T().tryit.rowPh" [value]="tryRow()"
@@ -1619,11 +1619,12 @@
                         </select>
                       </label>
                     }
-                    <label>{{ T().fit.howMany }} <input class="input" type="number" min="1" max="64" [value]="drawCount()"
-                      (input)="drawCount.set(+$any($event).target.value || 10)" /></label>
+                    <label>{{ T().fit.howMany }} <input class="input" type="number" [min]="LIMITS.drawCount.lo" [max]="LIMITS.drawCount.hi" step="1" [value]="drawCount()"
+                      (input)="typeIn(drawCount, LIMITS.drawCount, $event)" (change)="typeIn(drawCount, LIMITS.drawCount, $event, true)" /></label>
                     @if (t.task === 'diffusion') {
-                      <label [title]="T().fit.stepsTitle">{{ T().fit.steps }} <input class="input" type="number" min="1"
-                        max="1000" [value]="drawSteps()" (input)="drawSteps.set(+$any($event).target.value || 50)" /></label>
+                      <label [title]="T().fit.stepsTitle">{{ T().fit.steps }} <input class="input" type="number" [min]="LIMITS.drawSteps.lo"
+                        [max]="LIMITS.drawSteps.hi" step="1" [value]="drawSteps()" (input)="typeIn(drawSteps, LIMITS.drawSteps, $event)"
+                        (change)="typeIn(drawSteps, LIMITS.drawSteps, $event, true)" /></label>
                       @if (t.draw_classes && t.draw_free) {
                         <label [title]="T().fit.guidanceTitle">{{ T().fit.guidance }}
                           <select class="select" (change)="drawGuidance.set(+$any($event).target.value)">
@@ -1656,13 +1657,13 @@
                 <textarea class="textarea gen-prompt-ta" rows="2" [placeholder]="T().fit.prompt"
                   [value]="genPrompt()" (input)="genPrompt.set($any($event).target.value)"></textarea>
                 <div class="gen-controls">
-                  <label>{{ T().fit.length }} <input class="input" type="number" min="1" max="2000" [value]="genLength()"
-                    (input)="genLength.set(+$any($event).target.value || 200)" /></label>
+                  <label>{{ T().fit.length }} <input class="input" type="number" [min]="LIMITS.genLength.lo" [max]="LIMITS.genLength.hi" step="1" [value]="genLength()"
+                    (input)="typeIn(genLength, LIMITS.genLength, $event)" (change)="typeIn(genLength, LIMITS.genLength, $event, true)" /></label>
                   <label [title]="T().fit.boldTitle">{{ T().fit.boldness }}
                     <select class="select" (change)="genTemperature.set(+$any($event).target.value)">
                       <option value="0" [selected]="genTemperature() === 0">{{ T().fit.b0 }}</option>
-                      <option value="0.5" [selected]="genTemperature() === 0.5">0.5</option>
-                      <option value="0.8" [selected]="genTemperature() === 0.8">0.8</option>
+                      <option value="0.5" [selected]="genTemperature() === 0.5">{{ 0.5 | number : '1.1-1' : loc() }}</option>
+                      <option value="0.8" [selected]="genTemperature() === 0.8">{{ 0.8 | number : '1.1-1' : loc() }}</option>
                       <option value="1.2" [selected]="genTemperature() === 1.2">{{ T().fit.b12 }}</option>
                     </select>
                   </label>

@@ -244,10 +244,33 @@ class GrowingNode(LayerNode):
         bad = [k for k in rules if k not in core.DEFAULTS[algorithm]]
         if bad:
             raise self._wrong("rule", bad[0], "rules")
+        self._rules_in_range(algorithm, rules)
         return {"algorithm": algorithm, "max_nodes": max(2, min(MAX_NODES, int(self.p("max_nodes", 32)))), "output": output,
                 "k": max(1, min(64, int(self.p("k", 4)))), "width": max(0.01, float(self.p("width", 1.0))),
                 "schedule": schedule, "grow_epochs": max(1, int(self.p("grow_epochs", 1))),
                 "rules": {k: float(v) for k, v in rules.items()}}
+
+    def _rules_in_range(self, algorithm: str, rules: dict) -> None:
+        """Stage 38 — a growth rule outside the range its field keeps (the Growing network window's ranges), named,
+        with a fix that gives the rule its starting value back."""
+        from .. import fixes as fx
+        from ..growing import PARAMS
+        from ..i18n import tr
+        from .base import _whole
+
+        for d in PARAMS[algorithm]:
+            if d["key"] not in rules:
+                continue
+            v = float(rules[d["key"]])
+            if d["lo"] <= v <= d["hi"]:
+                continue
+            label, start = tr(d["label"]), _whole(core.DEFAULTS[algorithm][d["key"]])
+            rule = tr("{name} must be from {lo} to {hi}, not {value}", name=label, lo=_whole(d["lo"]), hi=_whole(d["hi"]),
+                      value=_whole(v))
+            rest = {k: x for k, x in rules.items() if k != d["key"]}
+            raise GraphError(tr("growing network “{id}”: {rule}", id=self.id, rule=rule), code="param_range", node_id=self.id,
+                             param="rules", fixes=[fx.set_param(self.id, "rules", rest, tr("Set “{label}” to {value} (the default)",
+                                                                                           label=label, value=start))])
 
     def _wrong(self, what: str, value, param: str) -> GraphError:
         return GraphError(_msg(what, self.id, value), code="param_choice", node_id=self.id, param=param)

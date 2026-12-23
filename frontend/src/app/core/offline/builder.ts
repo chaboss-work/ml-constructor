@@ -254,6 +254,7 @@ export function planGraph(spec: GraphSpec, tolerant = false): GraphPlan {
     const ps = preds.get(nid)!;
     try {
       if (node instanceof UnknownNode) node.unknown();
+      node.checkSettings(); // Stage 38: a setting outside its field's range, before anything reads it
       if (!node.needsInput) {
         if (ps.length)
           throw new ShapeError(

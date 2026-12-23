@@ -520,6 +520,14 @@ _ENTRIES = [
     _e("batch_too_big", "training", "The batch is bigger than the data",
        "A [[batch]] bigger than the training rows means one step per [[epoch]] — the network learns very slowly.",
        "Use a smaller batch.", severity="warning"),
+    _e("full_batch_small", "training", "Rprop or L-BFGS with small batches",
+       "Rprop and L-BFGS take every step on the whole data: with smaller [[batch]]es each step sees other rows, and "
+       "their steps get noisy.",
+       "Make the batch as big as the training rows, or switch to Adam.", severity="warning"),
+    _e("lbfgs_dropout", "training", "L-BFGS with Dropout",
+       "L-BFGS measures the loss several times per step and expects the same answer each time; [[dropout]] switches "
+       "off different numbers every time, so its steps go astray.",
+       "Turn the dropout off, or switch to Adam.", severity="warning"),
 ]
 
 CATALOG: dict[str, Entry] = {e.code: e for e in _ENTRIES}

@@ -6,6 +6,8 @@
  * number of weights the module would have (and, for a tied head, the sizes it ties). A layer type this file
  * set does not carry is told apart (registry.ts): its shapes are worked out in Colab.
  */
+import { layerParams } from '../catalog';
+import * as fx from '../fx';
 import { tr } from '../i18n';
 import { PyError, float, int, str, truthy, type PyVal } from '../py';
 import { RANK_WORDS, ShapeError, describeShape, type Shape } from '../shapes';
@@ -63,6 +65,36 @@ export abstract class LayerNode {
   }
   get isMerge(): boolean {
     return this.cls.isMerge;
+  }
+
+  /** Stage 38 — a number setting outside the range its field shows (a stride of 0, a Dropout's p of 1.5) stops here,
+   * named, with a fix (base.py's check_settings). A setting that is not a number at all is left to the layer. */
+  checkSettings(): void {
+    for (const p of layerParams(this.typeName)) {
+      const kind = p['type'];
+      const lo = p['min'] as number | null | undefined;
+      const hi = p['max'] as number | null | undefined;
+      const has = (x: number | null | undefined): x is number => typeof x === 'number';
+      if ((kind !== 'int' && kind !== 'float') || (!has(lo) && !has(hi)) || !Object.prototype.hasOwnProperty.call(this.params, p.name)) continue;
+      const v = this.params[p.name];
+      if (typeof v !== 'number') continue;
+      const low = has(lo) && v < lo;
+      if (!low && !(has(hi) && v > hi)) continue;
+      const label = typeof p['label'] === 'string' && p['label'] ? tr(p['label']) : p.name;
+      const rule = has(lo) && has(hi) ? tr('must be from {lo} to {hi}', { lo, hi }) : has(lo) ? tr('must be at least {lo}', { lo }) : tr('must be at most {hi}', { hi: hi as number });
+      const bound = (low ? lo : hi) as number;
+      const fixes = [];
+      if (typeof p.default === 'number')
+        fixes.push(fx.setParam(this.id, p.name, p.default, tr('Set “{label}” to {value} (the default)', { label, value: p.default })));
+      if (!fixes.length || p.default !== bound) fixes.push(fx.setParam(this.id, p.name, bound, tr('Set “{label}” to {value}', { label, value: bound })));
+      throw new ShapeError(tr('{type_name} “{id}”: “{label}” {rule}, got {v}', { type_name: this.typeName, id: this.id, label, rule, v }), {
+        node_id: this.id,
+        code: 'param_range',
+        param: p.name,
+        settings: true,
+        fixes,
+      });
+    }
   }
 
   /** params.get(name, default): a setting given as null stays null, as in Python. */

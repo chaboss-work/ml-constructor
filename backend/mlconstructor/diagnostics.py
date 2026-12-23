@@ -1304,11 +1304,65 @@ def _lint(spec: GraphSpec, plan=None, build=None, task: str | None = None) -> li
         good = opt.lr
         warn("lr_extreme", tr("the learning rate is {lr:g}", lr=t.lr), None,
              [fx.set_train("lr", good, tr("Set the learning rate to {good:g}", good=good))])
-    train_rows = int(t.samples * (1 - float(t.val_fraction) - float(t.test_fraction)))
-    if task is not None and t.batch_size > train_rows > 0:
+    train_rows = _train_rows(int(t.samples), float(t.val_fraction), float(t.test_fraction))
+    full = opt.family == "full"  # Rprop, L-BFGS: every step on the whole data
+    if task is not None and not full and t.batch_size > train_rows > 0:
         good = max(1, min(64, train_rows))
         warn("batch_too_big", tr("the batch of {batch_size} is bigger than the {train_rows:,} training rows", batch_size=t.batch_size, train_rows=train_rows), None,
              [fx.set_train("batch_size", good, tr("Use batches of {good}", good=good))])
+    # Stage 38: a batch bigger than the rows is just what they want (training takes all the rows); a smaller one is not
+    if task is not None and full and 0 < t.batch_size < train_rows:
+        fixes = [fx.set_train("batch_size", train_rows, tr("Use one batch of all {n:,} rows", n=train_rows))] if train_rows <= BATCH_MAX else []
+        warn("full_batch_small", tr("{name} takes every step on the whole data, but the batch is {batch_size} of the {train_rows:,} training rows",
+                                    name=tr(opt.name), batch_size=t.batch_size, train_rows=train_rows), None, fixes + [_to_adam()])
+    if task is not None and needs_closure(t):
+        dropping = _dropping(spec)
+        if dropping:
+            nodes = ", ".join(f"“{nid}”" for nid, _p in dropping)
+            warn("lbfgs_dropout", tr("L-BFGS measures the loss several times per step, but the dropout in {nodes} switches off different numbers every time", nodes=nodes),
+                 dropping[0][0], [fx.fix(tr("Turn the dropout off in {nodes}", nodes=nodes), *[fx.op_set_param(nid, p, 0.0) for nid, p in dropping]),
+                                  _to_adam()])
+    return out
+
+
+#: the largest batch the backend takes (schema.TrainSpec)
+BATCH_MAX = 4096
+
+
+def _train_rows(n: int, val_fraction: float, test_fraction: float) -> int:
+    """How many of ``n`` rows training keeps to learn on — as :func:`datasets.split_parts` counts its parts (the test part
+    first, then validation from the rest; a class down to its last row may keep a few more)."""
+    def share(fraction: float) -> int:
+        return min(max(1, round(n * fraction)), n - 1) if n >= 2 and fraction > 0 else 0
+
+    def held(m: int, want: int) -> int:
+        return 0 if m < 2 or want <= 0 else min(want, m - 1)
+
+    test = held(n, share(test_fraction))
+    val = held(n - test, share(val_fraction))
+    return n - test - val
+
+
+def _to_adam() -> dict:
+    """Stage 38: switch to Adam, with its own learning rate."""
+    adam = optimizer_by_id("adam")
+    return fx.fix(tr("Switch to Adam (learning rate {lr:g})", lr=adam.lr), fx.op_set_train("optimizer", "adam"), fx.op_set_train("lr", adam.lr))
+
+
+def _dropping(spec: GraphSpec) -> list[tuple[str, str]]:
+    """The layers that drop numbers at random while training: a Dropout, or a layer whose own dropout is above 0."""
+    out = []
+    for n in spec.nodes:
+        param = "p" if n.type == "Dropout" else "dropout"
+        try:
+            defs = {p.name: p.default for p in get_layer_cls(n.type).param_defs()}
+        except KeyError:
+            continue
+        if param not in defs:
+            continue
+        v = n.params.get(param, defs[param])
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0:
+            out.append((n.id, param))
     return out
 
 

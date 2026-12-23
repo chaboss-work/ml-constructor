@@ -142,7 +142,7 @@ register('PositionEmbedding', PositionEmbeddingNode, { category: 'sequence', lab
 /** CLIP's score: the cosine of an image and a text embedding times a learned temperature. */
 class SimilarityNode extends PortedNode {
   override checkPort(index: number, shape: Shape): Shape {
-    return this.rankOf(index, shape, 1, 'a vector (an embedding)');
+    return this.rankOf(index, shape, 1, tr('a vector (an embedding)'));
   }
 
   override outShapePorts(shapes: Shape[]): Shape {
@@ -188,7 +188,7 @@ register('AttentionBlock', AttentionBlockNode, { category: 'attention', label: '
 /** x + attention(LayerNorm(x), context): the tokens ask, the context answers (Whisper's decoder). */
 class CrossAttentionBlockNode extends PortedNode {
   override checkPort(index: number, shape: Shape): Shape {
-    return this.rankOf(index, shape, 2, 'a sequence (L, D)');
+    return this.rankOf(index, shape, 2, tr('a sequence (L, D)'));
   }
 
   override outShapePorts(shapes: Shape[]): Shape {

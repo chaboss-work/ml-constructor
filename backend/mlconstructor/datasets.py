@@ -717,6 +717,18 @@ def text_stats(spec: TrainSpec, num_classes: int) -> dict:
     return out
 
 
+def batch_spans(n: int, bs: int) -> list[tuple[int, int]]:
+    """An epoch's batches as (start, end) over ``n`` shuffled rows, ``bs`` rows each. A lone row left at the end joins
+    the batch before it (Stage 38): BatchNorm cannot learn from a batch of one row, and one row is a noisy step.
+    Batches of 1 stay as they are: one row a step is what they ask for."""
+    if n <= 0:
+        return []
+    ends = list(range(bs, n, bs)) + [n]
+    if bs > 1 and len(ends) > 1 and ends[-1] - ends[-2] == 1:
+        del ends[-2]
+    return list(zip([0, *ends[:-1]], ends))
+
+
 def split_parts(
     y: torch.Tensor, val_fraction: float, test_fraction: float, seed: int
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:

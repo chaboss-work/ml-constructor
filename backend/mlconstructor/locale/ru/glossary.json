@@ -20,7 +20,7 @@
  "A number the network learns (a weight). Their count is the network's size.": "Число, которое сеть выучивает (вес). Их количество и есть размер сети.",
  "One pass over all the training rows.": "Один проход по всем обучающим строкам.",
  "How big a step training takes after each batch: too big jumps around, too small barely moves.": "Какой величины шаг делает обучение после каждого батча: при слишком большом оно скачет, при слишком маленьком почти стоит на месте.",
- "During training, a random share of the numbers is set to zero, so the network cannot lean on any single one. 0.1–0.5 is usual.": "Во время обучения случайная доля чисел обнуляется, чтобы сеть не полагалась на какое-то одно из них. Обычно ставят 0.1–0.5.",
+ "During training, a random share of the numbers is set to zero, so the network cannot lean on any single one. 0.1–0.5 is usual.": "Во время обучения случайная доля чисел обнуляется, чтобы сеть не полагалась на какое-то одно из них. Обычно ставят 0,1–0,5.",
  "In diffusion, how much noise was added to a picture (0 = clean, 1000 = pure noise).": "В диффузии — сколько шума добавлено к картинке (0 = чистая, 1000 = сплошной шум).",
  "A compressed picture: a smaller grid of numbers a decoder turns back into the image.": "Сжатая картинка: сетка чисел поменьше, которую декодер превращает обратно в изображение.",
  "All the different tokens a language model knows; its last layer scores each of them.": "Все разные токены, которые знает языковая модель; её последний слой оценивает каждый из них.",

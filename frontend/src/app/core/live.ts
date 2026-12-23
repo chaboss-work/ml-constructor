@@ -151,6 +151,37 @@ export const SAMPLE_STEPS: readonly number[] = [
   50000, 60000,
 ];
 
+/** A number setting's range: what the backend takes (schema.py refuses anything outside it). */
+export interface Range {
+  readonly lo: number;
+  readonly hi: number;
+  readonly integer: boolean;
+}
+
+/** The ranges of the training's number fields — TrainSpec, DrawRequest and GenerateRequest in schema.py. The learning
+ * rate has only to be above 0 there; 10⁻⁶…10 keeps a typo (0, −1, 1000) out of a run. */
+export const LIMITS = {
+  epochs: { lo: 1, hi: 100, integer: true },
+  lr: { lo: 1e-6, hi: 10, integer: false },
+  batch: { lo: 1, hi: 4096, integer: true },
+  samples: { lo: 16, hi: 100_000, integer: true },
+  drawCount: { lo: 1, hi: 64, integer: true },
+  drawSteps: { lo: 1, hi: 1000, integer: true },
+  genLength: { lo: 1, hi: 2000, integer: true },
+} as const satisfies Record<string, Range>;
+
+/** Whether a value can be taken as it is (in range, whole where it has to be). */
+export function fits(r: Range, v: number): boolean {
+  return Number.isFinite(v) && v >= r.lo && v <= r.hi && (!r.integer || Number.isInteger(v));
+}
+
+/** `v` kept in its range, rounded where it has to be whole (not a number at all: null). */
+export function keepIn(r: Range, v: number): number | null {
+  if (!Number.isFinite(v)) return null;
+  const x = Math.min(r.hi, Math.max(r.lo, v));
+  return r.integer ? Math.round(x) : x;
+}
+
 /** The ladder rung nearest to a value (compared on a log scale: 3e-4 is nearer 2e-4 than 1e-3). */
 export function nearestIndex(steps: readonly number[], v: number): number {
   if (!steps.length) return 0;

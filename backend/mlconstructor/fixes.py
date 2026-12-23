@@ -44,11 +44,13 @@ def fix(label: str, *ops: dict) -> dict:
     return {"label": label, "ops": [dict(o) for o in ops]}
 
 
-def _show(value: Any) -> str:
+def _show(value: Any) -> Any:
     if isinstance(value, bool):
         return tr("on") if value else tr("off")
     if isinstance(value, (list, tuple)):
         return "×".join(str(v) for v in value)
+    if isinstance(value, (int, float)):  # Stage 38: a number stays one, so Russian writes it 0,5
+        return value
     return str(value)
 
 

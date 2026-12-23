@@ -10,11 +10,11 @@ import { register } from './registry';
 
 export class EmbeddingNode extends LayerNode {
   outShape(inShape: Shape | null): Shape {
-    const [length] = this.requireShape(inShape, 1, '(L,) token indices');
+    const [length] = this.requireShape(inShape, 1, N_('(L,) token indices'));
     return [length, this.pInt('embedding_dim', 32)];
   }
   build(inShape: Shape | null): Built {
-    this.requireShape(inShape, 1, '(L,) token indices');
+    this.requireShape(inShape, 1, N_('(L,) token indices'));
     const n = this.pInt('num_embeddings', 1000);
     const d = this.pInt('embedding_dim', 32);
     torchDims([n, d]);

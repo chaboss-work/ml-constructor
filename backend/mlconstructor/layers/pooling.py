@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import torch.nn as nn
 
+from .. import fixes as fx
 from ..i18n import tr
 from ..registry import register
 from ..schema import ParamDef
@@ -29,6 +30,12 @@ class _Pool2d(LayerNode):
     def out_shape(self, in_shape: Shape | None) -> Shape:
         c, h, w = self._require_shape(in_shape, ndim=3, what="(C,H,W)")
         k, s, p = self._geom()
+        if p > k // 2:  # Stage 38: PyTorch refuses it only when the network runs
+            raise ShapeError(
+                tr("{type_name} “{id}”: padding {p} is more than half of the {k}×{k} window — it can be at most {half}", type_name=self.type_name, id=self.id, p=p, k=k, half=k // 2),
+                node_id=self.id, code="param_range", param="padding", settings=True,
+                fixes=[fx.set_param(self.id, "padding", k // 2, tr("Set padding to {v}", v=k // 2))],
+            )
         ho = (h + 2 * p - k) // s + 1
         wo = (w + 2 * p - k) // s + 1
         if ho <= 0 or wo <= 0:
@@ -77,8 +84,18 @@ class AdaptiveAvgPool2dNode(LayerNode):
     def _size(self):
         sz = self.p("output_size", [1, 1])
         if isinstance(sz, int):
-            return (int(sz), int(sz))
-        return (int(sz[0]), int(sz[-1]))
+            size = (int(sz), int(sz))
+        elif isinstance(sz, (list, tuple, str)) and len(sz) == 0:  # Stage 38: an empty size was a server error
+            size = (0, 0)
+        else:
+            size = (int(sz[0]), int(sz[-1]))
+        if min(size) < 1:
+            raise ShapeError(
+                tr("{type_name} “{id}”: the output size must be at least 1×1, got {v}", type_name=self.type_name, id=self.id, v=sz),
+                node_id=self.id, code="param_range", param="output_size", settings=True,
+                fixes=[fx.set_param(self.id, "output_size", [1, 1], tr("Set the output size to 1×1"))],
+            )
+        return size
 
     def out_shape(self, in_shape: Shape | None) -> Shape:
         c, _h, _w = self._require_shape(in_shape, ndim=3, what="(C,H,W)")

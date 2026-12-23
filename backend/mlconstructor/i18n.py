@@ -15,8 +15,10 @@ from __future__ import annotations
 
 import glob
 import json
+import numbers
 import os
 import re
+import string
 from contextlib import contextmanager
 from contextvars import ContextVar, Token
 from functools import lru_cache
@@ -96,12 +98,32 @@ def _table(lang: str) -> dict[str, str]:
     return load_table(lang)[0]
 
 
+class _RussianNumbers(string.Formatter):
+    """A Russian template filled in: its numbers as Russian writes them — a decimal comma and a space between
+    thousands (0,001; 1 024), as the editor shows them. Text, shapes, lists and ``!r`` values keep theirs."""
+
+    def format_field(self, value: object, format_spec: str) -> str:
+        out = super().format_field(value, format_spec)
+        return ru_number(out) if isinstance(value, numbers.Real) and not isinstance(value, bool) else out
+
+
+def ru_number(text: str) -> str:
+    """A number written the English way (1,234.5) written the Russian way (1 234,5 — a no-break space)."""
+    return text.replace(",", "\u00a0").replace(".", ",")
+
+
+_RU = _RussianNumbers()
+
+
 def tr(text: str, /, **values: object) -> str:
-    """``text`` in the request's language; ``{name}`` placeholders filled from ``values``.
-    A text with no translation stays English (the tests make sure there is none)."""
-    if _lang.get() != DEFAULT_LANG:
-        text = _table(_lang.get()).get(text, text)
-    return text.format(**values) if values else text
+    """``text`` in the request's language; ``{name}`` placeholders filled from ``values`` (in Russian its numbers
+    with a decimal comma). A text with no translation stays English (the tests make sure there is none)."""
+    lang = _lang.get()
+    if lang != DEFAULT_LANG:
+        text = _table(lang).get(text, text)
+    if not values:
+        return text
+    return _RU.vformat(text, (), values) if lang == "ru" else text.format(**values)
 
 
 def N_(text: str) -> str:
@@ -155,5 +177,7 @@ def noun(n: int, word: str) -> str:
 
 
 def plural(n: int, word: str, *, grouped: bool = False) -> str:
-    """``3 nodes`` / ``3 ноды`` (``grouped``: 1,234 with thousands marked)."""
-    return f"{n:,} {noun(n, word)}" if grouped else f"{n} {noun(n, word)}"
+    """``3 nodes`` / ``3 ноды`` (``grouped``: 1,234 with thousands marked — 1 234 in Russian)."""
+    if not grouped:
+        return f"{n} {noun(n, word)}"
+    return f"{ru_number(f'{n:,}') if _lang.get() == 'ru' else f'{n:,}'} {noun(n, word)}"

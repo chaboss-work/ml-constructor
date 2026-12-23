@@ -16,7 +16,7 @@ from typing import ClassVar
 import torch
 import torch.nn as nn
 
-from ..i18n import tr
+from ..i18n import N_, tr
 from ..registry import register
 from ..schema import ParamDef
 from .. import fixes as fx
@@ -59,11 +59,11 @@ class EmbeddingNode(LayerNode):
         ]
 
     def out_shape(self, in_shape: Shape | None) -> Shape:
-        (length,) = self._require_shape(in_shape, ndim=1, what="(L,) token indices")
+        (length,) = self._require_shape(in_shape, ndim=1, what=N_("(L,) token indices"))
         return (int(length), int(self.p("embedding_dim", 32)))
 
     def build(self, in_shape: Shape | None) -> nn.Module:
-        self._require_shape(in_shape, ndim=1, what="(L,) token indices")
+        self._require_shape(in_shape, ndim=1, what=N_("(L,) token indices"))
         return _EmbeddingModule(int(self.p("num_embeddings", 1000)), int(self.p("embedding_dim", 32)))
 
 

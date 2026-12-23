@@ -10,4 +10,5 @@ pypdf>=5.0
 #   CPU  : pip install torch --index-url https://download.pytorch.org/whl/cpu
 #   CUDA : pip install torch --index-url https://download.pytorch.org/whl/cu126
 # (pinned loosely on purpose; see README for the exact install command)
-torch>=2.2
+# 2.5 at least: the Adafactor optimizer arrived in 2.5, the RMSNorm layer in 2.4
+torch>=2.5

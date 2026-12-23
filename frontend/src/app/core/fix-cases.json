@@ -8558,6 +8558,481 @@
   }
  },
  {
+  "name": "full_batch_small: Use one batch of all 359 rows",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       784
+      ]
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_train",
+    "name": "batch_size",
+    "value": 359
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       784
+      ]
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": [],
+   "train": {
+    "batch_size": 359
+   }
+  }
+ },
+ {
+  "name": "full_batch_small: Switch to Adam (learning rate 0.001)",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       784
+      ]
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_train",
+    "name": "optimizer",
+    "value": "adam"
+   },
+   {
+    "op": "set_train",
+    "name": "lr",
+    "value": 0.001
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       784
+      ]
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": [],
+   "train": {
+    "optimizer": "adam",
+    "lr": 0.001
+   }
+  }
+ },
+ {
+  "name": "lbfgs_dropout: Turn the dropout off in “drop”",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       784
+      ]
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 64
+     }
+    },
+    {
+     "id": "drop",
+     "type": "Dropout",
+     "params": {
+      "p": 0.2
+     }
+    },
+    {
+     "id": "act",
+     "type": "ReLU",
+     "params": {}
+    },
+    {
+     "id": "head",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "fc"
+    ],
+    [
+     "fc",
+     "drop"
+    ],
+    [
+     "drop",
+     "act"
+    ],
+    [
+     "act",
+     "head"
+    ],
+    [
+     "head",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_param",
+    "node": "drop",
+    "name": "p",
+    "value": 0.0
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       784
+      ]
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 64
+     }
+    },
+    {
+     "id": "drop",
+     "type": "Dropout",
+     "params": {
+      "p": 0.0
+     }
+    },
+    {
+     "id": "act",
+     "type": "ReLU",
+     "params": {}
+    },
+    {
+     "id": "head",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "fc"
+    ],
+    [
+     "fc",
+     "drop"
+    ],
+    [
+     "drop",
+     "act"
+    ],
+    [
+     "act",
+     "head"
+    ],
+    [
+     "head",
+     "out"
+    ]
+   ],
+   "edge_settings": [],
+   "train": {}
+  }
+ },
+ {
+  "name": "lbfgs_dropout: Switch to Adam (learning rate 0.001)",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       784
+      ]
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 64
+     }
+    },
+    {
+     "id": "drop",
+     "type": "Dropout",
+     "params": {
+      "p": 0.2
+     }
+    },
+    {
+     "id": "act",
+     "type": "ReLU",
+     "params": {}
+    },
+    {
+     "id": "head",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "fc"
+    ],
+    [
+     "fc",
+     "drop"
+    ],
+    [
+     "drop",
+     "act"
+    ],
+    [
+     "act",
+     "head"
+    ],
+    [
+     "head",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_train",
+    "name": "optimizer",
+    "value": "adam"
+   },
+   {
+    "op": "set_train",
+    "name": "lr",
+    "value": 0.001
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       784
+      ]
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 64
+     }
+    },
+    {
+     "id": "drop",
+     "type": "Dropout",
+     "params": {
+      "p": 0.2
+     }
+    },
+    {
+     "id": "act",
+     "type": "ReLU",
+     "params": {}
+    },
+    {
+     "id": "head",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "fc"
+    ],
+    [
+     "fc",
+     "drop"
+    ],
+    [
+     "drop",
+     "act"
+    ],
+    [
+     "act",
+     "head"
+    ],
+    [
+     "head",
+     "out"
+    ]
+   ],
+   "edge_settings": [],
+   "train": {
+    "optimizer": "adam",
+    "lr": 0.001
+   }
+  }
+ },
+ {
   "name": "growing_no_gradient: Make its output a soft assignment",
   "before": {
    "nodes": [

@@ -41,14 +41,18 @@ export class RepeatNode extends LayerNode {
           break;
         } else ops.push(o);
       }
-      if (ops && ops.length) moved.push({ label: `${f.label} (layer ${i + 1} of the block)`, ops });
+      if (ops && ops.length) moved.push({ label: tr('{label} (layer {n} of the block)', { label: f.label, n: i + 1 }), ops });
     }
     exc.fixes = moved;
     return exc;
   }
 
+  /** The repeat count has its own check (repeat()); the inner layers are checked one by one (innerOut). */
+  override checkSettings(): void {}
+
   innerOut(i: number, node: LayerNode, sh: Shape, extra: Record<string, Shape> | null = null): Shape {
     try {
+      node.checkSettings();
       const ports = node.inputPorts();
       if (extra !== null && ports.length) return node.outShapePorts([sh, ...ports.slice(1).map((n) => extra[n])]);
       return node.outShape(sh);

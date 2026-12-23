@@ -17,9 +17,15 @@ from typing import ClassVar, Optional
 
 import torch.nn as nn
 
+from .. import fixes as fx
 from ..i18n import tr
 from ..schema import ParamDef
 from ..shapes import RANK_WORDS, Shape, ShapeError, describe_shape
+
+
+def _whole(v):
+    """A number as a person writes it: 1.0 is 1 (a JSON number may arrive either way)."""
+    return int(v) if isinstance(v, float) and v.is_integer() else v
 
 
 class LayerNode(ABC):
@@ -50,6 +56,39 @@ class LayerNode(ABC):
     def param_defs(cls) -> list[ParamDef]:
         """Editable parameters for the UI palette. Override per layer."""
         return []
+
+    def check_settings(self) -> None:
+        """Stage 38 — a number setting outside the range its field shows (a stride of 0, a Dropout's p of 1.5) stops
+        here, named, with a fix — not deep inside PyTorch (a server error, or PyTorch's own English). A setting that is
+        not a number at all is left to the layer, which reads it."""
+        for p in self.param_defs():
+            if p.type not in ("int", "float") or (p.min is None and p.max is None) or p.name not in self.params:
+                continue
+            v = self.params[p.name]
+            if isinstance(v, bool) or not isinstance(v, (int, float)):
+                continue
+            low = p.min is not None and v < p.min
+            if not low and not (p.max is not None and v > p.max):
+                continue
+            label = tr(p.label) if p.label else p.name
+            lo, hi, got = _whole(p.min), _whole(p.max), _whole(v)
+            if p.min is not None and p.max is not None:
+                rule = tr("must be from {lo} to {hi}", lo=lo, hi=hi)
+            elif p.min is not None:
+                rule = tr("must be at least {lo}", lo=lo)
+            else:
+                rule = tr("must be at most {hi}", hi=hi)
+            bound = lo if low else hi
+            fixes = []
+            if isinstance(p.default, (int, float)) and not isinstance(p.default, bool):
+                fixes.append(fx.set_param(self.id, p.name, p.default,
+                                          tr("Set “{label}” to {value} (the default)", label=label, value=_whole(p.default))))
+            if not fixes or _whole(p.default) != bound:
+                fixes.append(fx.set_param(self.id, p.name, int(bound) if p.type == "int" else float(bound),
+                                          tr("Set “{label}” to {value}", label=label, value=bound)))
+            raise ShapeError(tr("{type_name} “{id}”: “{label}” {rule}, got {v}", type_name=self.type_name, id=self.id, label=label,
+                                rule=rule, v=got),
+                             node_id=self.id, code="param_range", param=p.name, settings=True, fixes=fixes)
 
     # -- shape helpers ----------------------------------------------------- #
     def _require_shape(self, in_shape: Shape | None, ndim: int | None = None, what: str = "") -> Shape:

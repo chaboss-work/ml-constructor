@@ -100,6 +100,24 @@ export function optimizerById(id: string): OptimizerInfo {
   return OPTIMIZERS.get(id) ?? OPTIMIZERS.get('adam')!;
 }
 
+/** A layer type's settings as its fields show them — kind, default, range, label ([] for a type the catalogue does not list). */
+export function layerParams(typeName: string): readonly LayerParamInfo[] {
+  return engineData().catalog.layers.find((l) => l.type === typeName)?.params ?? [];
+}
+
+/** growing.PARAMS: an algorithm's growth rules with their ranges, as GET /growing gives them (English labels). */
+export interface GrowRule {
+  key: string;
+  label: string;
+  lo: number;
+  hi: number;
+  value: number;
+}
+export function growRules(algorithm: string): readonly GrowRule[] {
+  const g = engineData().catalog['growing'] as { algorithms: { id: string; params: GrowRule[] }[] } | undefined;
+  return g?.algorithms.find((a) => a.id === algorithm)?.params ?? [];
+}
+
 /** A layer type's default settings ({} for a type the catalogue does not list). */
 export function layerDefaults(typeName: string): Record<string, PyVal> {
   engineData();

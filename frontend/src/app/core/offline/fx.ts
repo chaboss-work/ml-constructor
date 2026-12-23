@@ -5,7 +5,7 @@
  * graph and seeing the problem go, so the edits are applied here exactly as the backend applies them.
  */
 import { noun, tr } from './i18n';
-import { PyError, repr, str, type PyVal } from './py';
+import { PyError, PyFloat, PyTuple, repr, str, type PyVal } from './py';
 import type { Fix, Op } from './shapes';
 import type { GraphSpec, NodeSpec, Params } from './spec';
 
@@ -13,9 +13,10 @@ export function fix(label: string, ...ops: Op[]): Fix {
   return { label, ops: ops.map((o) => ({ ...o })) };
 }
 
-function show(value: PyVal): string {
+function show(value: PyVal): PyVal {
   if (typeof value === 'boolean') return value ? tr('on') : tr('off');
   if (Array.isArray(value)) return (value as PyVal[]).map((v) => str(v)).join('×');
+  if (typeof value === 'number' || value instanceof PyFloat) return value; // Stage 38: a number stays one, so Russian writes it 0,5
   return str(value);
 }
 
@@ -147,8 +148,14 @@ export function freshId(existing: Iterable<string>, typeName: string): string {
 }
 
 // --- applying a fix to a graph -------------------------------------------------- //
+/** A deep copy, as Python's deepcopy: a float stays a float (PyFloat) and a tuple a tuple — a JSON round trip
+ * turned them into plain objects, and a fix setting 0.001 left the check a learning rate it could not read. */
 function copy<T>(v: T): T {
-  return v === undefined || v === null ? v : (JSON.parse(JSON.stringify(v)) as T);
+  if (v === undefined || v === null || typeof v !== 'object' || v instanceof PyFloat || v instanceof PyTuple) return v;
+  if (Array.isArray(v)) return v.map((x) => (x === undefined ? null : copy(x))) as T;
+  const o: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(v as Record<string, unknown>)) if (x !== undefined) o[k] = copy(x);
+  return o as T;
 }
 
 /** A new graph with the fix's edits applied ("ui" edits change nothing); `spec` is not modified. */

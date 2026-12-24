@@ -427,6 +427,8 @@ class FakeApi {
   optimizerCalls = 0;
   /** Stage 31 (addition) — what /diagnose says of the training settings (null: nothing) */
   trainIssue: ((spec: GraphSpec) => unknown) | null = null;
+  /** What the live check builds (null: no build — the editor then knows only the problems) */
+  buildOf: ((spec: GraphSpec) => unknown) | null = null;
   optimizers() {
     this.optimizerCalls++;
     return of(OPTS);
@@ -456,7 +458,8 @@ class FakeApi {
         if (lin) shapes[out.id] = [Number(lin.params['out_features'])];
       }
     }
-    return of({ ok: !noRows, problems, warnings: [], build: null, train_issue: this.trainIssue ? this.trainIssue(spec) : null, shapes });
+    return of({ ok: !noRows, problems, warnings: [], build: this.buildOf ? this.buildOf(spec) : null,
+      train_issue: this.trainIssue ? this.trainIssue(spec) : null, shapes });
   }
   connectionOptions(_spec: GraphSpec, source: string, target: string) {
     return of({
@@ -3830,6 +3833,56 @@ describe('train in Google Colab (Stage 36.1)', () => {
     expect(notice()).toContain('«Среда выполнения → Выполнить все»');
     (host.querySelector('.lang-seg button[lang="en"]') as HTMLButtonElement).click();
     await settle();
+  });
+
+  it('names why it is greyed out, as Train does (asked on 2026-12-24)', async () => {
+    const NOTE = 'PredictClean right before the Output: training would fit a clean picture to the noise';
+    // what the live check builds, by the Linear's width: 3 — a reason, 4 — a real-size flagship, else trainable
+    api.buildOf = (spec) => {
+      const width = Number(spec.nodes.find((n) => n.id === 'fc')?.params['out_features']);
+      const build = { ok: true, order: ['in', 'fc', 'out'], layers: [], total_params: 27 };
+      if (width === 3) return { ...build, runnable: true, trainable: false, train_note: NOTE };
+      if (width === 4) return { ...build, runnable: false, trainable: false, train_note: null };
+      return { ...build, runnable: true, trainable: true, train_note: null };
+    };
+    const train = () => host.querySelector('.train-btn') as HTMLButtonElement;
+    const pause = () => new Promise((r) => setTimeout(r, 520)); // the live check runs after a pause
+    async function width(n: number): Promise<void> {
+      const s = page().snapshot();
+      page().applySnapshot({ ...s, nodes: s.nodes.map((x) => (x.id === 'fc' ? { ...x, params: { ...x.params, out_features: n } } : x)) });
+      await pause();
+      await settle();
+    }
+    await smallNet();
+    await width(3);
+    expect([colab().disabled, colab().title, train().title]).toEqual([true, NOTE, NOTE]);
+    await width(4);
+    expect([colab().disabled, colab().title]).toEqual([
+      true,
+      'Too big to train in Colab: over 25 million parameters. A library flagship trains as its mini version; a network of your own can be made smaller',
+    ]);
+    (host.querySelector('.lang-seg button[lang="ru"]') as HTMLButtonElement).click();
+    await pause();
+    await settle();
+    expect(colab().title).toBe(
+      'Слишком большая для обучения в Colab: больше 25 миллионов параметров. У флагманов библиотеки учится мини-версия, а свою сеть можно уменьшить',
+    );
+    (host.querySelector('.lang-seg button[lang="en"]') as HTMLButtonElement).click();
+    await pause();
+    await settle();
+    await width(5);
+    expect(colab().disabled).toBe(false);
+    expect(colab().title).toContain('Train in Google Colab');
+    // the online version (no server): its own hint when it can train, the reason when it cannot
+    (ed as unknown as { staticSite: boolean }).staticSite = true;
+    await width(6);
+    expect([colab().disabled, colab().title]).toEqual([
+      false,
+      'The online version: networks train in your own Google Colab. The full version, which also trains on your own computer, is on GitHub.',
+    ]);
+    await width(3);
+    expect([colab().disabled, colab().title]).toEqual([true, NOTE]);
+    api.buildOf = null;
   });
 });
 

@@ -48,7 +48,7 @@ The notebook speaks the editor's language. For the simple example below it print
 
 ## Limits
 
-- **The button checks the data as Train does.** Your data with no rows or with wiring errors, Your text with no text, candles with no table: the file is not saved, and the Result section gives the reason. The button is unavailable while the canvas is empty, while something is running, and for a network too big to train here.
+- **The button checks the data as Train does.** Your data with no rows or with wiring errors, Your text with no text, candles with no table: the file is not saved, and the Result section gives the reason. The button is unavailable while the canvas is empty, while something is running, for a network too big to train here, and for a network that cannot be trained here (for example, with a [PredictClean](layer/PredictClean) right before the Output). Hover over the unavailable button: its hint gives the reason.
 - **You switch the GPU on.** Without it the notebook writes "No GPU attached — training on the CPU" and trains on the CPU. The notebook does not use the editor's Device field: it takes the GPU by itself when Colab gives one.
 - **In Colab the network learns from scratch.** [Loaded weights](train/load-weights) stay with your server, and the notebook writes: "The project's starting weights stayed on your computer — here the network learns from scratch." The notebook always switches Resume from checkpoint off.
 - **A checkpoint stays in Colab.** If the task has [Save checkpoint](train/checkpoints) on, the checkpoint lands on the Colab machine, and only the final weights file is downloaded.

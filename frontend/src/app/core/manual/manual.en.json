@@ -93180,7 +93180,14 @@
            "The button checks the data as Train does."
           ]
          },
-         " Your data with no rows or with wiring errors, Your text with no text, candles with no table: the file is not saved, and the Result section gives the reason. The button is unavailable while the canvas is empty, while something is running, and for a network too big to train here."
+         " Your data with no rows or with wiring errors, Your text with no text, candles with no table: the file is not saved, and the Result section gives the reason. The button is unavailable while the canvas is empty, while something is running, for a network too big to train here, and for a network that cannot be trained here (for example, with a ",
+         {
+          "link": "layer/PredictClean",
+          "c": [
+           "PredictClean"
+          ]
+         },
+         " right before the Output). Hover over the unavailable button: its hint gives the reason."
         ],
         [
          {

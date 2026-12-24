@@ -1500,6 +1500,13 @@ The four places stage 38 left as tasks of their own; asked on 2026-12-24 to take
   static site: the MoE warning and its first button, "Balancing speed" under "Advanced",
   PredictClean before the Output and its fix (training becomes available, the fold is kept), an
   AdaLayerNorm on a picture with Direct and its fixes, and inputs in the wrong order reconnected.
+- **Fix-up of 2026-12-24** (found while checking this stage in the browser; fixed at the user's
+  go-ahead): a greyed-out "Train in Colab" ("Colab" in the full version) named no reason — its hint
+  spoke of Colab in general, and why training was off was written only in the Result section. Its
+  hint now says what Train's says: the reason itself (a PredictClean right before the Output,
+  several inputs…), or, for a network over the 25 million parameters training allows, "Too big to
+  train in Colab: over 25 million parameters…" with what to do instead. The manual's page on Colab
+  says so too.
 
 ---
 
@@ -2909,3 +2916,10 @@ Colab, — поэтому редактор передаёт Colab задание
   кнопка, «Скорость балансировки» в «Дополнительно», PredictClean перед Output и его исправление
   (обучение становится доступным, складывание сохраняется), AdaLayerNorm на картинке с «Напрямую»
   и её исправления, переподключение перепутанных входов.
+- **Правка 2026-12-24** (найдено при проверке этапа в браузере, исправлено по «да» пользователя): у
+  серой кнопки «Обучить в Colab» (в полной версии — «Colab») подсказка была общей, про Colab, а
+  почему обучение недоступно, было написано только в секции «Результат». Теперь подсказка говорит
+  то же, что у «Обучить»: саму причину (PredictClean прямо перед Output, несколько входов…) или, у
+  сети больше предела обучения в 25 миллионов параметров, «Слишком большая для обучения в Colab:
+  больше 25 миллионов параметров…» и что делать вместо этого. Об этом говорит и страница справки о
+  Colab.

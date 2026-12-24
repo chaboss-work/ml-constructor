@@ -37,6 +37,8 @@ export const EN = {
     colabTitle:
       'Train in Google Colab: saves a task file and opens the notebook that trains this network on a Google GPU, in your own Colab — nothing trains here',
     colabTrain: 'Train in Colab',
+    colabTooBig:
+      'Too big to train in Colab: over 25 million parameters. A library flagship trains as its mini version; a network of your own can be made smaller',
     staticNote:
       'The online version: networks train in your own Google Colab. The full version, which also trains on your own computer, is on GitHub.',
     staticNoteLink: 'GitHub',

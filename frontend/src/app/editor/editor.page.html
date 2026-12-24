@@ -190,9 +190,10 @@
       </button>
     }
     <!-- Stage 36.1: the same network trained in the user's own Google Colab instead of here (36.2: the static
-         site's only way to train) -->
+         site's only way to train). Greyed out, its hint gives the reason, as Train's does (asked on 2026-12-24). -->
     <button type="button" class="btn colab-btn" [class.primary]="staticSite" [disabled]="busy() || !nodes().length || inspectOnly()"
-      (click)="onColab()" [title]="staticSite ? T().top.staticNote : T().top.colabTitle">
+      (click)="onColab()"
+      [title]="trainNote() || (inspectOnly() ? T().top.colabTooBig : staticSite ? T().top.staticNote : T().top.colabTitle)">
       <svg class="ico"><use href="#i-cloud"></use></svg>{{ staticSite ? T().top.colabTrain : T().top.colab }}
     </button>
   </div>

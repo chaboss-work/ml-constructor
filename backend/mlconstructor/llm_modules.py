@@ -194,21 +194,26 @@ class MixtureOfExperts(nn.Module):
     """A sparse feed-forward: a router sends every token to its top_k experts (small
     gated MLPs) and mixes their answers; shared experts see every token. Mixtral and
     Qwen3-MoE route with a softmax; DeepSeek-V3 scores experts with a sigmoid plus a
-    learned balancing bias (its group-limited routing is left out here). Returns
-    x + MoE(RMSNorm(x))."""
+    balancing bias (its group-limited routing is left out here). The bias only picks
+    the experts, so no gradient reaches it: after every training step balance() moves
+    it by bias_speed toward an even load — DeepSeek-V3's balancing without an extra
+    loss. Returns x + MoE(RMSNorm(x))."""
 
     def __init__(self, dim, experts, top_k, expert_hidden, shared_experts=0, router="softmax", norm_topk=True,
-                 scaling=1.0, activation="silu", eps=1e-6):
+                 scaling=1.0, activation="silu", eps=1e-6, bias_speed=0.001):
         super().__init__()
         self.config = dict(dim=dim, experts=experts, top_k=top_k, expert_hidden=expert_hidden,
                            shared_experts=shared_experts, router=router, norm_topk=norm_topk, scaling=scaling,
-                           activation=activation, eps=eps)
+                           activation=activation, eps=eps, bias_speed=bias_speed)
         self.top_k, self.router_kind, self.norm_topk, self.scaling = top_k, router, bool(norm_topk), float(scaling)
+        self.bias_speed = float(bias_speed)
         self.norm = nn.RMSNorm(dim, eps=eps)
         self.router = nn.Linear(dim, experts, bias=False)
-        self.router_bias = nn.Parameter(torch.zeros(experts)) if router == "sigmoid" else None
+        # moved by balance(), not by the optimizer
+        self.router_bias = nn.Parameter(torch.zeros(experts), requires_grad=False) if router == "sigmoid" else None
         self.experts = nn.ModuleList([Expert(dim, expert_hidden, activation) for _ in range(experts)])
         self.shared = Expert(dim, expert_hidden * shared_experts, activation) if shared_experts else None
+        self.load = None  # the tokens each expert got in this training step, for balance()
 
     def forward(self, x):
         b, n, d = x.shape
@@ -221,6 +226,9 @@ class MixtureOfExperts(nn.Module):
                 scores = torch.sigmoid(logits)
                 chosen = torch.topk(scores + self.router_bias, self.top_k, dim=-1).indices
                 weights = scores.gather(-1, chosen)
+                if self.training and torch.is_grad_enabled():  # a training step: count each expert's tokens
+                    hits = torch.bincount(chosen.flatten(), minlength=len(self.experts)).to(scores.dtype)
+                    self.load = hits if self.load is None else self.load + hits
             else:
                 weights, chosen = torch.topk(logits.softmax(dim=-1), self.top_k, dim=-1)
             if self.norm_topk:
@@ -236,6 +244,22 @@ class MixtureOfExperts(nn.Module):
         if self.shared is not None:
             out = out + self.shared(h)
         return x + out.view(b, n, d)
+
+    @torch.no_grad()
+    def balance(self):
+        """After a training step: an expert that got fewer tokens than the average has its
+        balancing bias raised by bias_speed, one that got more has it lowered."""
+        if self.load is not None and self.router_bias is not None:
+            self.router_bias += self.bias_speed * torch.sign(self.load.mean() - self.load)
+        self.load = None
+
+
+def balance_experts(model):
+    """Once after every training step: each mixture of experts with a sigmoid router moves
+    its balancing bias toward an even load (MixtureOfExperts.balance)."""
+    for m in model.modules():
+        if isinstance(m, MixtureOfExperts):
+            m.balance()
 
 
 class LMHead(nn.Module):

@@ -236,6 +236,22 @@ def _growing_source() -> str:
     return "\n".join(parts)
 
 
+#: Stage 39 — the optimizer's step in the training loops, where a mixture of experts balances right after
+_STEP_LINES = ("            loss = opt.step(closure)\n", "            opt.step()\n")
+
+
+def _balanced(body: str, needs: set) -> str:
+    """Stage 39 — with a sigmoid-routed mixture of experts the loop balances its experts after every
+    step, as the app does (``balance_experts`` comes with the copied language-model blocks)."""
+    if "BALANCE" not in needs:
+        return body
+    for line in _STEP_LINES:
+        if body.count(line) == 1:
+            return body.replace(line, line + line[:len(line) - len(line.lstrip())]
+                                + "balance_experts(model)  # the experts' balancing bias: one nudge per step\n")
+    raise AssertionError("the training loop changed: update _balanced")
+
+
 def _growing_body(body: str) -> str:
     """Stage 34 — the training loop with a growing network: each epoch its training order says whether it grows and
     whether the gradient steps run (a growth epoch only feeds the batches through it); at the end its last clean-up."""
@@ -309,6 +325,8 @@ def _module_expr(m: nn.Module, needs: set[str], indent: str = "            ") ->
         return _transformer_src(m)
     if isinstance(m, _LLM_CLASSES):  # Stage 17: GQA / MLA / gated MLP / MoE / LM head
         needs.add("LLM")
+        if isinstance(m, LLM.MixtureOfExperts) and m.router_bias is not None:
+            needs.add("BALANCE")  # Stage 39: its balancing bias moves once per training step
         args = ", ".join(f"{k}={v!r}" for k, v in m.config.items())
         return f"{type(m).__name__}({args})"
     if isinstance(m, _GEN_CLASSES):  # Stage 19: image / 3-D / speech / vision blocks
@@ -1011,7 +1029,7 @@ def generate_pytorch(spec: GraphSpec, include_training: bool = True) -> str:
         out.append(inspect.getsource(batch_spans).strip("\n"))  # Stage 38: the app's batches, verbatim
         out.append("")
         out.append("")
-        out.append(_GEN_MAIN.strip("\n"))
+        out.append(_balanced(_GEN_MAIN, needs).strip("\n"))
     elif include_training:
         ds = get_dataset(spec.train.dataset)
         rows = spec.train.custom_rows or []
@@ -1078,7 +1096,8 @@ def generate_pytorch(spec: GraphSpec, include_training: bool = True) -> str:
         out.append(inspect.getsource(batch_spans).strip("\n"))  # Stage 38: the app's batches, verbatim
         out.append("")
         out.append("")
-        out.append(_growing_body(_TRAIN_BODY) if "GROWING" in needs else _TRAIN_BODY.strip("\n"))
+        body = _balanced(_TRAIN_BODY, needs)
+        out.append(_growing_body(body) if "GROWING" in needs else body.strip("\n"))
         out.append("")
         out.append("")
         out.append((_TEXT_MAIN if ds.id == "text" and text.strip() else _MAIN).strip("\n"))

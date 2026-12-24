@@ -185,7 +185,7 @@ export class PortTarget implements Target {
     readonly node: LayerNode,
     readonly index: number,
   ) {
-    this.typeName = `${node.typeName}, input “${node.inputPorts()[index]}”`;
+    this.typeName = tr('{type}, input “{port}”', { type: node.typeName, port: node.inputPorts()[index] }); // Stage 39: in the screen's language
   }
   outShape(shape: Shape): Shape {
     return this.node.checkPort(this.index, shape);

@@ -125,6 +125,10 @@ _ENTRIES = [
        "It reads several different things — e.g. a noisy picture, a [[timestep]] and a text — and tells them apart "
        "by the order the connections were made: the first connection feeds its first input, and so on.",
        "Connect exactly its inputs, in the order its message gives."),
+    _e("ports_order", "wiring", "The inputs seem to be in the wrong order",
+       "A layer with several inputs tells them apart by the order of the connections. These fit in another order "
+       "too, and by their names and the layers they come from — a [[timestep]], noise, a condition — they belong in it.",
+       "Reconnect them in the order the fix gives, or keep this order if it is what you meant.", severity="warning"),
     _e("block_needs_input", "wiring", "The block needs one more input",
        "A layer inside this [[Repeat block]] reads a second input (a condition, the audio…). The block takes it "
        "once, as its second connection, and hands it to every copy.",
@@ -352,6 +356,10 @@ _ENTRIES = [
        "The Output is set to “Any shape”, which is for networks that give back pictures — classification needs "
        "[[class scores]].",
        "Switch the Output's “Any shape” off."),
+    _e("task_predict_clean", "training", "PredictClean before the Output of a diffusion model",
+       "Diffusion training compares the network's output with the noise in a noisy picture. A PredictClean before "
+       "the Output turns the guessed noise into a clean picture, so training would fit a picture to noise.",
+       "Take PredictClean out and connect the denoiser to the Output: drawing works out the clean picture itself."),
     _e("no_gpu", "training", "There is no GPU to train on",
        "Training was asked to run on a GPU, but this server has none it can use.",
        "Train on the CPU.",
@@ -510,6 +518,10 @@ _ENTRIES = [
        "Two Linear layers with nothing between them act as one Linear: the extra [[parameter]]s add no power. A "
        "non-linearity (ReLU) between them lets the network learn curves.",
        "Insert a ReLU between them.", severity="warning"),
+    _e("moe_one_expert", "params", "One expert per token does not teach the router",
+       "With one expert per token and its weight renormalized, that weight is always the same, so nothing in "
+       "training tells the router which expert is better: it never learns to choose.",
+       "Turn renormalization off, or send each token to two experts.", severity="warning"),
     _e("no_output_node", "wiring", "There is no Output node",
        "Without an Output node the last layer is taken as the answer — it is clearer to mark it.",
        "Add an Output after the last layer.", severity="warning"),

@@ -78,6 +78,7 @@ from .text import UNKNOWN, generate_text, text_tokens
 from .weights import arch_key, data_key, fit_state_dict, load_run, read_weights, save_run, weights_bytes
 from .watch import LayerWatch
 from .optimizers import by_id, make_optimizer, needs_closure, take_step
+from .llm_modules import balance_experts
 from .layers.growing import end_growth, growing_modules, growth_phase
 
 _PREVIEW_MAX_VALUES = 12  # feature values shown per sample row before truncating
@@ -133,7 +134,7 @@ def check_trainable(spec: GraphSpec, what: str = N_("train")) -> int:
     if what in ("train", "test"):
         plan = resolve_task(spec, build)
         if plan.reason:
-            raise GraphError(plan.reason, code=plan.code or "task_inputs")
+            raise GraphError(plan.reason, code=plan.code or "task_inputs", node_id=plan.node)
         if what == "train" and plan.task in ("reconstruction", "diffusion") and needs_closure(spec.train):
             raise full_loss_error()
     return n
@@ -1406,6 +1407,7 @@ def _generative_iter(model: nn.Module, plan, spec: TrainSpec) -> Iterator[dict]:
                 diverged, stop = step + 1, True
                 break
             opt.step()
+            balance_experts(model)  # Stage 39: a mixture of experts' balancing bias, once per step
             sched.step()
             if ema is not None:
                 ema.update(model)

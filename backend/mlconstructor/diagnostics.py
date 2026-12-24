@@ -19,12 +19,13 @@ Train, Test, Export… (the 422 responses carry it).
 from __future__ import annotations
 
 import json
+import re
 from collections import deque
 from itertools import permutations, product
 from math import prod
 
 from . import fixes as fx
-from .builder import _UnknownNode, build_model, connection_options, plan_graph
+from .builder import _UnknownNode, build_model, connection_options, edge_settings_map, plan_graph
 from .error_codes import CATALOG, CATEGORIES, GLOSSARY, entry, terms_in
 from .i18n import plural, tr
 from .connections import AUTO, MAX_AUTO_PARAMS, TRANSFORMS, make_transform, projection_params, resolve_single
@@ -667,8 +668,39 @@ def _edge_options(c: _Ctx, s: str, t: str, limit: int = 3) -> list[dict]:
     return out[:limit]
 
 
-def _fix_port_order(c: _Ctx, x: str) -> list[dict]:
-    """A several-input layer whose inputs fit in another order: reconnect them so."""
+#: Stage 39 — what a layer's output usually is, in the words of the inputs it goes to
+_SENDS = {
+    "AddNoise": ("noisy", "latent"),
+    "VAEEncoder": ("clean", "latent"),
+    "UNet2D": ("predicted", "noise"),
+    "TimestepEmbedding": ("condition",),
+    "TriplaneTokens": ("triplane",),
+    "TriplaneTransformer": ("triplane",),
+    "TriplaneUpsample": ("triplane",),
+}
+
+
+def _words(text: str) -> set[str]:
+    return {w for w in re.split(r"[^0-9a-zа-яё]+", text.lower()) if w}
+
+
+def _looks_like(c: _Ctx, src: str, port: str) -> bool:
+    """Stage 39 — does what ``src`` sends look like the input ``port``: its id (an Input: or its name) says so —
+    a word of the port, the start of one, or one with an ending — or its layer's output usually goes there
+    (Add noise: the noisy latent; a U-Net: the predicted noise; a Timestep embedding: the condition…)."""
+    want = _words(port)
+    node = c.by_id.get(src)
+    said = _words(src) | (_words(str(node.params.get("name") or "")) if node is not None and node.type == "Input" else set())
+    for w in said:
+        for p in want:
+            if w == p or (len(w) >= 4 and p.startswith(w)) or (len(p) >= 4 and w.startswith(p)):
+                return True
+    return node is not None and bool(want & set(_SENDS.get(node.type, ())))
+
+
+def _port_orders(c: _Ctx, x: str) -> list[tuple[int, int, tuple]]:
+    """Stage 39 — every order of a several-input layer's connections that fits (each connection keeps its own
+    transform), best first: the most inputs that look like their port, then the most connections left where they are."""
     if c.plan is None or x not in c.plan.nodes:
         return []
     node = c.plan.nodes[x]
@@ -678,19 +710,34 @@ def _fix_port_order(c: _Ctx, x: str) -> list[dict]:
         return []
     from .builder import PortTarget
 
+    settings = edge_settings_map(c.spec)
+    out = []
     for order in permutations(ps):
-        if list(order) == ps:
-            continue
         try:
-            shapes = [resolve_single(AUTO, {}, c.plan.out_shapes[p], PortTarget(node, i), (p, x)).out_shape
+            shapes = [resolve_single(*settings.get((p, x), (AUTO, {})), c.plan.out_shapes[p], PortTarget(node, i), (p, x)).out_shape
                       for i, p in enumerate(order)]
             node.out_shape_ports(shapes)
         except (GraphError, ValueError, TypeError, IndexError):
             continue
-        return [fx.fix(tr("Reconnect its inputs in this order: ") + " → ".join(tr("{p} as “{port}”", p=p, port=port) for p, port in
-                                                                          zip(order, ports)),
-                       fx.op_reorder_inputs(x, list(order)))]
-    return []
+        out.append((sum(_looks_like(c, p, port) for p, port in zip(order, ports)), sum(a == b for a, b in zip(order, ps)), order))
+    return sorted(out, key=lambda t: (-t[0], -t[1]))
+
+
+def _reorder_fix(c: _Ctx, x: str, order) -> dict:
+    ports = c.plan.nodes[x].input_ports()
+    return fx.fix(tr("Reconnect its inputs in this order: ") + _order_text(order, ports), fx.op_reorder_inputs(x, list(order)))
+
+
+def _order_text(order, ports) -> str:
+    return " → ".join(tr("{p} as “{port}”", p=p, port=port) for p, port in zip(order, ports))
+
+
+def _fix_port_order(c: _Ctx, x: str) -> list[dict]:
+    """A several-input layer whose inputs fit in another order: reconnect them so — the order whose inputs look most
+    like their ports (Stage 39); when two orders look alike, both, to choose from."""
+    orders = [t for t in _port_orders(c, x) if list(t[2]) != c.preds(x)]
+    picks = orders[:1] + [t for t in orders[1:2] if t[0] == orders[0][0]]
+    return [_reorder_fix(c, x, order) for _m, _k, order in picks]
 
 
 def _fix_shape(exc, c: _Ctx) -> list[dict]:
@@ -908,6 +955,23 @@ def _fix_weights_mismatch(exc, c: _Ctx) -> list[dict]:
     return [fx.fix(tr("Set the layers back to the sizes in the file"), *ops)] if ops else []
 
 
+def _fix_predict_clean(exc, c: _Ctx) -> list[dict]:
+    """Stage 39 — a PredictClean before the Output of a network that learns by diffusion: take it out and put
+    its predicted noise in its place (the input that looks most like it, should two be swapped), with the
+    transform that connection had."""
+    x = exc.node_id
+    ps = c.preds(x) if x and x in c.by_id else []
+    if len(ps) != 3 or len(set(ps)) != 3:
+        return []
+    orders = _port_orders(c, x)
+    noisy, noise, step = orders[0][2] if orders else ps
+    settings = edge_settings_map(c.spec)
+    carry = [fx.op_set_transform(noise, d, *settings[(noise, x)]) for d in c.succs(x)
+             if (noise, x) in settings and settings[(noise, x)][0] != AUTO and (x, d) not in settings]
+    return [fx.fix(tr("Remove “{id}” and connect “{src}” in its place", id=x, src=noise),
+                   fx.op_remove_edge(noisy, x), fx.op_remove_edge(step, x), fx.op_remove_node(x, bridge=True), *carry)]
+
+
 _FIXERS = {
     "no_input": _fix_no_input,
     "several_outputs": _fix_several_outputs,
@@ -944,6 +1008,7 @@ _FIXERS = {
     "task_output_shape": _fix_task,
     "task_needs_any_shape": _fix_task,
     "task_any_shape_on": _fix_task,
+    "task_predict_clean": _fix_predict_clean,
     "few_rows": _fix_few_rows,
     "weights_mismatch": _fix_weights_mismatch,
 }
@@ -1297,6 +1362,27 @@ def _lint(spec: GraphSpec, plan=None, build=None, task: str | None = None) -> li
              [fx.fix(tr("Add an Output after “{output_id}”", output_id=plan.output_id), fx.op_add_node(oid, "Output", params, near=plan.output_id),
                      fx.op_add_edge(plan.output_id, oid))])
 
+    # Stage 39 — a mixture of experts that sends each token to one expert and renormalizes its weight
+    for nid, index, experts in _one_expert_moes(spec):
+        where = f"“{nid}”" if index is None else tr("the MoE in layer {n} of “{id}”", n=index + 1, id=nid)
+        fixes = [(fx.set_param(nid, "norm_topk", False, tr("Turn renormalization off")) if index is None else
+                  fx.set_inner_param(nid, index, "norm_topk", False, tr("Turn renormalization off")))]
+        if experts >= 2:
+            label = tr("Send each token to {experts}", experts=plural(2, "expert"))
+            fixes.append(fx.set_param(nid, "top_k", 2, label) if index is None else fx.set_inner_param(nid, index, "top_k", 2, label))
+        warn("moe_one_expert", tr("{where} sends each token to one expert and renormalizes its weight: the weight is then always the same, so the router learns nothing about which expert to choose", where=where),
+             nid, fixes, "norm_topk" if index is None else None)
+        out[-1].inner = index  # inside a Repeat block: that layer (Stage 21)
+
+    # Stage 39 — a several-input layer whose inputs fit, but by their names and layers belong in another order
+    if plan is not None and not plan.errors:
+        for x in plan.order:
+            orders = _port_orders(c, x) if plan.nodes.get(x) is not None and plan.nodes[x].input_ports() else []
+            here = next((t for t in orders if list(t[2]) == c.preds(x)), None)
+            if here is not None and orders[0][0] > here[0]:
+                warn("ports_order", tr("the inputs of “{id}” seem to be in the wrong order: by their names and layers, {order}", id=x,
+                                       order=_order_text(orders[0][2], plan.nodes[x].input_ports())), x, [_reorder_fix(c, x, orders[0][2])])
+
     # training settings
     t = spec.train
     opt = optimizer_by_id(t.optimizer)  # Stage 31 (addition): Adadelta and L-BFGS start at 1
@@ -1349,6 +1435,25 @@ def _to_adam() -> dict:
     return fx.fix(tr("Switch to Adam (learning rate {lr:g})", lr=adam.lr), fx.op_set_train("optimizer", "adam"), fx.op_set_train("lr", adam.lr))
 
 
+def _one_expert_moes(spec: GraphSpec) -> list[tuple[str, int | None, int]]:
+    """Stage 39 — the mixtures of experts, on the canvas or inside a Repeat block, that send each token to one expert
+    and renormalize its weight: (the node, the layer's place in the block or None, how many experts)."""
+    out = []
+    for n in spec.nodes:
+        if n.type == "MoE":
+            layers = [(None, n.params)]
+        elif n.type == "Repeat":
+            layers = [(i, (l or {}).get("params") or {}) for i, l in enumerate(n.params.get("layers") or [])
+                      if (l or {}).get("type") == "MoE"]
+        else:
+            continue
+        for i, p in layers:
+            k, e = p.get("top_k", 2), p.get("experts", 8)
+            if isinstance(k, (int, float)) and not isinstance(k, bool) and k == 1 and p.get("norm_topk", True) is not False:
+                out.append((n.id, i, int(e) if isinstance(e, (int, float)) and not isinstance(e, bool) else 8))
+    return out
+
+
 def _dropping(spec: GraphSpec) -> list[tuple[str, str]]:
     """The layers that drop numbers at random while training: a Dropout, or a layer whose own dropout is above 0."""
     out = []
@@ -1398,7 +1503,7 @@ def diagnose(spec: GraphSpec) -> Diagnosis:
     if build is not None:
         problems += [_problem(e, spec, plan) for e in _data_errors(spec, build, task_plan)]
         if build.train_note and task_plan is not None and task_plan.code:
-            train_issue = _problem(GraphError(build.train_note, code=task_plan.code), spec, plan)
+            train_issue = _problem(GraphError(build.train_note, code=task_plan.code, node_id=task_plan.node), spec, plan)
         elif (build.trainable and task_plan is not None and task_plan.task in ("reconstruction", "diffusion")
               and needs_closure(spec.train)):  # Stage 31 (addition): L-BFGS cannot train a generative network
             train_issue = _problem(full_loss_error(), spec, plan)

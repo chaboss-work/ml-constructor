@@ -748,5 +748,13 @@
  "the weights must be a list": "веса должны быть списком",
  "{f}(…) runs over the features of a vector, not over {a}": "{f}(…) считается по признакам вектора, а здесь на входе {a}",
  "«{n}» cannot name a weight: a letter, then letters, digits or _, up to 16, and not x, pi, e, a function or a reserved word": "«{n}» не годится в имя веса: буква, затем буквы, цифры или _, не длиннее 16 — и не x, pi, e, функция или служебное слово",
- "«{n}» is already a coefficient or a weight: give the weight a name of its own": "«{n}» — уже коэффициент или вес: дайте весу своё имя"
+ "«{n}» is already a coefficient or a weight: give the weight a name of its own": "«{n}» — уже коэффициент или вес: дайте весу своё имя",
+ "Remove “{id}” and connect “{src}” in its place": "Убрать “{id}” и подключить “{src}” на его место",
+ "the MoE in layer {n} of “{id}”": "MoE в слое {n} блока “{id}”",
+ "Turn renormalization off": "Выключить перенормировку",
+ "{where} sends each token to one expert and renormalizes its weight: the weight is then always the same, so the router learns nothing about which expert to choose": "{where} отправляет каждый токен одному эксперту и перенормирует его вес: тогда вес всегда один и тот же, и маршрутизатор не учится выбирать эксперта",
+ "the inputs of “{id}” seem to be in the wrong order: by their names and layers, {order}": "входы “{id}”, похоже, подключены не в том порядке: по именам и слоям они идут так — {order}",
+ "This network would learn by diffusion: training shows it a noisy picture and compares its output with the noise in it. But its output comes through “{id}” (PredictClean), which turns the predicted noise into a clean picture, so training would fit that picture to the noise. Connect the denoiser straight to the Output: drawing in the editor works out the clean picture itself. As it is, it builds, runs once on random inputs (Run once) and exports.": "Эта сеть училась бы диффузии: обучение показывает ей зашумлённую картинку и сравнивает её выход с шумом в этой картинке. Но выход проходит через “{id}” (PredictClean), а он превращает угаданный шум в чистую картинку, и обучение подгоняло бы эту картинку под шум. Подключите шумоподавитель прямо к Output: при рисовании в редакторе чистая картинка считается сама. Сеть можно собрать, прогнать один раз на случайных входах («Прогнать») и экспортировать.",
+ "a vector (D) or a sequence of tokens (L, D)": "вектор (D) или последовательность токенов (L, D)",
+ "{type}, input “{port}”": "{type}, вход «{port}»"
 }

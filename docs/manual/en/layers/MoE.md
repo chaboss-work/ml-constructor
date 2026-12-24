@@ -34,7 +34,7 @@ When to take something else:
 4. Press **Build**. The output stays (L, D), and the node shows the parameters of all the experts.
 5. A full layer is the pair "attention + MoE". Several such pairs are easiest to build as a [Repeat](layer/Repeat) block.
 
-In the right panel "Experts", "Experts per token", "Expert hidden size", "Shared experts" and "Activation" are under "Settings". "Router", "Renormalize the chosen weights", "Output scaling" and "Norm epsilon" are folded into "Advanced".
+In the right panel "Experts", "Experts per token", "Expert hidden size", "Shared experts" and "Activation" are under "Settings". "Router", "Balancing speed", "Renormalize the chosen weights", "Output scaling" and "Norm epsilon" are folded into "Advanced".
 
 ### Experts (experts) {#experts}
 
@@ -52,7 +52,7 @@ How many experts the router picks for every token. 2 by default, from 1 to the n
 
 - It sets the work per token: that many experts process each token. It does not change the number of parameters.
 - In the flagships: 2 in Mixtral, 8 in Qwen3-30B-A3B and DeepSeek-V3.
-- **Careful with 1.** With one expert per token and renormalization on, the chosen expert's weight is always the same: 1 times the output scaling. Then the output does not depend on the router's scores, no gradient reaches the router, and it never learns to choose. If you want one expert, switch [renormalization](#norm_topk) off.
+- **Careful with 1.** With one expert per token and renormalization on, the chosen expert's weight is always the same: 1 times the output scaling. Then the output does not depend on the router's scores, no gradient reaches the router, and it never learns to choose. If you want one expert, switch [renormalization](#norm_topk) off. The editor warns about it in the list of [problems](check/diagnosis) and offers the buttons "Turn renormalization off" and "Send each token to 2 experts". The warning covers an MoE inside a [Repeat](layer/Repeat) block too.
 
 If the number is out of range, the build stops with the error "each token goes to 10 experts, but there are 8". The editor offers "Send each token to 8 experts" or "Use 10 experts".
 
@@ -81,7 +81,20 @@ How the router's scores become a choice of experts and their weights. Choices: `
 - **softmax** (Mixtral, Qwen3). The scores of all experts become probabilities through a softmax: they are non-negative and add up to 1. The top_k experts with the highest probability are chosen, and their probabilities become the weights.
 - **sigmoid** (DeepSeek-V3). Every score goes through the sigmoid σ(z) = 1 / (1 + e^(−z)) on its own and becomes a number from 0 to 1. For the choice, a balancing bias is added to it, one number per expert. The weights are the sigmoids without the bias.
 
-Only sigmoid has the bias, and it adds as many parameters as there are experts. It starts at zero, and training in the editor does not change it (see "Limits"). Any other value stops the build with the error "router must be 'softmax' or 'sigmoid'", and the editor offers both.
+Only sigmoid has the bias, and it adds as many parameters as there are experts. It starts at zero. No gradient reaches it; after every training step the balancing rule moves it instead — see [balancing speed](#bias_speed). Any other value stops the build with the error "router must be 'softmax' or 'sigmoid'", and the editor offers both.
+
+### Balancing speed (bias_speed) {#bias_speed}
+
+Only for the sigmoid router: how far the balancing bias moves after every training step. 0.001 by default, as in DeepSeek-V3; at least 0.
+
+- After a step the block counts how many tokens of the batch chose each expert. An expert that got fewer than the average has its bias raised by this much, and one that got more has it lowered. The router then picks an overloaded expert less often and an underloaded one more often.
+- The bias takes part only in choosing the experts and is not part of their weights. So balancing adds nothing to the loss: there is no extra loss for an uneven split, as in DeepSeek-V3.
+- The optimizer does not change the bias. L-BFGS measures the loss several times per step, but the bias moves once per step.
+- The bias changes only on training steps. When the network just computes an answer, it stays as it is.
+- At 0 there is no balancing: the bias stays at zero.
+- With the softmax router this setting changes nothing.
+
+It does not change the number of parameters.
 
 ### Renormalize the chosen weights (norm_topk) {#norm_topk}
 
@@ -114,9 +127,9 @@ A small number for the block's input RMSNorm. 1e-6 by default, at least 0. See [
 
 - **The input is a sequence (L, D).** An "auto" connection turns a vector into a sequence of one token and reads a picture (C, H, W) as a sequence of rows. If nothing fits, the build stops with the error "MoE “…” reads a sequence (L steps × D numbers each) …, but receives …".
 - **The token size does not change:** the residual connection needs the same D at the output.
-- **No load balancing.** Nothing in training makes the router spread tokens evenly between experts: there is no extra loss for an uneven split. The sigmoid router's balancing bias takes part only in choosing the experts. The choice is not differentiable, so no gradient reaches the bias, and the editor has no other rule that would change it.
+- **Load balancing only with sigmoid.** With the softmax router nothing in training makes it spread tokens evenly between experts: there is no extra loss for an uneven split. With sigmoid the balancing bias evens the load out — see [balancing speed](#bias_speed).
 - **Simplifications against DeepSeek-V3.** DeepSeek-V3's group-limited routing, where experts are first picked by groups, is left out. There is no capacity limit either: an expert processes every token that chose it.
-- **One expert per token with renormalization** does not train the router (see [experts per token](#top_k)).
+- **One expert per token with renormalization** does not train the router, and the editor warns about it (see [experts per token](#top_k)).
 - **All the experts take memory,** and the server's training limit of 25 million parameters counts them all. The MoE block of one Mixtral 8x7B layer is more than 56 times that limit; such a network can be built and inspected, not trained.
 - **Inspecting the real size.** When the model is built on the "meta" device (shapes only, no numbers), there is no routing: only the first expert is run to get the shape.
 - **No Dropout inside.**
@@ -154,12 +167,15 @@ With the default settings at D = 64: 64 + 512 + 8 · 12,288 = 98,880. Every toke
 
 **Training.** The gradient reaches the chosen experts through their output and the router through the weights w_e. The choice itself is not differentiable: the router learns only how to weigh the experts already chosen, and the choice changes when the scores change. An expert that no token in the batch chose gets no gradient at that step.
 
+**Balancing (sigmoid only).** After every training step the bias moves: b_e ← b_e + u · sign(n̄ − n_e). Here u is the balancing speed, n_e is how many tokens of the batch chose expert e, and n̄ is the average of n_e over all the experts. No gradient is involved: it is a separate rule, as in DeepSeek-V3.
+
 **What the editor does.**
 
 - When building, it checks the input shape, the experts per token, the router and the activation.
 - It shows the shape (L, D) and the number of parameters of all the experts.
 - It shows errors in the list of [problems](check/diagnosis) with fixes.
-- When exporting to PyTorch, the `Expert` and `MixtureOfExperts` classes are copied into `model.py` unchanged, and the node becomes the line `MixtureOfExperts(dim=64, experts=8, top_k=2, expert_hidden=64, shared_experts=0, router='softmax', norm_topk=True, scaling=1.0, activation='silu', eps=1e-06)`.
+- It warns when every token goes to one expert and that expert's weight is renormalized.
+- When exporting to PyTorch, the `Expert` and `MixtureOfExperts` classes are copied into `model.py` unchanged, and the node becomes the line `MixtureOfExperts(dim=64, experts=8, top_k=2, expert_hidden=64, shared_experts=0, router='softmax', norm_topk=True, scaling=1.0, activation='silu', eps=1e-06, bias_speed=0.001)`. With the sigmoid router the script's training loop gets the line `balance_experts(model)` after every step, so the bias moves there too.
 
 ```python
 import torch

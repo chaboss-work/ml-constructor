@@ -1467,6 +1467,40 @@ had to say; asked on 2026-12-23 to fix them.
   no gradient, and top_k 1 with renormalisation; PredictClean before Output in a network being
   trained; AdaLayerNorm on a picture C×H×W; «Переподключить входы» by the meaning of the ports.
 
+### Stage 39 — The four loose ends that change how models learn · **DONE (2026-12-24)**
+The four places stage 38 left as tasks of their own; asked on 2026-12-24 to take them on.
+- **MoE balances its experts.** The sigmoid router's balancing bias got no gradient, and nothing
+  else moved it. It now follows DeepSeek-V3's rule, with no extra loss: after every training step
+  an expert that got fewer tokens of the batch than the average has its bias raised by the new
+  "Balancing speed" setting (0.001 by default, 0 turns it off), and one that got more has it
+  lowered — once per step, L-BFGS included. The optimizer leaves the bias alone, and evaluation
+  does not move it. The exported script does the same: `balance_experts(model)` after every step
+  when a sigmoid router is there. One expert per token with renormalisation (its weight is then
+  always the same, so the router learns nothing) is warned about, on the canvas and inside a
+  Repeat block, with two fixes: renormalisation off, or two experts per token.
+- **PredictClean before the Output** of a network that learns by diffusion is no longer trained:
+  training would fit a clean picture to the noise. The reason names the layer, and its fix takes
+  the layer out and connects the predicted noise to the Output in its place, keeping that
+  connection's transform (the 784 → 1×28×28 fold).
+- **AdaLayerNorm on a picture C×H×W** used to build and then fail on its first run. Auto now
+  flattens the picture into a vector; Direct stops the build with an error that offers Auto,
+  "Flatten to a vector", a pooling or reading the picture as a sequence.
+- **«Переподключить входы» by the meaning of the ports.** The fix used to take the first order in
+  which the shapes fit. It now takes the order whose inputs look most like their ports — by the
+  nodes' names (an Input's own name too) and by the layers they come from (Add noise gives the
+  noisy latent, a U-Net the predicted noise, a VAE encoder a clean latent, a Timestep embedding a
+  condition) — with each connection keeping its own transform; two equally good orders are both
+  offered. When the shapes fit but the names say otherwise, a new warning says so. A port is named
+  in the screen's language («AdaLayerNorm, вход «tokens»»).
+- **Checked**: the backend's 218 tests — among them the 59 broken graphs, the four new ones each
+  explained and repaired by its first button, and two new tests; the editor without a server
+  answers as the backend on all 519 cases and applies its 86 fixes the same way; the manual's 147
+  topics in both languages with their 269 example networks (MoE, PredictClean, AdaLayerNorm, Add
+  noise, Input, suggestions and training updated); the editor's tests; and in the browser, on the
+  static site: the MoE warning and its first button, "Balancing speed" under "Advanced",
+  PredictClean before the Output and its fix (training becomes available, the fold is kept), an
+  AdaLayerNorm on a picture with Direct and its fixes, and inputs in the wrong order reconnected.
+
 ---
 
 ## Как это работает (кратко, по-русски)
@@ -2841,3 +2875,37 @@ Colab, — поэтому редактор передаёт Colab задание
 - **Оставлено отдельными задачами** (они меняют то, как учатся модели): смещение маршрутизатора
   MoE, до которого не доходит градиент, и top_k 1 с перенормировкой; PredictClean перед Output в
   обучаемой сети; AdaLayerNorm на картинке C×H×W; «Переподключить входы» по смыслу портов.
+
+#### Этап 39 — четыре пункта, которые меняют то, как учатся модели · ГОТОВО (2026-12-24)
+Четыре места, которые этап 38 оставил отдельными задачами; просьба 2026-12-24 — взяться за них.
+- **MoE выравнивает нагрузку экспертов.** До балансирующего смещения sigmoid-маршрутизатора не
+  доходил градиент, и ничто другое его не меняло. Теперь оно следует правилу DeepSeek-V3 без
+  дополнительной потери: после каждого шага обучения эксперту, которому досталось меньше токенов
+  батча, чем в среднем, смещение поднимается на новую настройку «Скорость балансировки» (0,001 по
+  умолчанию, 0 — без балансировки), а тому, кому больше, — опускается; один раз за шаг, и у L-BFGS
+  тоже. Оптимизатор смещение не трогает, проверка его не сдвигает. Экспортированный скрипт делает
+  то же: `balance_experts(model)` после каждого шага, если в сети есть sigmoid-маршрутизатор. Один
+  эксперт на токен с перенормировкой (вес тогда всегда один и тот же, и маршрутизатор ничему не
+  учится) получает предупреждение — и на холсте, и внутри блока Repeat — с двумя исправлениями:
+  выключить перенормировку или отправлять каждый токен двум экспертам.
+- **PredictClean перед Output** в сети, которая учится диффузии, больше не обучается: обучение
+  подгоняло бы чистую картинку под шум. Причина называет слой, а исправление убирает его и ведёт к
+  Output угаданный шум, сохраняя преобразование связи (складывание 784 → 1×28×28).
+- **AdaLayerNorm на картинке C×H×W** раньше собиралась и падала при первом запуске. Теперь «Авто»
+  вытягивает картинку в вектор, а «Напрямую» останавливает сборку ошибкой с исправлениями: «Авто»,
+  «Развернуть в вектор», пулинг или чтение картинки как последовательности.
+- **«Переподключить входы» по смыслу портов.** Раньше исправление брало первый порядок, при
+  котором сходятся формы. Теперь — порядок, в котором входы больше всего похожи на свои порты: по
+  именам узлов (и имени Input) и по слоям, от которых идут связи (Добавление шума даёт зашумлённый
+  латент, U-Net — угаданный шум, VAE-кодировщик — чистый латент, Timestep embedding — условие);
+  каждая связь сохраняет своё преобразование, а два одинаково хороших порядка предлагаются оба.
+  Если формы сходятся, а имена говорят другое, об этом говорит новое предупреждение. Порт
+  называется на языке интерфейса («AdaLayerNorm, вход «tokens»»).
+- **Проверено**: 218 тестов бэкенда — среди них 59 сломанных графов, все четыре новых объясняются
+  и чинятся первой кнопкой, и два новых теста; редактор без сервера отвечает как бэкенд на всех
+  519 случаях и применяет его 86 исправлений так же; 147 разделов документации на обоих языках и их
+  269 сетей-примеров (обновлены MoE, PredictClean, AdaLayerNorm, Добавление шума, Input, подсказки и
+  обучение); тесты редактора; и в браузере, на статическом сайте: предупреждение MoE и его первая
+  кнопка, «Скорость балансировки» в «Дополнительно», PredictClean перед Output и его исправление
+  (обучение становится доступным, складывание сохраняется), AdaLayerNorm на картинке с «Напрямую»
+  и её исправления, переподключение перепутанных входов.

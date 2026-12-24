@@ -60,7 +60,7 @@ How β changes from the first step to the last. The field's hint: "scaled_linear
 
 ## Limits
 
-- **Exactly three inputs, in the order "clean latent" → "noise" → "timestep".** With another number of connections the build stops with an error like "… takes 3 inputs — “clean latent”, “noise”, “timestep” — but 2 are connected" and a hint about the order. If a shape doesn't fit an input, the editor may offer the fix "Reconnect its inputs in this order". Check it: the editor picks the first order in which the shapes fit, and it does not know what the inputs mean.
+- **Exactly three inputs, in the order "clean latent" → "noise" → "timestep".** With another number of connections the build stops with an error like "… takes 3 inputs — “clean latent”, “noise”, “timestep” — but 2 are connected" and a hint about the order. If a shape doesn't fit an input, the editor may offer the fix "Reconnect its inputs in this order". It picks the order by meaning: it compares the nodes' names (for an Input, also the name in its settings) with the words of the inputs, and it takes the VAE encoder's output as the clean latent. When the shapes fit as they are but the names belong to other inputs, the editor warns: "The inputs seem to be in the wrong order".
 - **The editor cannot tell a picture from noise.** They have the same shape. If you swap the first two connections, the build passes, but the layer mixes the picture into the noise instead of the other way round.
 - **The noise has the latent's shape.** Otherwise you get an error such as "the noise (1×14×14) must have the latent's shape (1×28×28)".
 - **The step number is one number per example.** An Input of shape [1] fits. Otherwise: "its input “timestep” is one number per example (Input [1])…".

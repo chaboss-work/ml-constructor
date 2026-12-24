@@ -74,7 +74,7 @@ The name has no effect on training. The editor tells an input's role (picture, s
 
 **The model's input order.** The network's inputs are all its Input nodes, in the order they appear in the graph's node list. A new node is appended to the end of that list, so in practice this is the order in which the Inputs were placed on the canvas. The model takes its `forward()` arguments in this order.
 
-**A layer's input order.** This is a different order. A layer with several inputs (a U-Net, [Add](layer/Add), [Concat](layer/Concat)) receives them in the order its incoming connections were drawn. A new connection goes last; to change the order, delete a connection and draw it again. When a layer with named inputs would fit with its inputs in another order, the check offers "Reconnect its inputs in this order" by itself.
+**A layer's input order.** This is a different order. A layer with several inputs (a U-Net, [Add](layer/Add), [Concat](layer/Concat)) receives them in the order its incoming connections were drawn. A new connection goes last; to change the order, delete a connection and draw it again. When a layer with named inputs would fit with its inputs in another order, the check offers "Reconnect its inputs in this order" by itself. It picks the order by meaning, the name in an Input's settings included, so a name like "timestep" or "noise" helps. When the shapes fit as they are but by the names the inputs are mixed up, the check warns: "The inputs seem to be in the wrong order".
 
 **Input roles in training.** In a single-input network, the dataset's examples go straight into the Input in batches of shape (B, …shape). In a diffusion model, each input's role comes from its connection:
 

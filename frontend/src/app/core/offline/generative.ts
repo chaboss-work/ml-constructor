@@ -24,6 +24,8 @@ export interface TaskPlan {
   in_shapes: Record<string, number[]>;
   vae: boolean;
   sigmoid_out: boolean;
+  /** Stage 39 — the layer `reason` is about (a PredictClean before the Output) */
+  node: string | null;
 }
 
 export type InputRole = readonly [string, number];
@@ -78,6 +80,25 @@ function hasSampler(spec: GraphSpec): boolean {
 }
 
 /** resolve_task: train.task when given, else the one the graph's shape asks for. */
+/** Stage 39 — the PredictClean nearest the Output on its way back, if there is one. */
+function cleanerBefore(spec: GraphSpec, outId: string): string | null {
+  const seen = new Set([outId]);
+  const types = new Map(spec.nodes.map((n) => [n.id, n.type]));
+  let todo = [outId];
+  while (todo.length) {
+    const nxt: string[] = [];
+    for (const d of todo)
+      for (const [s, dd] of spec.edges)
+        if (dd === d && !seen.has(s)) {
+          if (types.get(s) === 'PredictClean') return s;
+          seen.add(s);
+          nxt.push(s);
+        }
+    todo = nxt;
+  }
+  return null;
+}
+
 export function resolveTask(spec: GraphSpec, build: BuildResult): TaskPlan {
   let want = (spec.train.task as string) || 'auto';
   if (want === 'auto') want = wiredTask(spec.train) || candleTask(spec.train) || 'auto';
@@ -103,6 +124,7 @@ export function resolveTask(spec: GraphSpec, build: BuildResult): TaskPlan {
     out_shape: outShape,
     in_shapes: inShapes,
     sigmoid_out: sigmoidOut,
+    node: null,
     ...o,
   });
 
@@ -157,6 +179,17 @@ export function resolveTask(spec: GraphSpec, build: BuildResult): TaskPlan {
       problem = tr('it also takes {v}, which diffusion training here cannot fill', { v: others.map((i) => i.name || i.id).join(', ') });
   }
   if (problem === null) {
+    const cleaner = cleanerBefore(spec, outNode!.id);
+    if (cleaner !== null)
+      // Stage 39: the output would be a clean picture, compared with the noise
+      return plan({
+        code: 'task_predict_clean',
+        node: cleaner,
+        reason: tr(
+          'This network would learn by diffusion: training shows it a noisy picture and compares its output with the noise in it. But its output comes through “{id}” (PredictClean), which turns the predicted noise into a clean picture, so training would fit that picture to the noise. Connect the denoiser straight to the Output: drawing in the editor works out the clean picture itself. As it is, it builds, runs once on random inputs (Run once) and exports.',
+          { id: cleaner },
+        ),
+      });
     let rows = 0;
     if (classes.length) {
       let emb = null;

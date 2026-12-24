@@ -8,7 +8,7 @@
  */
 import { entry, glossary, layerDefaults, maxFixes, maxTrainParams, optimizerById } from './catalog';
 import { AUTO, MAX_AUTO_PARAMS, TRANSFORMS, makeTransform, projectionParams, resolveSingle } from './connections';
-import { PortTarget, buildModel, connectionOptions, planGraph, type BuildResult, type GraphPlan } from './builder';
+import { PortTarget, buildModel, connectionOptions, edgeSettingsMap, ekey, planGraph, type BuildResult, type GraphPlan } from './builder';
 import { canonicalDatasetId, checkDataset, getDataset } from './datasets';
 import { formulaFindings } from './formula-check';
 import * as fx from './fx';
@@ -742,31 +742,86 @@ function edgeOptions(c: Ctx, s: string, t: string, limit = 3): Fix[] {
   return out.slice(0, limit);
 }
 
-/** A several-input layer whose inputs fit in another order: reconnect them so. */
-function fixPortOrder(c: Ctx, x: string): Fix[] {
+/** Stage 39 — what a layer's output usually is, in the words of the inputs it goes to. */
+const SENDS: Readonly<Record<string, readonly string[]>> = {
+  AddNoise: ['noisy', 'latent'],
+  VAEEncoder: ['clean', 'latent'],
+  UNet2D: ['predicted', 'noise'],
+  TimestepEmbedding: ['condition'],
+  TriplaneTokens: ['triplane'],
+  TriplaneTransformer: ['triplane'],
+  TriplaneUpsample: ['triplane'],
+};
+
+const wordsOf = (text: string): Set<string> => new Set(text.toLowerCase().split(/[^0-9a-zа-яё]+/).filter((w) => w));
+
+/** Stage 39 — does what `src` sends look like the input `port`: its id (an Input: or its name) says so — a word of
+ * the port, the start of one, or one with an ending — or its layer's output usually goes there. */
+function looksLike(c: Ctx, src: string, port: string): boolean {
+  const want = wordsOf(port);
+  const node = c.byId.get(src);
+  const said = wordsOf(src);
+  if (node !== undefined && node.type === 'Input') {
+    const name = (node.params ?? {})['name'];
+    for (const w of wordsOf(name !== undefined && name !== null && truthy(name) ? str(name) : '')) said.add(w);
+  }
+  for (const w of said)
+    for (const p of want) if (w === p || (w.length >= 4 && p.startsWith(w)) || (p.length >= 4 && w.startsWith(p))) return true;
+  const sends = node !== undefined && Object.prototype.hasOwnProperty.call(SENDS, node.type) ? SENDS[node.type] : [];
+  return sends.some((w) => want.has(w));
+}
+
+type PortOrder = [number, number, string[]];
+
+/** Stage 39 — every order of a several-input layer's connections that fits (each connection keeps its own
+ * transform), best first: the most inputs that look like their port, then the most connections left where they are. */
+function portOrders(c: Ctx, x: string): PortOrder[] {
   const plan = c.plan;
   if (plan === null || !plan.nodes.has(x)) return [];
   const node = plan.nodes.get(x)!;
   const ports = node.inputPorts();
   const ps = c.preds(x);
   if (!ports.length || ps.length !== ports.length || ps.length > 4 || ps.some((p) => !plan.out_shapes.has(p))) return [];
+  const settings = edgeSettingsMap(c.spec);
+  const out: PortOrder[] = [];
   for (const order of permutations(ps)) {
-    if (sameList(order, ps)) continue;
     try {
-      const shapes = order.map((p, i) => resolveSingle(AUTO, {}, plan.out_shapes.get(p)!, new PortTarget(node, i), [p, x]).out_shape);
+      const shapes = order.map((p, i) => {
+        const [kind, params] = settings.get(ekey(p, x)) ?? [AUTO, {}];
+        return resolveSingle(kind, params, plan.out_shapes.get(p)!, new PortTarget(node, i), [p, x]).out_shape;
+      });
       node.outShapePorts(shapes);
     } catch (e) {
       if (caught(e, 'ValueError', 'TypeError', 'IndexError')) continue;
       throw e;
     }
-    return [
-      fx.fix(
-        tr('Reconnect its inputs in this order: ') + order.map((p, i) => tr('{p} as “{port}”', { p, port: ports[i] })).join(' → '),
-        fx.opReorderInputs(x, [...order]),
-      ),
-    ];
+    let meaning = 0;
+    let kept = 0;
+    order.forEach((p, i) => {
+      if (looksLike(c, p, ports[i])) meaning += 1;
+      if (p === ps[i]) kept += 1;
+    });
+    out.push([meaning, kept, order]);
   }
-  return [];
+  return out.sort((a, b) => b[0] - a[0] || b[1] - a[1]);
+}
+
+function orderText(order: readonly string[], ports: readonly string[]): string {
+  return order.map((p, i) => tr('{p} as “{port}”', { p, port: ports[i] })).join(' → ');
+}
+
+function reorderFix(c: Ctx, x: string, order: readonly string[]): Fix {
+  const ports = c.plan!.nodes.get(x)!.inputPorts();
+  return fx.fix(tr('Reconnect its inputs in this order: ') + orderText(order, ports), fx.opReorderInputs(x, [...order]));
+}
+
+/** A several-input layer whose inputs fit in another order: reconnect them so — the order whose inputs look most
+ * like their ports (Stage 39); when two orders look alike, both, to choose from. */
+function fixPortOrder(c: Ctx, x: string): Fix[] {
+  const ps = c.preds(x);
+  const orders = portOrders(c, x).filter((t) => !sameList(t[2], ps));
+  const picks = [...orders.slice(0, 1), ...orders.slice(1, 2).filter((t) => t[0] === orders[0][0])];
+  return picks.map(([, , order]) => reorderFix(c, x, order));
 }
 
 /** wrong_rank / wrong_shape / pinned_transform / no_auto_transform / transform_param */
@@ -1010,6 +1065,34 @@ const fixWeightsMismatch: Fixer = (exc, c) => {
   return ops.length ? [fx.fix(tr('Set the layers back to the sizes in the file'), ...ops)] : [];
 };
 
+/** Stage 39 — a PredictClean before the Output of a network that learns by diffusion: take it out and put its
+ * predicted noise in its place (the input that looks most like it, should two be swapped), with that connection's transform. */
+const fixPredictClean: Fixer = (exc, c) => {
+  const x = exc.node_id;
+  const ps = x && c.byId.has(x) ? c.preds(x) : [];
+  if (x === null || ps.length !== 3 || new Set(ps).size !== 3) return [];
+  const orders = portOrders(c, x);
+  const [noisy, noise, step] = orders.length ? orders[0][2] : ps;
+  const settings = edgeSettingsMap(c.spec);
+  const own = settings.get(ekey(noise, x));
+  const carry =
+    own !== undefined && own[0] !== AUTO
+      ? c
+          .succs(x)
+          .filter((d) => !settings.has(ekey(x, d)))
+          .map((d) => fx.opSetTransform(noise, d, own[0], own[1]))
+      : [];
+  return [
+    fx.fix(
+      tr('Remove “{id}” and connect “{src}” in its place', { id: x, src: noise }),
+      fx.opRemoveEdge(noisy, x),
+      fx.opRemoveEdge(step, x),
+      fx.opRemoveNode(x, true),
+      ...carry,
+    ),
+  ];
+};
+
 const FIXERS: Readonly<Record<string, Fixer>> = {
   no_input: fixNoInput,
   several_outputs: fixSeveralOutputs,
@@ -1046,6 +1129,7 @@ const FIXERS: Readonly<Record<string, Fixer>> = {
   task_output_shape: fixTask,
   task_needs_any_shape: fixTask,
   task_any_shape_on: fixTask,
+  task_predict_clean: fixPredictClean,
   few_rows: fixFewRows,
   weights_mismatch: fixWeightsMismatch,
 };
@@ -1516,6 +1600,48 @@ export function lint(spec: GraphSpec, plan: GraphPlan | null = null, build: Buil
     );
   }
 
+  // Stage 39 — a mixture of experts that sends each token to one expert and renormalizes its weight
+  for (const [nid, index, experts] of oneExpertMoes(spec)) {
+    const where = index === null ? `“${nid}”` : tr('the MoE in layer {n} of “{id}”', { n: index + 1, id: nid });
+    const off = tr('Turn renormalization off');
+    const fixes = [index === null ? fx.setParam(nid, 'norm_topk', false, off) : fx.setInnerParam(nid, index, 'norm_topk', false, off)];
+    if (experts >= 2) {
+      const label = tr('Send each token to {experts}', { experts: plural(2, 'expert') });
+      fixes.push(index === null ? fx.setParam(nid, 'top_k', 2, label) : fx.setInnerParam(nid, index, 'top_k', 2, label));
+    }
+    warn(
+      'moe_one_expert',
+      tr(
+        '{where} sends each token to one expert and renormalizes its weight: the weight is then always the same, so the router learns nothing about which expert to choose',
+        { where },
+      ),
+      nid,
+      fixes,
+      index === null ? 'norm_topk' : null,
+    );
+    out[out.length - 1].inner = index; // inside a Repeat block: that layer (Stage 21)
+  }
+
+  // Stage 39 — a several-input layer whose inputs fit, but by their names and layers belong in another order
+  if (plan !== null && !plan.errors.length) {
+    for (const x of plan.order) {
+      const node = plan.nodes.get(x);
+      const orders = node !== undefined && node.inputPorts().length ? portOrders(c, x) : [];
+      const ps = c.preds(x);
+      const here = orders.find((t) => sameList(t[2], ps));
+      if (here !== undefined && orders[0][0] > here[0])
+        warn(
+          'ports_order',
+          tr('the inputs of “{id}” seem to be in the wrong order: by their names and layers, {order}', {
+            id: x,
+            order: orderText(orders[0][2], node!.inputPorts()),
+          }),
+          x,
+          [reorderFix(c, x, orders[0][2])],
+        );
+    }
+  }
+
   // training settings
   const t = spec.train;
   const opt = optimizerById(t.optimizer);
@@ -1581,6 +1707,30 @@ export function trainRowsOf(n: number, valFraction: number, testFraction: number
 function toAdam(): Fix {
   const adam = optimizerById('adam');
   return fx.fix(tr('Switch to Adam (learning rate {lr:g})', { lr: f(adam.lr) }), fx.opSetTrain('optimizer', 'adam'), fx.opSetTrain('lr', f(adam.lr)));
+}
+
+/** Stage 39 — the mixtures of experts, on the canvas or inside a Repeat block, that send each token to one expert and
+ * renormalize its weight: (the node, the layer's place in the block or null, how many experts). */
+function oneExpertMoes(spec: GraphSpec): [string, number | null, number][] {
+  const pget = (p: Params, name: string, def: PyVal): PyVal => (Object.prototype.hasOwnProperty.call(p, name) ? p[name] : def);
+  const out: [string, number | null, number][] = [];
+  for (const n of spec.nodes) {
+    const layers: [number | null, Params][] = [];
+    if (n.type === 'MoE') layers.push([null, n.params ?? {}]);
+    else if (n.type === 'Repeat') {
+      const inner = pget(n.params ?? {}, 'layers', null);
+      (Array.isArray(inner) ? inner : []).forEach((l, i) => {
+        const o = (l ?? {}) as Params;
+        if (o['type'] === 'MoE') layers.push([i, (truthy(o['params'] ?? null) ? o['params'] : {}) as Params]);
+      });
+    } else continue;
+    for (const [i, p] of layers) {
+      const k = pget(p, 'top_k', 2);
+      const e = pget(p, 'experts', 8);
+      if (isNumber(k) && num(k) === 1 && pget(p, 'norm_topk', true) !== false) out.push([n.id, i, isNumber(e) ? int(e) : 8]);
+    }
+  }
+  return out;
 }
 
 /** The layers that drop numbers at random while training: a Dropout, or a layer whose own dropout is above 0. */
@@ -1654,7 +1804,7 @@ export function diagnose(spec: GraphSpec): Diagnosis {
   if (build !== null) {
     problems.push(...dataErrors(spec, build, taskPlan).map((e) => problemOf(e, spec, plan)));
     if (build.train_note && taskPlan !== null && taskPlan.code)
-      trainIssue = problemOf(new GraphError(build.train_note, { code: taskPlan.code }), spec, plan);
+      trainIssue = problemOf(new GraphError(build.train_note, { code: taskPlan.code, node_id: taskPlan.node }), spec, plan);
     else if (build.trainable && taskPlan !== null && (taskPlan.task === 'reconstruction' || taskPlan.task === 'diffusion') && needsClosure(spec))
       trainIssue = problemOf(fullLossError(), spec, plan);
   }

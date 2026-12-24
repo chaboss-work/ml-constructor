@@ -409,6 +409,9 @@ class AdaLayerNormNode(_Ported):
             return self._rank(1, shape, 1, tr("a vector (the condition)"))
         if not shape:
             self._bad(tr("its input “tokens” is empty"))
+        if len(shape) > 2:  # Stage 39: a picture C×H×W would not line up with the shift and the scale
+            self._bad(tr("its input “{port}” must be {what}, got {shape}", port=self.input_ports()[0],
+                         what=tr("a vector (D) or a sequence of tokens (L, D)"), shape=_fmt(shape)), code="wrong_rank")
         return tuple(int(d) for d in shape)
 
     def out_shape_ports(self, shapes: list[Shape]) -> Shape:

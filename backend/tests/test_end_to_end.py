@@ -3375,6 +3375,16 @@ _I784 = ("in", "Input", {"shape": [784]})
 _IMG = ("in", "Input", {"shape": [1, 28, 28]})
 _OUT = ("out", "Output", {})
 _LM = [("in", "Input", {"shape": [16]}), ("emb", "Embedding", {"num_embeddings": 50, "embedding_dim": 32})]
+#: Stage 39 — a small denoiser (a noisy picture and its timestep in, the predicted noise out) with a PredictClean
+#: before the Output; h2's 784 numbers fold back into the picture on the way to it
+_DENOISER = [("noisy", "Input", {"shape": [1, 28, 28], "name": "noisy image"}), ("h1", "Linear", {"out_features": 64}),
+             ("timestep", "Input", {"shape": [1], "name": "timestep"}), ("temb", "TimestepEmbedding", {"dim": 64, "freq_dim": 32}),
+             ("norm", "AdaLayerNorm", {}), ("h2", "Linear", {"out_features": 784}),
+             ("clean", "PredictClean", {"schedule": "linear", "beta_start": 0.0001, "beta_end": 0.02}),
+             ("out", "Output", {"any_shape": True})]
+_DENOISER_BODY = [["noisy", "h1"], ["timestep", "temb"], ["h1", "norm"], ["temb", "norm"], ["norm", "h2"]]
+_DENOISER_EDGES = _DENOISER_BODY + [["noisy", "clean"], ["h2", "clean"], ["timestep", "clean"], ["clean", "out"]]
+_FOLD_H2 = [{"source": "h2", "target": "clean", "transform": "to_image", "params": {"channels": 1, "height": 28, "width": 28}}]
 
 #: The test set of broken graphs (Stage 21's "done when"): name -> (graph, the code it must report, where:
 #: the node and/or the connection). A newcomer must repair every one with the offered buttons alone.
@@ -3553,6 +3563,24 @@ BROKEN_GRAPHS = {
                                  ("c", "Input", {"shape": [1], "name": "condition"}),
                                  ("dit", "DiTBlock", {"heads": 4}), ("out", "Output", {"any_shape": True})],
                                 [["c", "dit"], ["dit", "out"]]), "ports_count", "dit", None),
+    # Stage 39 — a mixture of experts that renormalizes the weight of its one expert (on the canvas, inside a block)
+    "moe_one_expert": (_g(_LM + [("moe", "MoE", {"experts": 4, "top_k": 1, "expert_hidden": 16}), ("head", "LMHead", {"vocab": 50}),
+                                 ("out", "Output", {"per_token": True})],
+                          [["in", "emb"], ["emb", "moe"], ["moe", "head"], ["head", "out"]], train={"dataset": "text", "text": "abc " * 400}),
+                       "moe_one_expert", "moe", None),
+    "inner_moe_one_expert": (_g(_LM + [("blk", "Repeat", {"repeat": 2, "layers": [
+        {"type": "GQAttention", "params": {"heads": 4, "kv_heads": 1}}, {"type": "MoE", "params": {"experts": 3, "top_k": 1}}]}),
+        ("head", "LMHead", {"vocab": 50}), ("out", "Output", {"per_token": True})],
+        [["in", "emb"], ["emb", "blk"], ["blk", "head"], ["head", "out"]], train={"dataset": "text", "text": "abc " * 400}),
+        "moe_one_expert", "blk", None),
+    # Stage 39 — inputs that fit in the order they are wired, but by their names belong in another
+    "ports_order": (_g([("ctx", "Input", {"shape": [7, 32], "name": "context"}), ("tok", "Input", {"shape": [16, 32], "name": "tokens"}),
+                        ("cross", "CrossAttentionBlock", {"heads": 4}), ("out", "Output", {"any_shape": True})],
+                       [["ctx", "cross"], ["tok", "cross"], ["cross", "out"]]), "ports_order", "cross", None),
+    # Stage 39 — a PredictClean before the Output of a network that learns by diffusion (its training would compare a
+    # clean picture with the noise): told when training is asked for (the train issue)
+    "task_predict_clean": (_g(_DENOISER, _DENOISER_EDGES, train={"dataset": "mnist", "epochs": 1, "samples": 256},
+                              settings=_FOLD_H2), "task_predict_clean", "clean", None),
 }
 
 
@@ -3602,7 +3630,7 @@ def test_every_broken_graph_is_explained_and_repaired():
         if code is not None:
             if name == "class_rows":
                 node = _class_rows_node()
-            hit = [p for p in items if p.code == code]
+            hit = [p for p in items + ([d.train_issue] if d.train_issue else []) if p.code == code]  # Stage 39: or why it cannot train
             assert hit, (name, [(p.code, p.message) for p in items])
             p = hit[0]
             assert (p.node_id == node or node is None) and (edge is None or tuple(p.edge or ()) == edge), (name, p)
@@ -3782,7 +3810,7 @@ def _fix_cases() -> list[dict]:
         if name == "class_rows":
             continue  # a big template: the others cover its edits
         d = mlc.diagnose(spec)
-        for p in d.problems + d.warnings:
+        for p in d.problems + d.warnings + ([d.train_issue] if d.train_issue else []):  # Stage 39: the train issue's too
             for f in [f.model_dump() for f in p.fixes if _graph_only(f.model_dump())][:2]:
                 after = mlc.apply_fix(spec, f)
                 train_set = {o["name"]: o["value"] for o in f["ops"] if o["op"] == "set_train"}
@@ -6389,6 +6417,112 @@ def test_optimizers_train_export_and_are_told():
           f"/optimizers in EN and RU; the export trains with L-BFGS ({accs[-1]:.0%}); the learning rate judged per optimizer")
 
 
+def test_moe_balances_its_experts():
+    """Stage 39 — a sigmoid router's balancing bias (DeepSeek-V3's rule, no extra loss): no gradient reaches it and
+    the optimizer leaves it alone; after every training step it rises by the balancing speed for an expert that got
+    fewer tokens than the average and falls for one that got more. Evaluation leaves it as it is, a softmax router
+    has none, and the exported script nudges it after each step too."""
+    from mlconstructor.export import _GEN_MAIN, _TRAIN_BODY, _balanced, generate_pytorch
+    from mlconstructor.llm_modules import MixtureOfExperts
+    from mlconstructor.optimizers import take_step
+
+    torch.manual_seed(0)
+    moe = MixtureOfExperts(16, 4, 1, 8, router="sigmoid", norm_topk=False, bias_speed=0.05)
+    assert moe.router_bias is not None and not moe.router_bias.requires_grad
+    with torch.no_grad():
+        moe.router_bias[0] = 1.0  # every token goes to expert 0
+    x = torch.randn(8, 12, 16)
+    opt = torch.optim.SGD(moe.parameters(), lr=0.0)  # the weights stay: only the balancing moves the choice
+
+    def step():
+        opt.zero_grad()
+        loss = moe(x).pow(2).mean()
+        loss.backward()
+        assert moe.router_bias.grad is None
+        load = moe.load.clone()
+        assert take_step(opt, moe, loss, lambda: loss)
+        return load
+
+    first = step()
+    assert first.tolist() == [96.0, 0.0, 0.0, 0.0], first
+    assert torch.allclose(moe.router_bias, torch.tensor([0.95, 0.05, 0.05, 0.05])), moe.router_bias
+    for _ in range(40):
+        load = step()
+    assert load.min() > 0 and load.max() < 60, load  # every expert gets tokens now
+    moe.eval()
+    before = moe.router_bias.clone()
+    moe(x)
+    moe.balance()
+    assert torch.equal(moe.router_bias, before) and moe.load is None
+    assert MixtureOfExperts(16, 4, 2, 8).router_bias is None
+    # the exported script: one nudge after each step, in both training loops, only when a sigmoid router is there
+    for body in (_TRAIN_BODY, _GEN_MAIN):
+        assert _balanced(body, {"BALANCE"}).count("balance_experts(model)") == 1 and _balanced(body, set()) == body
+
+    def lm(router):
+        return _g(_LM + [("moe", "MoE", {"experts": 4, "top_k": 2, "expert_hidden": 16, "router": router}),
+                         ("head", "LMHead", {"vocab": 50}), ("out", "Output", {"per_token": True})],
+                  [["in", "emb"], ["emb", "moe"], ["moe", "head"], ["head", "out"]], train={"dataset": "text", "text": "abc " * 400})
+
+    sig, soft = generate_pytorch(lm("sigmoid")), generate_pytorch(lm("softmax"))
+    for src in (sig, soft):
+        compile(src, "train.py", "exec")
+        assert "bias_speed=0.001" in src
+    assert "    balance_experts(model)  #" in sig and "    balance_experts(model)  #" not in soft
+    print("[stage39] a sigmoid router balances its experts after every step, here and in the exported script")
+
+
+def test_stage39_wiring_checks():
+    """Stage 39 — a PredictClean before the Output of a network that learns by diffusion is told (training would fit
+    a clean picture to the noise), with a fix that connects the predicted noise in its place and keeps its
+    connection's transform; inputs that fit in their order but by their names belong in another are warned about
+    (and a PredictClean with two inputs swapped is repaired from the predicted noise); an AdaLayerNorm on a picture
+    C×H×W is flattened with Auto and refused with Direct (it used to build and then fail on the first run); a port
+    is named in the screen's language."""
+    from mlconstructor.i18n import language
+
+    spec = _broken("task_predict_clean")
+    d = mlc.diagnose(spec)
+    assert d.ok and d.build.trainable is False and d.train_issue.code == "task_predict_clean" and d.train_issue.node_id == "clean"
+    fix = d.train_issue.fixes[0]
+    assert fix.label == "Remove “clean” and connect “h2” in its place", fix
+    fixed = mlc.apply_fix(spec, fix.model_dump())
+    after = mlc.diagnose(fixed)
+    assert after.build.trainable and after.build.task == "diffusion" and after.train_issue is None, after.train_issue
+    assert ["h2", "out"] in fixed.edges and [(s.source, s.target, s.transform) for s in fixed.edge_settings] == [("h2", "out", "to_image")]
+    with language("ru"):
+        ru = mlc.diagnose(spec).train_issue
+    assert ru.fixes[0].label == "Убрать “clean” и подключить “h2” на его место" and "PredictClean" in ru.message, ru
+    # the denoiser and the noisy picture swapped: it fits, but the names say otherwise; the fix takes the predicted noise
+    swapped = _g(_DENOISER, _DENOISER_BODY + [["h2", "clean"], ["noisy", "clean"], ["timestep", "clean"], ["clean", "out"]],
+                 train={"dataset": "mnist"}, settings=_FOLD_H2)
+    d = mlc.diagnose(swapped)
+    order = [w for w in d.warnings if w.code == "ports_order"]
+    assert order and order[0].node_id == "clean" and order[0].fixes[0].ops[0]["sources"] == ["noisy", "h2", "timestep"], d.warnings
+    assert d.train_issue.fixes[0].label == "Remove “clean” and connect “h2” in its place", d.train_issue.fixes
+    # the timestep first: it does not build; reconnecting goes by the names, with the connection's own transform
+    first = _g(_DENOISER, _DENOISER_BODY + [["timestep", "clean"], ["h2", "clean"], ["noisy", "clean"], ["clean", "out"]],
+               train={"dataset": "mnist"}, settings=_FOLD_H2)
+    p = mlc.diagnose(first).problems[0]
+    assert p.code == "wrong_shape" and p.node_id == "clean" and p.fixes[0].ops[0]["sources"] == ["noisy", "h2", "timestep"], p
+    # an AdaLayerNorm on a picture
+    ada = [("img", "Input", {"shape": [4, 8, 8]}), ("c", "Input", {"shape": [16]}), ("n", "AdaLayerNorm", {}),
+           ("out", "Output", {"any_shape": True})]
+    ada_edges = [["img", "n"], ["c", "n"], ["n", "out"]]
+    auto = _g(ada, ada_edges)
+    d = mlc.diagnose(auto)
+    assert d.ok and {s.id: s.out_shape for s in d.build.layers}["n"] == [256], d.build.layers
+    r = mlc.run_once(auto)
+    assert r.output_shape == [256] and r.finite, r
+    direct = _g(ada, ada_edges, settings=[{"source": "img", "target": "n", "transform": "none"}])
+    with language("ru"):
+        p = mlc.diagnose(direct).problems[0]
+    assert p.code == "pinned_transform" and p.node_id == "n" and tuple(p.edge) == ("img", "n"), p
+    assert "AdaLayerNorm, вход «tokens»" in p.message and "input “" not in p.message, p.message
+    assert any(o["op"] == "set_transform" and o["transform"] == "flatten" for f in p.fixes for o in f.ops), p.fixes
+    print("[stage39] PredictClean before the Output, inputs in the wrong order and an AdaLayerNorm on a picture are told and fixed")
+
+
 def test_lbfgs_cannot_train_a_generative_network():
     """Stage 31 (addition) — L-BFGS needs the same loss at every evaluation, and a generative network draws new
     noise at each: training refuses it with a code (over HTTP too), the editor tells it before training with a
@@ -8252,6 +8386,8 @@ if __name__ == "__main__":
     test_every_optimizer_is_its_torch_class_and_descends()
     test_optimizers_train_export_and_are_told()
     test_lbfgs_cannot_train_a_generative_network()
+    test_moe_balances_its_experts()
+    test_stage39_wiring_checks()
     test_a_slope_of_its_own_trains_what_the_true_one_cannot()
     test_a_layer_with_weights_trains_and_exports()
     test_weights_shapes_and_slopes_are_told()

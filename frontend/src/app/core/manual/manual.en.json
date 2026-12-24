@@ -8845,7 +8845,7 @@
           "Concat"
          ]
         },
-        ") receives them in the order its incoming connections were drawn. A new connection goes last; to change the order, delete a connection and draw it again. When a layer with named inputs would fit with its inputs in another order, the check offers \"Reconnect its inputs in this order\" by itself."
+        ") receives them in the order its incoming connections were drawn. A new connection goes last; to change the order, delete a connection and draw it again. When a layer with named inputs would fit with its inputs in another order, the check offers \"Reconnect its inputs in this order\" by itself. It picks the order by meaning, the name in an Input's settings included, so a name like \"timestep\" or \"noise\" helps. When the shapes fit as they are but by the names the inputs are mixed up, the check warns: \"The inputs seem to be in the wrong order\"."
        ]
       },
       {
@@ -47142,7 +47142,7 @@
       {
        "t": "p",
        "c": [
-        "In the right panel \"Experts\", \"Experts per token\", \"Expert hidden size\", \"Shared experts\" and \"Activation\" are under \"Settings\". \"Router\", \"Renormalize the chosen weights\", \"Output scaling\" and \"Norm epsilon\" are folded into \"Advanced\"."
+        "In the right panel \"Experts\", \"Experts per token\", \"Expert hidden size\", \"Shared experts\" and \"Activation\" are under \"Settings\". \"Router\", \"Balancing speed\", \"Renormalize the chosen weights\", \"Output scaling\" and \"Norm epsilon\" are folded into \"Advanced\"."
        ]
       },
       {
@@ -47222,7 +47222,21 @@
            "renormalization"
           ]
          },
-         " off."
+         " off. The editor warns about it in the list of ",
+         {
+          "link": "check/diagnosis",
+          "c": [
+           "problems"
+          ]
+         },
+         " and offers the buttons \"Turn renormalization off\" and \"Send each token to 2 experts\". The warning covers an MoE inside a ",
+         {
+          "link": "layer/Repeat",
+          "c": [
+           "Repeat"
+          ]
+         },
+         " block too."
         ]
        ]
       },
@@ -47347,7 +47361,57 @@
       {
        "t": "p",
        "c": [
-        "Only sigmoid has the bias, and it adds as many parameters as there are experts. It starts at zero, and training in the editor does not change it (see \"Limits\"). Any other value stops the build with the error \"router must be 'softmax' or 'sigmoid'\", and the editor offers both."
+        "Only sigmoid has the bias, and it adds as many parameters as there are experts. It starts at zero. No gradient reaches it; after every training step the balancing rule moves it instead — see ",
+        {
+         "link": "#bias_speed",
+         "c": [
+          "balancing speed"
+         ]
+        },
+        ". Any other value stops the build with the error \"router must be 'softmax' or 'sigmoid'\", and the editor offers both."
+       ]
+      },
+      {
+       "t": "h",
+       "level": 3,
+       "id": "bias_speed",
+       "c": [
+        "Balancing speed (bias_speed)"
+       ]
+      },
+      {
+       "t": "p",
+       "c": [
+        "Only for the sigmoid router: how far the balancing bias moves after every training step. 0.001 by default, as in DeepSeek-V3; at least 0."
+       ]
+      },
+      {
+       "t": "ul",
+       "items": [
+        [
+         "After a step the block counts how many tokens of the batch chose each expert. An expert that got fewer than the average has its bias raised by this much, and one that got more has it lowered. The router then picks an overloaded expert less often and an underloaded one more often."
+        ],
+        [
+         "The bias takes part only in choosing the experts and is not part of their weights. So balancing adds nothing to the loss: there is no extra loss for an uneven split, as in DeepSeek-V3."
+        ],
+        [
+         "The optimizer does not change the bias. L-BFGS measures the loss several times per step, but the bias moves once per step."
+        ],
+        [
+         "The bias changes only on training steps. When the network just computes an answer, it stays as it is."
+        ],
+        [
+         "At 0 there is no balancing: the bias stays at zero."
+        ],
+        [
+         "With the softmax router this setting changes nothing."
+        ]
+       ]
+      },
+      {
+       "t": "p",
+       "c": [
+        "It does not change the number of parameters."
        ]
       },
       {
@@ -47510,10 +47574,17 @@
         [
          {
           "b": [
-           "No load balancing."
+           "Load balancing only with sigmoid."
           ]
          },
-         " Nothing in training makes the router spread tokens evenly between experts: there is no extra loss for an uneven split. The sigmoid router's balancing bias takes part only in choosing the experts. The choice is not differentiable, so no gradient reaches the bias, and the editor has no other rule that would change it."
+         " With the softmax router nothing in training makes it spread tokens evenly between experts: there is no extra loss for an uneven split. With sigmoid the balancing bias evens the load out — see ",
+         {
+          "link": "#bias_speed",
+          "c": [
+           "balancing speed"
+          ]
+         },
+         "."
         ],
         [
          {
@@ -47529,7 +47600,7 @@
            "One expert per token with renormalization"
           ]
          },
-         " does not train the router (see ",
+         " does not train the router, and the editor warns about it (see ",
          {
           "link": "#top_k",
           "c": [
@@ -47737,6 +47808,17 @@
        "c": [
         {
          "b": [
+          "Balancing (sigmoid only)."
+         ]
+        },
+        " After every training step the bias moves: b_e ← b_e + u · sign(n̄ − n_e). Here u is the balancing speed, n_e is how many tokens of the batch chose expert e, and n̄ is the average of n_e over all the experts. No gradient is involved: it is a separate rule, as in DeepSeek-V3."
+       ]
+      },
+      {
+       "t": "p",
+       "c": [
+        {
+         "b": [
           "What the editor does."
          ]
         }
@@ -47762,6 +47844,9 @@
          " with fixes."
         ],
         [
+         "It warns when every token goes to one expert and that expert's weight is renormalized."
+        ],
+        [
          "When exporting to PyTorch, the ",
          {
           "code": "Expert"
@@ -47776,9 +47861,13 @@
          },
          " unchanged, and the node becomes the line ",
          {
-          "code": "MixtureOfExperts(dim=64, experts=8, top_k=2, expert_hidden=64, shared_experts=0, router='softmax', norm_topk=True, scaling=1.0, activation='silu', eps=1e-06)"
+          "code": "MixtureOfExperts(dim=64, experts=8, top_k=2, expert_hidden=64, shared_experts=0, router='softmax', norm_topk=True, scaling=1.0, activation='silu', eps=1e-06, bias_speed=0.001)"
          },
-         "."
+         ". With the sigmoid router the script's training loop gets the line ",
+         {
+          "code": "balance_experts(model)"
+         },
+         " after every step, so the bias moves there too."
         ]
        ]
       },
@@ -57011,7 +57100,7 @@
            "Exactly three inputs, in the order \"clean latent\" → \"noise\" → \"timestep\"."
           ]
          },
-         " With another number of connections the build stops with an error like \"… takes 3 inputs — “clean latent”, “noise”, “timestep” — but 2 are connected\" and a hint about the order. If a shape doesn't fit an input, the editor may offer the fix \"Reconnect its inputs in this order\". Check it: the editor picks the first order in which the shapes fit, and it does not know what the inputs mean."
+         " With another number of connections the build stops with an error like \"… takes 3 inputs — “clean latent”, “noise”, “timestep” — but 2 are connected\" and a hint about the order. If a shape doesn't fit an input, the editor may offer the fix \"Reconnect its inputs in this order\". It picks the order by meaning: it compares the nodes' names (for an Input, also the name in its settings) with the words of the inputs, and it takes the VAE encoder's output as the clean latent. When the shapes fit as they are but the names belong to other inputs, the editor warns: \"The inputs seem to be in the wrong order\"."
         ],
         [
          {
@@ -57798,7 +57887,7 @@
            "Don't put this layer before the Output of a network you train with the Train button."
           ]
          },
-         " Diffusion training compares the network's output with the noise. With this layer at the output, the network would fit a picture to the noise and learn the wrong thing. The editor won't stop such a network: to it, this is an ordinary diffusion network."
+         " Diffusion training compares the network's output with the noise. With this layer at the output, the network would fit a picture to the noise and learn the wrong thing. So the Train button is unavailable for such a network. The reason is in the button's tooltip and in the Result section, along with the button \"Remove “…” and connect “…” in its place\". It takes the layer out and connects the layer that gave the guessed noise to the Output, with the same transform on the connection."
         ],
         [
          "You don't need the layer to draw in the editor: the sampler computes the clean picture by itself."
@@ -57943,7 +58032,7 @@
            "Exactly three inputs, in the order \"noisy latent\" → \"predicted noise\" → \"timestep\"."
           ]
          },
-         " With another number of connections the build stops with an error about the number of inputs and a hint about the order. Check the fix \"Reconnect its inputs in this order\" before you accept it: the editor picks the first order in which the shapes fit."
+         " With another number of connections the build stops with an error about the number of inputs and a hint about the order. When the connections are mixed up, the button \"Reconnect its inputs in this order\" picks the order by meaning. It compares the nodes' names (for an Input, also the name in its settings) with the words of the inputs, and it takes Add noise's output as the noisy latent and the U-Net's output as the guessed noise. When the shapes fit as they are but the names belong to other inputs, the editor warns: \"The inputs seem to be in the wrong order\"."
         ],
         [
          {
@@ -57997,7 +58086,7 @@
            "The Train button does not train a graph with Add noise and a separate noise input"
           ]
          },
-         ", and in a trainable network this layer before the Output teaches the wrong thing (see above). The graph builds, and Run once and export work."
+         ", nor a network with this layer before the Output: it would teach the wrong thing (see above). The graph builds, and Run once and export work."
         ]
        ]
       }
@@ -58104,6 +58193,12 @@
        "items": [
         [
          "On Build it assigns the connections to the inputs in the order they were made, checks the shapes and the step number, and outputs the latent's shape."
+        ],
+        [
+         "When by their names the connections belong to other inputs, it warns and offers to reconnect them."
+        ],
+        [
+         "When the network learns by diffusion and this layer stands before the Output, it does not let it train and offers to connect the guessed noise to the Output."
         ],
         [
          "For Run once it feeds the input that goes into \"timestep\" random whole steps, and the other inputs random numbers from N(0, 1)."
@@ -58846,10 +58941,17 @@
         [
          {
           "b": [
-           "A C×H×W picture does not fit, although the build lets it through."
+           "A C×H×W picture does not fit."
           ]
          },
-         " The layer normalizes only the last axis, the width. The shift and the scale are meant for a sequence or a vector and do not line up with a picture's axes. Running it ends in a size error or a wrong result. Turn the picture into tokens first: a ",
+         " The shift and the scale are meant for a sequence or a vector and do not line up with a picture's axes. So an ",
+         {
+          "link": "edge/auto",
+          "c": [
+           "Auto"
+          ]
+         },
+         " connection flattens the picture into a vector: 4×8×8 becomes a vector of 256 numbers. If you set that connection to \"Direct — no change\", the build stops with the error \"its input “tokens” must be a vector (D) or a sequence of tokens (L, D)\". The editor offers to set the connection back to Auto or to \"Flatten to a vector\", \"Pool each channel to one value\" or \"Read the image as a sequence\". To keep the picture's layout, turn it into tokens first: a ",
          {
           "link": "layer/PatchEmbed",
           "c": [
@@ -78881,6 +78983,49 @@
          [
           "\"Turn the dropout off in “…”\" and \"Switch to Adam (learning rate 0.001)\""
          ]
+        ],
+        [
+         [
+          "\"One expert per token does not teach the router\""
+         ],
+         [
+          "an ",
+          {
+           "link": "layer/MoE",
+           "c": [
+            "MoE"
+           ]
+          },
+          " has \"Experts per token\" at 1 with the weights renormalized, on the canvas or inside a ",
+          {
+           "link": "layer/Repeat",
+           "c": [
+            "Repeat"
+           ]
+          },
+          " block"
+         ],
+         [
+          "\"Turn renormalization off\" and, with more than one expert, \"Send each token to 2 experts\""
+         ]
+        ],
+        [
+         [
+          "\"The inputs seem to be in the wrong order\""
+         ],
+         [
+          "the shapes of a several-input layer fit, but by the names of the nodes and the layers the connections come from they belong to other inputs: an Input named \"tokens\" goes into the \"context\" input of a ",
+          {
+           "link": "layer/CrossAttentionBlock",
+           "c": [
+            "CrossAttentionBlock"
+           ]
+          },
+          ", for example"
+         ],
+         [
+          "\"Reconnect its inputs in this order: …\""
+         ]
         ]
        ]
       },
@@ -79871,7 +80016,14 @@
            "Not every network can be trained."
           ]
          },
-         " Four kinds train here. A classifier and a regression on a table: one input. An autoencoder: one input and an output of the same shape, with \"Any shape\" on at the Output. A diffusion model: a noisy picture, a diffusion step and maybe a class as its inputs. For any other network the Train button is unavailable. The reason is in the button's tooltip and in the Result section. A fix button sometimes comes with it there: for a network with several inputs it is \"Run once instead\"."
+         " Four kinds train here. A classifier and a regression on a table: one input. An autoencoder: one input and an output of the same shape, with \"Any shape\" on at the Output. A diffusion model: a noisy picture, a diffusion step and maybe a class as its inputs, and the guessed noise as its output, with no ",
+         {
+          "link": "layer/PredictClean",
+          "c": [
+           "PredictClean"
+          ]
+         },
+         " before the Output. For any other network the Train button is unavailable. The reason is in the button's tooltip and in the Result section. A fix button sometimes comes with it there: for a network with several inputs it is \"Run once instead\"."
         ],
         [
          {

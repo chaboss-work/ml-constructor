@@ -192,7 +192,7 @@ class PortTarget:
 
     def __init__(self, node: LayerNode, index: int):
         self.node, self.index = node, index
-        self.type_name = f"{node.type_name}, input “{node.input_ports()[index]}”"
+        self.type_name = tr("{type}, input “{port}”", type=node.type_name, port=node.input_ports()[index])  # Stage 39: in the screen's language
 
     def out_shape(self, shape: Shape) -> Shape:
         return self.node.check_port(self.index, shape)

@@ -24,7 +24,7 @@ The layer has no trainable weights: it is just a formula.
 
 When not to use it:
 
-- **Don't put this layer before the Output of a network you train with the Train button.** Diffusion training compares the network's output with the noise. With this layer at the output, the network would fit a picture to the noise and learn the wrong thing. The editor won't stop such a network: to it, this is an ordinary diffusion network.
+- **Don't put this layer before the Output of a network you train with the Train button.** Diffusion training compares the network's output with the noise. With this layer at the output, the network would fit a picture to the noise and learn the wrong thing. So the Train button is unavailable for such a network. The reason is in the button's tooltip and in the Result section, along with the button "Remove “…” and connect “…” in its place". It takes the layer out and connects the layer that gave the guessed noise to the Output, with the same transform on the connection.
 - You don't need the layer to draw in the editor: the sampler computes the clean picture by itself.
 
 ## How to use it
@@ -58,13 +58,13 @@ If you want to use this layer with a denoiser trained by the editor's Train butt
 
 ## Limits
 
-- **Exactly three inputs, in the order "noisy latent" → "predicted noise" → "timestep".** With another number of connections the build stops with an error about the number of inputs and a hint about the order. Check the fix "Reconnect its inputs in this order" before you accept it: the editor picks the first order in which the shapes fit.
+- **Exactly three inputs, in the order "noisy latent" → "predicted noise" → "timestep".** With another number of connections the build stops with an error about the number of inputs and a hint about the order. When the connections are mixed up, the button "Reconnect its inputs in this order" picks the order by meaning. It compares the nodes' names (for an Input, also the name in its settings) with the words of the inputs, and it takes Add noise's output as the noisy latent and the U-Net's output as the guessed noise. When the shapes fit as they are but the names belong to other inputs, the editor warns: "The inputs seem to be in the wrong order".
 - **The noisy latent and the noise cannot be told apart by shape.** If you swap the first two connections, the build passes, but the result is meaningless.
 - **The noise has the latent's shape**, otherwise the error "the noise (…) must have the latent's shape (…)". **The step number is one number per example**, otherwise the error "its input “timestep” is one number per example (Input [1])…".
 - **The schedule must match** the one the noise was added with. The editor does not check this: with another schedule even the true noise won't give back the original latent.
 - **The result is not clipped.** The editor's sampler clips the picture to −1…1 after this same computation; the layer passes the numbers on as they are.
 - **At late steps the error grows.** An error in the guessed noise is multiplied by √((1 − ā_t) / ā_t). With the Stable Diffusion schedule that is about 0.03 at step 0 and about 14.6 at the last step; with the DDPM schedule it is about 157 at the last step.
-- **The Train button does not train a graph with Add noise and a separate noise input**, and in a trainable network this layer before the Output teaches the wrong thing (see above). The graph builds, and Run once and export work.
+- **The Train button does not train a graph with Add noise and a separate noise input**, nor a network with this layer before the Output: it would teach the wrong thing (see above). The graph builds, and Run once and export work.
 
 ## How it works
 
@@ -91,6 +91,8 @@ At early steps ā_t is close to 1, the factor is small, and the guess is almost 
 **What the editor does.**
 
 - On Build it assigns the connections to the inputs in the order they were made, checks the shapes and the step number, and outputs the latent's shape.
+- When by their names the connections belong to other inputs, it warns and offers to reconnect them.
+- When the network learns by diffusion and this layer stands before the Output, it does not let it train and offers to connect the guessed noise to the Output.
 - For Run once it feeds the input that goes into "timestep" random whole steps, and the other inputs random numbers from N(0, 1).
 - On export to PyTorch the layer becomes `PredictClean(steps=1000, beta_start=0.00085, beta_end=0.012, schedule='scaled_linear')`. The classes of Add noise and Predict the clean latent are copied into `model.py` whole.
 

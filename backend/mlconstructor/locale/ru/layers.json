@@ -84,6 +84,8 @@
  "Shared experts": "Общие эксперты",
  "Router": "Маршрутизатор",
  "softmax (Mixtral, Qwen3) or sigmoid with a balancing bias (DeepSeek-V3)": "softmax (Mixtral, Qwen3) или sigmoid с балансирующим смещением (DeepSeek-V3)",
+ "Balancing speed": "Скорость балансировки",
+ "sigmoid only: after every training step an expert that got fewer tokens than the average has its balancing bias raised by this much, one that got more has it lowered (DeepSeek-V3: 0.001; 0 turns balancing off)": "только для sigmoid: после каждого шага обучения эксперту, которому досталось меньше токенов, чем в среднем, балансирующее смещение увеличивается на это число, а тому, кому больше, — уменьшается (DeepSeek-V3: 0,001; 0 — без балансировки)",
  "Renormalize the chosen weights": "Перенормировать веса выбранных экспертов",
  "Output scaling": "Масштаб выхода",
  "Dropout": "Dropout",

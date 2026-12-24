@@ -161,8 +161,11 @@ def take_step(opt, model, loss, again) -> bool:
     when that happened."""
     import torch
 
+    from .llm_modules import balance_experts
+
     if not isinstance(opt, torch.optim.LBFGS):
         opt.step()
+        balance_experts(model)  # Stage 39: a mixture of experts' balancing bias, once per step
         return True
     params = list(model.parameters())
     keep = [p.detach().clone() for p in params]
@@ -179,6 +182,7 @@ def take_step(opt, model, loss, again) -> bool:
         return value
 
     opt.step(closure)
+    balance_experts(model)  # once per step, however many times L-BFGS measured the loss
     with torch.no_grad():
         ok = all(bool(torch.isfinite(p).all()) for p in params) and bool(torch.isfinite(again()))
         if not ok:

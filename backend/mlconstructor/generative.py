@@ -87,6 +87,8 @@ class TaskPlan:
     vae: bool = False
     #: the network ends in a Sigmoid (outputs in 0…1): reconstruct with cross-entropy
     sigmoid_out: bool = False
+    #: Stage 39 — the layer ``reason`` is about (a PredictClean before the Output)
+    node: str | None = None
 
 
 def _shape(shape) -> str:
@@ -100,6 +102,23 @@ def _has_sampler(spec) -> bool:
         if n.type == "Repeat" and any((l or {}).get("type") == "Reparameterize" for l in n.params.get("layers", []) or []):
             return True
     return False
+
+
+def _cleaner_before(spec, out_id: str) -> str | None:
+    """Stage 39 — the PredictClean nearest the Output on its way back, if there is one."""
+    seen, todo = {out_id}, [out_id]
+    types = {n.id: n.type for n in spec.nodes}
+    while todo:
+        nxt = []
+        for d in todo:
+            for s, dd in spec.edges:
+                if dd == d and s not in seen:
+                    if types.get(s) == "PredictClean":
+                        return s
+                    seen.add(s)
+                    nxt.append(s)
+        todo = nxt
+    return None
 
 
 def resolve_task(spec, build) -> TaskPlan:
@@ -158,6 +177,11 @@ def resolve_task(spec, build) -> TaskPlan:
         if others:
             problem = tr("it also takes {v}, which diffusion training here cannot fill", v=', '.join(i.name or i.id for i in others))
     if problem is None:
+        cleaner = _cleaner_before(spec, out_node.id)
+        if cleaner is not None:  # Stage 39: the output would be a clean picture, compared with the noise
+            return TaskPlan(None, code="task_predict_clean", node=cleaner, reason=tr(
+                "This network would learn by diffusion: training shows it a noisy picture and compares its output with the noise in it. But its output comes through “{id}” (PredictClean), which turns the predicted noise into a clean picture, so training would fit that picture to the noise. Connect the denoiser straight to the Output: drawing in the editor works out the clean picture itself. As it is, it builds, runs once on random inputs (Run once) and exports.",
+                id=cleaner), **plan)
         rows = 0
         if classes:
             emb = next((n for s, d in spec.edges if s == classes[0].id

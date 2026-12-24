@@ -9670,5 +9670,990 @@
    "edge_settings": [],
    "train": {}
   }
+ },
+ {
+  "name": "moe_one_expert: Turn renormalization off",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       16
+      ]
+     }
+    },
+    {
+     "id": "emb",
+     "type": "Embedding",
+     "params": {
+      "num_embeddings": 50,
+      "embedding_dim": 32
+     }
+    },
+    {
+     "id": "moe",
+     "type": "MoE",
+     "params": {
+      "experts": 4,
+      "top_k": 1,
+      "expert_hidden": 16
+     }
+    },
+    {
+     "id": "head",
+     "type": "LMHead",
+     "params": {
+      "vocab": 50
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {
+      "per_token": true
+     }
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "emb"
+    ],
+    [
+     "emb",
+     "moe"
+    ],
+    [
+     "moe",
+     "head"
+    ],
+    [
+     "head",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_param",
+    "node": "moe",
+    "name": "norm_topk",
+    "value": false
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       16
+      ]
+     }
+    },
+    {
+     "id": "emb",
+     "type": "Embedding",
+     "params": {
+      "num_embeddings": 50,
+      "embedding_dim": 32
+     }
+    },
+    {
+     "id": "moe",
+     "type": "MoE",
+     "params": {
+      "experts": 4,
+      "top_k": 1,
+      "expert_hidden": 16,
+      "norm_topk": false
+     }
+    },
+    {
+     "id": "head",
+     "type": "LMHead",
+     "params": {
+      "vocab": 50
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {
+      "per_token": true
+     }
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "emb"
+    ],
+    [
+     "emb",
+     "moe"
+    ],
+    [
+     "moe",
+     "head"
+    ],
+    [
+     "head",
+     "out"
+    ]
+   ],
+   "edge_settings": [],
+   "train": {}
+  }
+ },
+ {
+  "name": "moe_one_expert: Send each token to 2 experts",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       16
+      ]
+     }
+    },
+    {
+     "id": "emb",
+     "type": "Embedding",
+     "params": {
+      "num_embeddings": 50,
+      "embedding_dim": 32
+     }
+    },
+    {
+     "id": "moe",
+     "type": "MoE",
+     "params": {
+      "experts": 4,
+      "top_k": 1,
+      "expert_hidden": 16
+     }
+    },
+    {
+     "id": "head",
+     "type": "LMHead",
+     "params": {
+      "vocab": 50
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {
+      "per_token": true
+     }
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "emb"
+    ],
+    [
+     "emb",
+     "moe"
+    ],
+    [
+     "moe",
+     "head"
+    ],
+    [
+     "head",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_param",
+    "node": "moe",
+    "name": "top_k",
+    "value": 2
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       16
+      ]
+     }
+    },
+    {
+     "id": "emb",
+     "type": "Embedding",
+     "params": {
+      "num_embeddings": 50,
+      "embedding_dim": 32
+     }
+    },
+    {
+     "id": "moe",
+     "type": "MoE",
+     "params": {
+      "experts": 4,
+      "top_k": 2,
+      "expert_hidden": 16
+     }
+    },
+    {
+     "id": "head",
+     "type": "LMHead",
+     "params": {
+      "vocab": 50
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {
+      "per_token": true
+     }
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "emb"
+    ],
+    [
+     "emb",
+     "moe"
+    ],
+    [
+     "moe",
+     "head"
+    ],
+    [
+     "head",
+     "out"
+    ]
+   ],
+   "edge_settings": [],
+   "train": {}
+  }
+ },
+ {
+  "name": "inner_moe_one_expert: Turn renormalization off",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       16
+      ]
+     }
+    },
+    {
+     "id": "emb",
+     "type": "Embedding",
+     "params": {
+      "num_embeddings": 50,
+      "embedding_dim": 32
+     }
+    },
+    {
+     "id": "blk",
+     "type": "Repeat",
+     "params": {
+      "repeat": 2,
+      "layers": [
+       {
+        "type": "GQAttention",
+        "params": {
+         "heads": 4,
+         "kv_heads": 1
+        }
+       },
+       {
+        "type": "MoE",
+        "params": {
+         "experts": 3,
+         "top_k": 1
+        }
+       }
+      ]
+     }
+    },
+    {
+     "id": "head",
+     "type": "LMHead",
+     "params": {
+      "vocab": 50
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {
+      "per_token": true
+     }
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "emb"
+    ],
+    [
+     "emb",
+     "blk"
+    ],
+    [
+     "blk",
+     "head"
+    ],
+    [
+     "head",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_inner_param",
+    "node": "blk",
+    "index": 1,
+    "name": "norm_topk",
+    "value": false
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       16
+      ]
+     }
+    },
+    {
+     "id": "emb",
+     "type": "Embedding",
+     "params": {
+      "num_embeddings": 50,
+      "embedding_dim": 32
+     }
+    },
+    {
+     "id": "blk",
+     "type": "Repeat",
+     "params": {
+      "repeat": 2,
+      "layers": [
+       {
+        "type": "GQAttention",
+        "params": {
+         "heads": 4,
+         "kv_heads": 1
+        }
+       },
+       {
+        "type": "MoE",
+        "params": {
+         "experts": 3,
+         "top_k": 1,
+         "norm_topk": false
+        }
+       }
+      ]
+     }
+    },
+    {
+     "id": "head",
+     "type": "LMHead",
+     "params": {
+      "vocab": 50
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {
+      "per_token": true
+     }
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "emb"
+    ],
+    [
+     "emb",
+     "blk"
+    ],
+    [
+     "blk",
+     "head"
+    ],
+    [
+     "head",
+     "out"
+    ]
+   ],
+   "edge_settings": [],
+   "train": {}
+  }
+ },
+ {
+  "name": "inner_moe_one_expert: Send each token to 2 experts",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       16
+      ]
+     }
+    },
+    {
+     "id": "emb",
+     "type": "Embedding",
+     "params": {
+      "num_embeddings": 50,
+      "embedding_dim": 32
+     }
+    },
+    {
+     "id": "blk",
+     "type": "Repeat",
+     "params": {
+      "repeat": 2,
+      "layers": [
+       {
+        "type": "GQAttention",
+        "params": {
+         "heads": 4,
+         "kv_heads": 1
+        }
+       },
+       {
+        "type": "MoE",
+        "params": {
+         "experts": 3,
+         "top_k": 1
+        }
+       }
+      ]
+     }
+    },
+    {
+     "id": "head",
+     "type": "LMHead",
+     "params": {
+      "vocab": 50
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {
+      "per_token": true
+     }
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "emb"
+    ],
+    [
+     "emb",
+     "blk"
+    ],
+    [
+     "blk",
+     "head"
+    ],
+    [
+     "head",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_inner_param",
+    "node": "blk",
+    "index": 1,
+    "name": "top_k",
+    "value": 2
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       16
+      ]
+     }
+    },
+    {
+     "id": "emb",
+     "type": "Embedding",
+     "params": {
+      "num_embeddings": 50,
+      "embedding_dim": 32
+     }
+    },
+    {
+     "id": "blk",
+     "type": "Repeat",
+     "params": {
+      "repeat": 2,
+      "layers": [
+       {
+        "type": "GQAttention",
+        "params": {
+         "heads": 4,
+         "kv_heads": 1
+        }
+       },
+       {
+        "type": "MoE",
+        "params": {
+         "experts": 3,
+         "top_k": 2
+        }
+       }
+      ]
+     }
+    },
+    {
+     "id": "head",
+     "type": "LMHead",
+     "params": {
+      "vocab": 50
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {
+      "per_token": true
+     }
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "emb"
+    ],
+    [
+     "emb",
+     "blk"
+    ],
+    [
+     "blk",
+     "head"
+    ],
+    [
+     "head",
+     "out"
+    ]
+   ],
+   "edge_settings": [],
+   "train": {}
+  }
+ },
+ {
+  "name": "ports_order: Reconnect its inputs in this order: tok as “tokens” → ctx as “context”",
+  "before": {
+   "nodes": [
+    {
+     "id": "ctx",
+     "type": "Input",
+     "params": {
+      "shape": [
+       7,
+       32
+      ],
+      "name": "context"
+     }
+    },
+    {
+     "id": "tok",
+     "type": "Input",
+     "params": {
+      "shape": [
+       16,
+       32
+      ],
+      "name": "tokens"
+     }
+    },
+    {
+     "id": "cross",
+     "type": "CrossAttentionBlock",
+     "params": {
+      "heads": 4
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {
+      "any_shape": true
+     }
+    }
+   ],
+   "edges": [
+    [
+     "ctx",
+     "cross"
+    ],
+    [
+     "tok",
+     "cross"
+    ],
+    [
+     "cross",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "reorder_inputs",
+    "node": "cross",
+    "sources": [
+     "tok",
+     "ctx"
+    ]
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "ctx",
+     "type": "Input",
+     "params": {
+      "shape": [
+       7,
+       32
+      ],
+      "name": "context"
+     }
+    },
+    {
+     "id": "tok",
+     "type": "Input",
+     "params": {
+      "shape": [
+       16,
+       32
+      ],
+      "name": "tokens"
+     }
+    },
+    {
+     "id": "cross",
+     "type": "CrossAttentionBlock",
+     "params": {
+      "heads": 4
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {
+      "any_shape": true
+     }
+    }
+   ],
+   "edges": [
+    [
+     "tok",
+     "cross"
+    ],
+    [
+     "ctx",
+     "cross"
+    ],
+    [
+     "cross",
+     "out"
+    ]
+   ],
+   "edge_settings": [],
+   "train": {}
+  }
+ },
+ {
+  "name": "task_predict_clean: Remove “clean” and connect “h2” in its place",
+  "before": {
+   "nodes": [
+    {
+     "id": "noisy",
+     "type": "Input",
+     "params": {
+      "shape": [
+       1,
+       28,
+       28
+      ],
+      "name": "noisy image"
+     }
+    },
+    {
+     "id": "h1",
+     "type": "Linear",
+     "params": {
+      "out_features": 64
+     }
+    },
+    {
+     "id": "timestep",
+     "type": "Input",
+     "params": {
+      "shape": [
+       1
+      ],
+      "name": "timestep"
+     }
+    },
+    {
+     "id": "temb",
+     "type": "TimestepEmbedding",
+     "params": {
+      "dim": 64,
+      "freq_dim": 32
+     }
+    },
+    {
+     "id": "norm",
+     "type": "AdaLayerNorm",
+     "params": {}
+    },
+    {
+     "id": "h2",
+     "type": "Linear",
+     "params": {
+      "out_features": 784
+     }
+    },
+    {
+     "id": "clean",
+     "type": "PredictClean",
+     "params": {
+      "schedule": "linear",
+      "beta_start": 0.0001,
+      "beta_end": 0.02
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {
+      "any_shape": true
+     }
+    }
+   ],
+   "edges": [
+    [
+     "noisy",
+     "h1"
+    ],
+    [
+     "timestep",
+     "temb"
+    ],
+    [
+     "h1",
+     "norm"
+    ],
+    [
+     "temb",
+     "norm"
+    ],
+    [
+     "norm",
+     "h2"
+    ],
+    [
+     "noisy",
+     "clean"
+    ],
+    [
+     "h2",
+     "clean"
+    ],
+    [
+     "timestep",
+     "clean"
+    ],
+    [
+     "clean",
+     "out"
+    ]
+   ],
+   "edge_settings": [
+    {
+     "source": "h2",
+     "target": "clean",
+     "transform": "to_image",
+     "params": {
+      "channels": 1,
+      "height": 28,
+      "width": 28
+     }
+    }
+   ]
+  },
+  "ops": [
+   {
+    "op": "remove_edge",
+    "source": "noisy",
+    "target": "clean"
+   },
+   {
+    "op": "remove_edge",
+    "source": "timestep",
+    "target": "clean"
+   },
+   {
+    "op": "remove_node",
+    "node": "clean",
+    "bridge": true
+   },
+   {
+    "op": "set_transform",
+    "source": "h2",
+    "target": "out",
+    "transform": "to_image",
+    "params": {
+     "channels": 1,
+     "height": 28,
+     "width": 28
+    }
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "noisy",
+     "type": "Input",
+     "params": {
+      "shape": [
+       1,
+       28,
+       28
+      ],
+      "name": "noisy image"
+     }
+    },
+    {
+     "id": "h1",
+     "type": "Linear",
+     "params": {
+      "out_features": 64
+     }
+    },
+    {
+     "id": "timestep",
+     "type": "Input",
+     "params": {
+      "shape": [
+       1
+      ],
+      "name": "timestep"
+     }
+    },
+    {
+     "id": "temb",
+     "type": "TimestepEmbedding",
+     "params": {
+      "dim": 64,
+      "freq_dim": 32
+     }
+    },
+    {
+     "id": "norm",
+     "type": "AdaLayerNorm",
+     "params": {}
+    },
+    {
+     "id": "h2",
+     "type": "Linear",
+     "params": {
+      "out_features": 784
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {
+      "any_shape": true
+     }
+    }
+   ],
+   "edges": [
+    [
+     "noisy",
+     "h1"
+    ],
+    [
+     "timestep",
+     "temb"
+    ],
+    [
+     "h1",
+     "norm"
+    ],
+    [
+     "temb",
+     "norm"
+    ],
+    [
+     "norm",
+     "h2"
+    ],
+    [
+     "h2",
+     "out"
+    ]
+   ],
+   "edge_settings": [
+    {
+     "source": "h2",
+     "target": "out",
+     "transform": "to_image",
+     "params": {
+      "channels": 1,
+      "height": 28,
+      "width": 28
+     }
+    }
+   ],
+   "train": {}
+  }
  }
 ]

@@ -714,6 +714,18 @@
    },
    {
     "category": "wiring",
+    "code": "ports_order",
+    "fixes": [],
+    "severity": "warning",
+    "terms": [
+     "timestep"
+    ],
+    "title": "The inputs seem to be in the wrong order",
+    "todo": "Reconnect them in the order the fix gives, or keep this order if it is what you meant.",
+    "why": "A layer with several inputs tells them apart by the order of the connections. These fit in another order too, and by their names and the layers they come from — a [[timestep]], noise, a condition — they belong in it."
+   },
+   {
+    "category": "wiring",
     "code": "block_needs_input",
     "fixes": [],
     "severity": "error",
@@ -1611,6 +1623,16 @@
    },
    {
     "category": "training",
+    "code": "task_predict_clean",
+    "fixes": [],
+    "severity": "error",
+    "terms": [],
+    "title": "PredictClean before the Output of a diffusion model",
+    "todo": "Take PredictClean out and connect the denoiser to the Output: drawing works out the clean picture itself.",
+    "why": "Diffusion training compares the network's output with the noise in a noisy picture. A PredictClean before the Output turns the guessed noise into a clean picture, so training would fit a picture to noise."
+   },
+   {
+    "category": "training",
     "code": "no_gpu",
     "fixes": [
      {
@@ -2301,6 +2323,16 @@
     "title": "Two Linear layers in a row",
     "todo": "Insert a ReLU between them.",
     "why": "Two Linear layers with nothing between them act as one Linear: the extra [[parameter]]s add no power. A non-linearity (ReLU) between them lets the network learn curves."
+   },
+   {
+    "category": "params",
+    "code": "moe_one_expert",
+    "fixes": [],
+    "severity": "warning",
+    "terms": [],
+    "title": "One expert per token does not teach the router",
+    "todo": "Turn renormalization off, or send each token to two experts.",
+    "why": "With one expert per token and its weight renormalized, that weight is always the same, so nothing in training tells the router which expert is better: it never learns to choose."
    },
    {
     "category": "wiring",
@@ -4733,6 +4765,17 @@
      "min": null,
      "name": "router",
      "type": "str"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0.001,
+     "help": "sigmoid only: after every training step an expert that got fewer tokens than the average has its balancing bias raised by this much, one that got more has it lowered (DeepSeek-V3: 0.001; 0 turns balancing off)",
+     "label": "Balancing speed",
+     "max": null,
+     "min": 0.0,
+     "name": "bias_speed",
+     "type": "float"
     },
     {
      "choice_labels": null,

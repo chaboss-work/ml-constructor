@@ -230,6 +230,10 @@ class MoENode(_SeqNode):
             ParamDef(name="router", type="str", default="softmax", label="Router",
                      help="softmax (Mixtral, Qwen3) or sigmoid with a balancing bias (DeepSeek-V3)",
                      choices=["softmax", "sigmoid"]),
+            ParamDef(name="bias_speed", type="float", default=0.001, min=0.0, label="Balancing speed",
+                     help="sigmoid only: after every training step an expert that got fewer tokens than the average "
+                          "has its balancing bias raised by this much, one that got more has it lowered "
+                          "(DeepSeek-V3: 0.001; 0 turns balancing off)"),
             ParamDef(name="norm_topk", type="bool", default=True, label="Renormalize the chosen weights"),
             ParamDef(name="scaling", type="float", default=1.0, min=0.0, label="Output scaling"),
             _ACT,
@@ -242,7 +246,7 @@ class MoENode(_SeqNode):
                  expert_hidden=int(self.p("expert_hidden", 64)), shared_experts=int(self.p("shared_experts", 0)),
                  router=str(self.p("router", "softmax")), norm_topk=bool(self.p("norm_topk", True)),
                  scaling=float(self.p("scaling", 1.0)), activation=str(self.p("activation", "silu")),
-                 eps=float(self.p("eps", 1e-6)))
+                 eps=float(self.p("eps", 1e-6)), bias_speed=float(self.p("bias_speed", 0.001)))
         if not 1 <= g["top_k"] <= g["experts"]:
             k = min(max(g["top_k"], 1), max(g["experts"], 1))
             self._fail(tr("each token goes to {g} experts, but there are {g2}", g=g['top_k'], g2=g['experts']),

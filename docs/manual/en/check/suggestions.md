@@ -38,6 +38,8 @@ Nothing needs switching on: suggestions appear by themselves. A warning works li
 | "The batch is bigger than the data" | the [batch size](train/batch) is bigger than the number of training rows (except with [Rprop](opt/rprop) and [L-BFGS](opt/lbfgs): they need all the rows) | "Use batches of …" — the number of training rows, but no more than 64 |
 | "Rprop or L-BFGS with small batches" | Rprop or L-BFGS is chosen, and the batch size is smaller than the number of training rows | "Use one batch of all … rows" (with at most 4,096 rows) and "Switch to Adam (learning rate 0.001)" |
 | "L-BFGS with Dropout" | L-BFGS is chosen, and the network has a [Dropout](layer/Dropout) with p above 0 or a layer whose dropout setting is above 0 | "Turn the dropout off in “…”" and "Switch to Adam (learning rate 0.001)" |
+| "One expert per token does not teach the router" | an [MoE](layer/MoE) has "Experts per token" at 1 with the weights renormalized, on the canvas or inside a [Repeat](layer/Repeat) block | "Turn renormalization off" and, with more than one expert, "Send each token to 2 experts" |
+| "The inputs seem to be in the wrong order" | the shapes of a several-input layer fit, but by the names of the nodes and the layers the connections come from they belong to other inputs: an Input named "tokens" goes into the "context" input of a [CrossAttentionBlock](layer/CrossAttentionBlock), for example | "Reconnect its inputs in this order: …" |
 
 The [Formula](layer/Formula) layer has warnings of its own, about the formula itself. Their button is "Open the formula editor".
 

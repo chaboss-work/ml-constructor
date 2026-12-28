@@ -59,7 +59,7 @@ If you pressed Build and the network did not build, a line like "… — see Pro
 
 **The check.** After every edit (with a short delay, so as not to check at every keystroke) the editor sends the network to be checked: to the server or, in the online version, to the engine right in the browser. The check goes through the network the way a build does: it orders the layers, works out the shape on every connection, picks [Auto](edge/auto) transforms, and checks that the chosen data fits. Every error found gets a code (for example `pinned_transform`), and by the code a title, an explanation and advice.
 
-**The fixes.** For each error the editor gathers possible changes: set a setting, insert a layer, pick a connection transform, remove an extra connection. It tries each change on a copy of the network and checks it again. If the problem is still there, the change is dropped. The rest are sorted: first those after which the network has no problem at all.
+**The fixes.** For each error the editor gathers possible changes: set a setting, insert a layer, pick a connection transform, remove an extra connection. If the shape went wrong before the layer that could not take it, a transform on a connection further up is offered too. It tries each change on a copy of the network and checks it again. If the problem is still there, the change is dropped. The rest are sorted: first those after which the network has no problem at all.
 
 **Applying.** A button carries a list of changes. The editor applies them to the canvas as one step of history — which is why Ctrl+Z undoes a fix as a whole — and runs the check again straight away.
 

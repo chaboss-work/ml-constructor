@@ -42,7 +42,7 @@ How many attention heads work side by side. 8 by default, at least 1.
 
 Each head gets its own slice of every token, D / heads numbers, and looks for links of its own between the tokens. So D must divide by the number of heads with nothing left over. With D = 64 and 4 heads that is 16 numbers per head. The parameter count does not depend on the heads.
 
-If D does not divide by heads, the build stops. The editor does not pick head counts that work: choose one yourself among the divisors of D. For D = 64, say, 1, 2, 4, 8, 16 and 32 fit.
+If D does not divide by heads, the build stops, and Problems offers the nearest head counts that work: a smaller one and a larger one. Any other divisor of D fits too: for D = 64, say, 1, 2, 4, 8, 16 and 32.
 
 ### Causal (only earlier tokens) (causal) {#causal}
 
@@ -68,7 +68,7 @@ LayerNorm divides the token's numbers by the square root of their variance plus 
 ## Limits
 
 - **The input is a sequence (L, D).** It needs two axes. An "auto" connection reads a picture (C, H, W) by rows: (H, C·W). If C·W does not divide by the number of heads, the build stops right away: "auto" does not work around a settings error and tries no other way of reading. To read by pixels or patches, pin that mode on the connection ([image as a sequence](edge/image_to_sequence)) or put a [Patch embedding](layer/PatchEmbed) in front. "Auto" turns a vector (F) into one position, (1, F).
-- **D divides by heads.** Otherwise the error is "Attention block (…): token size 30 does not split into 4 heads". In Problems the only possible fix is "reset to the default settings", and only when it really helps ([problems and fixes](check/diagnosis)).
+- **D divides by heads.** Otherwise the error is "Attention block (…): token size 30 does not split into 4 heads", and Problems offers the nearest counts that work, 3 and 5 here ([problems and fixes](check/diagnosis)).
 - **No dropout.** If the network overfits, put a [Dropout](layer/Dropout) as a separate node.
 - **No order.** The block itself does not know where each token is: separate layers add the positions.
 - **Only the causal mask.** There are no other masks, for example for skipping empty positions.

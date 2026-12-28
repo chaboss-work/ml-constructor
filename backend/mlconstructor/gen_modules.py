@@ -159,18 +159,21 @@ class PatchEmbed(nn.Module):
 
 class Unpatchify(nn.Module):
     """Patch tokens back into an image, (N, patch * patch * C) -> (C, H, W): the
-    inverse of a patch embedding (DiT's last step). The patches form a square."""
+    inverse of a patch embedding (DiT's last step). The patches form a square, or
+    a rectangle of ``rows`` rows."""
 
-    def __init__(self, patch, channels):
+    def __init__(self, patch, channels, rows=0):
         super().__init__()
-        self.config = dict(patch=patch, channels=channels)
-        self.patch, self.channels = int(patch), int(channels)
+        self.config = dict(patch=patch, channels=channels, **({"rows": rows} if rows else {}))
+        self.patch, self.channels, self.rows = int(patch), int(channels), int(rows)
 
     def forward(self, x):
         b, n, _ = x.shape
-        g, p, c = int(round(n ** 0.5)), self.patch, self.channels
-        x = x.reshape(b, g, g, p, p, c).permute(0, 5, 1, 3, 2, 4)
-        return x.reshape(b, c, g * p, g * p)
+        p, c = self.patch, self.channels
+        gh = self.rows or int(round(n ** 0.5))
+        gw = n // gh
+        x = x.reshape(b, gh, gw, p, p, c).permute(0, 5, 1, 3, 2, 4)
+        return x.reshape(b, c, gh * p, gw * p)
 
 
 class PositionEmbedding(nn.Module):

@@ -3320,7 +3320,2389 @@
   }
  },
  {
-  "name": "not_divisible: Set num_heads to 5 (30 ÷ 5 = 6 numbers per head)",
+  "name": "patches_rectangle: Put the patches together as 2×6, the way “pe” cut them",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       3,
+       32,
+       32
+      ]
+     }
+    },
+    {
+     "id": "att",
+     "type": "AttentionBlock",
+     "params": {
+      "heads": 8
+     }
+    },
+    {
+     "id": "pe",
+     "type": "PatchEmbed",
+     "params": {
+      "patch_size": 16,
+      "dim": 4,
+      "position": "none"
+     }
+    },
+    {
+     "id": "un",
+     "type": "Unpatchify",
+     "params": {
+      "patch_size": 2,
+      "channels": 1
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "att"
+    ],
+    [
+     "att",
+     "pe"
+    ],
+    [
+     "pe",
+     "un"
+    ],
+    [
+     "un",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_param",
+    "node": "un",
+    "name": "rows",
+    "value": 2
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       3,
+       32,
+       32
+      ]
+     }
+    },
+    {
+     "id": "att",
+     "type": "AttentionBlock",
+     "params": {
+      "heads": 8
+     }
+    },
+    {
+     "id": "pe",
+     "type": "PatchEmbed",
+     "params": {
+      "patch_size": 16,
+      "dim": 4,
+      "position": "none"
+     }
+    },
+    {
+     "id": "un",
+     "type": "Unpatchify",
+     "params": {
+      "patch_size": 2,
+      "channels": 1,
+      "rows": 2
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "att"
+    ],
+    [
+     "att",
+     "pe"
+    ],
+    [
+     "pe",
+     "un"
+    ],
+    [
+     "un",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": [],
+   "train": {}
+  }
+ },
+ {
+  "name": "patches_rectangle: Set the connection att → pe to “Fold into an image (C×H×W)” (3×32×32)",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       3,
+       32,
+       32
+      ]
+     }
+    },
+    {
+     "id": "att",
+     "type": "AttentionBlock",
+     "params": {
+      "heads": 8
+     }
+    },
+    {
+     "id": "pe",
+     "type": "PatchEmbed",
+     "params": {
+      "patch_size": 16,
+      "dim": 4,
+      "position": "none"
+     }
+    },
+    {
+     "id": "un",
+     "type": "Unpatchify",
+     "params": {
+      "patch_size": 2,
+      "channels": 1
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "att"
+    ],
+    [
+     "att",
+     "pe"
+    ],
+    [
+     "pe",
+     "un"
+    ],
+    [
+     "un",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_transform",
+    "source": "att",
+    "target": "pe",
+    "transform": "to_image",
+    "params": {
+     "channels": 3,
+     "height": 32,
+     "width": 32
+    }
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       3,
+       32,
+       32
+      ]
+     }
+    },
+    {
+     "id": "att",
+     "type": "AttentionBlock",
+     "params": {
+      "heads": 8
+     }
+    },
+    {
+     "id": "pe",
+     "type": "PatchEmbed",
+     "params": {
+      "patch_size": 16,
+      "dim": 4,
+      "position": "none"
+     }
+    },
+    {
+     "id": "un",
+     "type": "Unpatchify",
+     "params": {
+      "patch_size": 2,
+      "channels": 1
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "att"
+    ],
+    [
+     "att",
+     "pe"
+    ],
+    [
+     "pe",
+     "un"
+    ],
+    [
+     "un",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": [
+    {
+     "source": "att",
+     "target": "pe",
+     "transform": "to_image",
+     "params": {
+      "channels": 3,
+      "height": 32,
+      "width": 32
+     }
+    }
+   ],
+   "train": {}
+  }
+ },
+ {
+  "name": "patches_token_size: Make the tokens of “pe” 4 numbers long",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       3,
+       32,
+       32
+      ]
+     }
+    },
+    {
+     "id": "att",
+     "type": "AttentionBlock",
+     "params": {
+      "heads": 8
+     }
+    },
+    {
+     "id": "pe",
+     "type": "PatchEmbed",
+     "params": {
+      "patch_size": 16,
+      "dim": 32
+     }
+    },
+    {
+     "id": "un",
+     "type": "Unpatchify",
+     "params": {
+      "patch_size": 2,
+      "channels": 1
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "att"
+    ],
+    [
+     "att",
+     "pe"
+    ],
+    [
+     "pe",
+     "un"
+    ],
+    [
+     "un",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_param",
+    "node": "pe",
+    "name": "dim",
+    "value": 4
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       3,
+       32,
+       32
+      ]
+     }
+    },
+    {
+     "id": "att",
+     "type": "AttentionBlock",
+     "params": {
+      "heads": 8
+     }
+    },
+    {
+     "id": "pe",
+     "type": "PatchEmbed",
+     "params": {
+      "patch_size": 16,
+      "dim": 4
+     }
+    },
+    {
+     "id": "un",
+     "type": "Unpatchify",
+     "params": {
+      "patch_size": 2,
+      "channels": 1
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "att"
+    ],
+    [
+     "att",
+     "pe"
+    ],
+    [
+     "pe",
+     "un"
+    ],
+    [
+     "un",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": [],
+   "train": {}
+  }
+ },
+ {
+  "name": "patches_token_size: Set the connection pe → un to “Learnable projection” (4×4)",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       3,
+       32,
+       32
+      ]
+     }
+    },
+    {
+     "id": "att",
+     "type": "AttentionBlock",
+     "params": {
+      "heads": 8
+     }
+    },
+    {
+     "id": "pe",
+     "type": "PatchEmbed",
+     "params": {
+      "patch_size": 16,
+      "dim": 32
+     }
+    },
+    {
+     "id": "un",
+     "type": "Unpatchify",
+     "params": {
+      "patch_size": 2,
+      "channels": 1
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "att"
+    ],
+    [
+     "att",
+     "pe"
+    ],
+    [
+     "pe",
+     "un"
+    ],
+    [
+     "un",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_transform",
+    "source": "pe",
+    "target": "un",
+    "transform": "project",
+    "params": {
+     "shape": [
+      4,
+      4
+     ]
+    }
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       3,
+       32,
+       32
+      ]
+     }
+    },
+    {
+     "id": "att",
+     "type": "AttentionBlock",
+     "params": {
+      "heads": 8
+     }
+    },
+    {
+     "id": "pe",
+     "type": "PatchEmbed",
+     "params": {
+      "patch_size": 16,
+      "dim": 32
+     }
+    },
+    {
+     "id": "un",
+     "type": "Unpatchify",
+     "params": {
+      "patch_size": 2,
+      "channels": 1
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "att"
+    ],
+    [
+     "att",
+     "pe"
+    ],
+    [
+     "pe",
+     "un"
+    ],
+    [
+     "un",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": [
+    {
+     "source": "pe",
+     "target": "un",
+     "transform": "project",
+     "params": {
+      "shape": [
+       4,
+       4
+      ]
+     }
+    }
+   ],
+   "train": {}
+  }
+ },
+ {
+  "name": "patches_class_token: Leave out the class token of “pe”",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       3,
+       32,
+       32
+      ]
+     }
+    },
+    {
+     "id": "att",
+     "type": "AttentionBlock",
+     "params": {
+      "heads": 8
+     }
+    },
+    {
+     "id": "pe",
+     "type": "PatchEmbed",
+     "params": {
+      "patch_size": 16,
+      "dim": 4,
+      "cls_token": true
+     }
+    },
+    {
+     "id": "un",
+     "type": "Unpatchify",
+     "params": {
+      "patch_size": 2,
+      "channels": 1
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "att"
+    ],
+    [
+     "att",
+     "pe"
+    ],
+    [
+     "pe",
+     "un"
+    ],
+    [
+     "un",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_param",
+    "node": "pe",
+    "name": "cls_token",
+    "value": false
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       3,
+       32,
+       32
+      ]
+     }
+    },
+    {
+     "id": "att",
+     "type": "AttentionBlock",
+     "params": {
+      "heads": 8
+     }
+    },
+    {
+     "id": "pe",
+     "type": "PatchEmbed",
+     "params": {
+      "patch_size": 16,
+      "dim": 4,
+      "cls_token": false
+     }
+    },
+    {
+     "id": "un",
+     "type": "Unpatchify",
+     "params": {
+      "patch_size": 2,
+      "channels": 1
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "att"
+    ],
+    [
+     "att",
+     "pe"
+    ],
+    [
+     "pe",
+     "un"
+    ],
+    [
+     "un",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": [],
+   "train": {}
+  }
+ },
+ {
+  "name": "patches_class_token: Set the connection pe → un to “Learnable projection” (9×4)",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       3,
+       32,
+       32
+      ]
+     }
+    },
+    {
+     "id": "att",
+     "type": "AttentionBlock",
+     "params": {
+      "heads": 8
+     }
+    },
+    {
+     "id": "pe",
+     "type": "PatchEmbed",
+     "params": {
+      "patch_size": 16,
+      "dim": 4,
+      "cls_token": true
+     }
+    },
+    {
+     "id": "un",
+     "type": "Unpatchify",
+     "params": {
+      "patch_size": 2,
+      "channels": 1
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "att"
+    ],
+    [
+     "att",
+     "pe"
+    ],
+    [
+     "pe",
+     "un"
+    ],
+    [
+     "un",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_transform",
+    "source": "pe",
+    "target": "un",
+    "transform": "project",
+    "params": {
+     "shape": [
+      9,
+      4
+     ]
+    }
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       3,
+       32,
+       32
+      ]
+     }
+    },
+    {
+     "id": "att",
+     "type": "AttentionBlock",
+     "params": {
+      "heads": 8
+     }
+    },
+    {
+     "id": "pe",
+     "type": "PatchEmbed",
+     "params": {
+      "patch_size": 16,
+      "dim": 4,
+      "cls_token": true
+     }
+    },
+    {
+     "id": "un",
+     "type": "Unpatchify",
+     "params": {
+      "patch_size": 2,
+      "channels": 1
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "att"
+    ],
+    [
+     "att",
+     "pe"
+    ],
+    [
+     "pe",
+     "un"
+    ],
+    [
+     "un",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": [
+    {
+     "source": "pe",
+     "target": "un",
+     "transform": "project",
+     "params": {
+      "shape": [
+       9,
+       4
+      ]
+     }
+    }
+   ],
+   "train": {}
+  }
+ },
+ {
+  "name": "patches_rows: Put the patches together as 2×6, the way “pe” cut them",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       3,
+       32,
+       96
+      ]
+     }
+    },
+    {
+     "id": "pe",
+     "type": "PatchEmbed",
+     "params": {
+      "patch_size": 16,
+      "dim": 4,
+      "position": "none"
+     }
+    },
+    {
+     "id": "un",
+     "type": "Unpatchify",
+     "params": {
+      "patch_size": 2,
+      "channels": 1,
+      "rows": 5
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "pe"
+    ],
+    [
+     "pe",
+     "un"
+    ],
+    [
+     "un",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_param",
+    "node": "un",
+    "name": "rows",
+    "value": 2
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       3,
+       32,
+       96
+      ]
+     }
+    },
+    {
+     "id": "pe",
+     "type": "PatchEmbed",
+     "params": {
+      "patch_size": 16,
+      "dim": 4,
+      "position": "none"
+     }
+    },
+    {
+     "id": "un",
+     "type": "Unpatchify",
+     "params": {
+      "patch_size": 2,
+      "channels": 1,
+      "rows": 2
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "pe"
+    ],
+    [
+     "pe",
+     "un"
+    ],
+    [
+     "un",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": [],
+   "train": {}
+  }
+ },
+ {
+  "name": "patches_rows: Set “Rows of patches” to 6 (12 ÷ 6 = 2 patches a row)",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       3,
+       32,
+       96
+      ]
+     }
+    },
+    {
+     "id": "pe",
+     "type": "PatchEmbed",
+     "params": {
+      "patch_size": 16,
+      "dim": 4,
+      "position": "none"
+     }
+    },
+    {
+     "id": "un",
+     "type": "Unpatchify",
+     "params": {
+      "patch_size": 2,
+      "channels": 1,
+      "rows": 5
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "pe"
+    ],
+    [
+     "pe",
+     "un"
+    ],
+    [
+     "un",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_param",
+    "node": "un",
+    "name": "rows",
+    "value": 6
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       3,
+       32,
+       96
+      ]
+     }
+    },
+    {
+     "id": "pe",
+     "type": "PatchEmbed",
+     "params": {
+      "patch_size": 16,
+      "dim": 4,
+      "position": "none"
+     }
+    },
+    {
+     "id": "un",
+     "type": "Unpatchify",
+     "params": {
+      "patch_size": 2,
+      "channels": 1,
+      "rows": 6
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "pe"
+    ],
+    [
+     "pe",
+     "un"
+    ],
+    [
+     "un",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": [],
+   "train": {}
+  }
+ },
+ {
+  "name": "patches_strip: Put the patches together as 3×4",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       12,
+       16
+      ]
+     }
+    },
+    {
+     "id": "un",
+     "type": "Unpatchify",
+     "params": {}
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "un"
+    ],
+    [
+     "un",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_param",
+    "node": "un",
+    "name": "rows",
+    "value": 3
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       12,
+       16
+      ]
+     }
+    },
+    {
+     "id": "un",
+     "type": "Unpatchify",
+     "params": {
+      "rows": 3
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "un"
+    ],
+    [
+     "un",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": [],
+   "train": {}
+  }
+ },
+ {
+  "name": "patches_strip: Set the connection in → un to “Learnable projection” (16×16)",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       12,
+       16
+      ]
+     }
+    },
+    {
+     "id": "un",
+     "type": "Unpatchify",
+     "params": {}
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "un"
+    ],
+    [
+     "un",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_transform",
+    "source": "in",
+    "target": "un",
+    "transform": "project",
+    "params": {
+     "shape": [
+      16,
+      16
+     ]
+    }
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       12,
+       16
+      ]
+     }
+    },
+    {
+     "id": "un",
+     "type": "Unpatchify",
+     "params": {}
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "un"
+    ],
+    [
+     "un",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": [
+    {
+     "source": "in",
+     "target": "un",
+     "transform": "project",
+     "params": {
+      "shape": [
+       16,
+       16
+      ]
+     }
+    }
+   ],
+   "train": {}
+  }
+ },
+ {
+  "name": "patches_picture: Insert a PatchEmbed between “in” and “un”: it cuts the picture into 2×2 patches",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       3,
+       32,
+       96
+      ]
+     }
+    },
+    {
+     "id": "un",
+     "type": "Unpatchify",
+     "params": {}
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "un"
+    ],
+    [
+     "un",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "insert_node",
+    "source": "in",
+    "target": "un",
+    "id": "patchembed_1",
+    "type": "PatchEmbed",
+    "params": {
+     "patch_size": 2,
+     "dim": 16,
+     "position": "none"
+    }
+   },
+   {
+    "op": "set_param",
+    "node": "un",
+    "name": "rows",
+    "value": 16
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       3,
+       32,
+       96
+      ]
+     }
+    },
+    {
+     "id": "un",
+     "type": "Unpatchify",
+     "params": {
+      "rows": 16
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    },
+    {
+     "id": "patchembed_1",
+     "type": "PatchEmbed",
+     "params": {
+      "patch_size": 2,
+      "dim": 16,
+      "position": "none"
+     }
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "patchembed_1"
+    ],
+    [
+     "patchembed_1",
+     "un"
+    ],
+    [
+     "un",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": [],
+   "train": {}
+  }
+ },
+ {
+  "name": "patches_picture: Set the connection in → un to “Reshape (same values)” (576×16)",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       3,
+       32,
+       96
+      ]
+     }
+    },
+    {
+     "id": "un",
+     "type": "Unpatchify",
+     "params": {}
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "un"
+    ],
+    [
+     "un",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_transform",
+    "source": "in",
+    "target": "un",
+    "transform": "reshape",
+    "params": {
+     "shape": [
+      576,
+      16
+     ]
+    }
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       3,
+       32,
+       96
+      ]
+     }
+    },
+    {
+     "id": "un",
+     "type": "Unpatchify",
+     "params": {}
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "un"
+    ],
+    [
+     "un",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": [
+    {
+     "source": "in",
+     "target": "un",
+     "transform": "reshape",
+     "params": {
+      "shape": [
+       576,
+       16
+      ]
+     }
+    }
+   ],
+   "train": {}
+  }
+ },
+ {
+  "name": "heads_block: Set “Heads” to 7 (28 ÷ 7 = 4 numbers per head)",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       1,
+       28,
+       28
+      ]
+     }
+    },
+    {
+     "id": "att",
+     "type": "AttentionBlock",
+     "params": {}
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "att"
+    ],
+    [
+     "att",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_param",
+    "node": "att",
+    "name": "heads",
+    "value": 7
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       1,
+       28,
+       28
+      ]
+     }
+    },
+    {
+     "id": "att",
+     "type": "AttentionBlock",
+     "params": {
+      "heads": 7
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "att"
+    ],
+    [
+     "att",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": [],
+   "train": {}
+  }
+ },
+ {
+  "name": "heads_block: Set “Heads” to 14 (28 ÷ 14 = 2 numbers per head)",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       1,
+       28,
+       28
+      ]
+     }
+    },
+    {
+     "id": "att",
+     "type": "AttentionBlock",
+     "params": {}
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "att"
+    ],
+    [
+     "att",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_param",
+    "node": "att",
+    "name": "heads",
+    "value": 14
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       1,
+       28,
+       28
+      ]
+     }
+    },
+    {
+     "id": "att",
+     "type": "AttentionBlock",
+     "params": {
+      "heads": 14
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "att"
+    ],
+    [
+     "att",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": [],
+   "train": {}
+  }
+ },
+ {
+  "name": "heads_rope: Set the head size to 8",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       10,
+       30
+      ]
+     }
+    },
+    {
+     "id": "att",
+     "type": "GQAttention",
+     "params": {}
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "att"
+    ],
+    [
+     "att",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_param",
+    "node": "att",
+    "name": "head_dim",
+    "value": 8
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       10,
+       30
+      ]
+     }
+    },
+    {
+     "id": "att",
+     "type": "GQAttention",
+     "params": {
+      "head_dim": 8
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "att"
+    ],
+    [
+     "att",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": [],
+   "train": {}
+  }
+ },
+ {
+  "name": "vae_picture: Set the connection in → enc to “Learnable projection” (1×32×32)",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       1,
+       28,
+       28
+      ]
+     }
+    },
+    {
+     "id": "enc",
+     "type": "VAEEncoder",
+     "params": {
+      "block_channels": [
+       32,
+       32,
+       32,
+       32
+      ],
+      "layers_per_block": 1
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "enc"
+    ],
+    [
+     "enc",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_transform",
+    "source": "in",
+    "target": "enc",
+    "transform": "project",
+    "params": {
+     "shape": [
+      1,
+      32,
+      32
+     ]
+    }
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       1,
+       28,
+       28
+      ]
+     }
+    },
+    {
+     "id": "enc",
+     "type": "VAEEncoder",
+     "params": {
+      "block_channels": [
+       32,
+       32,
+       32,
+       32
+      ],
+      "layers_per_block": 1
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "enc"
+    ],
+    [
+     "enc",
+     "fc"
+    ],
+    [
+     "fc",
+     "out"
+    ]
+   ],
+   "edge_settings": [
+    {
+     "source": "in",
+     "target": "enc",
+     "transform": "project",
+     "params": {
+      "shape": [
+       1,
+       32,
+       32
+      ]
+     }
+    }
+   ],
+   "train": {}
+  }
+ },
+ {
+  "name": "odd_code: Set the connection fc → vae to “Learnable projection” (16)",
+  "before": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       1,
+       28,
+       28
+      ]
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 15
+     }
+    },
+    {
+     "id": "vae",
+     "type": "Reparameterize",
+     "params": {}
+    },
+    {
+     "id": "head",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "fc"
+    ],
+    [
+     "fc",
+     "vae"
+    ],
+    [
+     "vae",
+     "head"
+    ],
+    [
+     "head",
+     "out"
+    ]
+   ],
+   "edge_settings": []
+  },
+  "ops": [
+   {
+    "op": "set_transform",
+    "source": "fc",
+    "target": "vae",
+    "transform": "project",
+    "params": {
+     "shape": [
+      16
+     ]
+    }
+   }
+  ],
+  "after": {
+   "nodes": [
+    {
+     "id": "in",
+     "type": "Input",
+     "params": {
+      "shape": [
+       1,
+       28,
+       28
+      ]
+     }
+    },
+    {
+     "id": "fc",
+     "type": "Linear",
+     "params": {
+      "out_features": 15
+     }
+    },
+    {
+     "id": "vae",
+     "type": "Reparameterize",
+     "params": {}
+    },
+    {
+     "id": "head",
+     "type": "Linear",
+     "params": {
+      "out_features": 10
+     }
+    },
+    {
+     "id": "out",
+     "type": "Output",
+     "params": {}
+    }
+   ],
+   "edges": [
+    [
+     "in",
+     "fc"
+    ],
+    [
+     "fc",
+     "vae"
+    ],
+    [
+     "vae",
+     "head"
+    ],
+    [
+     "head",
+     "out"
+    ]
+   ],
+   "edge_settings": [
+    {
+     "source": "fc",
+     "target": "vae",
+     "transform": "project",
+     "params": {
+      "shape": [
+       16
+      ]
+     }
+    }
+   ],
+   "train": {}
+  }
+ },
+ {
+  "name": "not_divisible: Set “Heads” to 5 (30 ÷ 5 = 6 numbers per head)",
   "before": {
    "nodes": [
     {
@@ -3428,7 +5810,7 @@
   }
  },
  {
-  "name": "not_divisible: Set num_heads to 3 (30 ÷ 3 = 10 numbers per head)",
+  "name": "not_divisible: Set “Heads” to 3 (30 ÷ 3 = 10 numbers per head)",
   "before": {
    "nodes": [
     {
@@ -5121,7 +7503,7 @@
   }
  },
  {
-  "name": "inner_layer: Set num_groups to 4 (4 ÷ 4 = 1 channel per group) (layer 2 of the block)",
+  "name": "inner_layer: Set “Groups” to 4 (4 ÷ 4 = 1 channel per group) (layer 2 of the block)",
   "before": {
    "nodes": [
     {
@@ -5264,7 +7646,7 @@
   }
  },
  {
-  "name": "inner_layer: Set num_groups to 2 (4 ÷ 2 = 2 channels per group) (layer 2 of the block)",
+  "name": "inner_layer: Set “Groups” to 2 (4 ÷ 2 = 2 channels per group) (layer 2 of the block)",
   "before": {
    "nodes": [
     {

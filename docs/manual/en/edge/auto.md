@@ -23,6 +23,7 @@ So that ordinary cases need no thought about shapes. Typical choices Auto makes:
 - **A picture → [LSTM](layer/LSTM) or a transformer.** The picture is read row by row (["Read the image as a sequence"](edge/image_to_sequence)).
 - **A vector → LSTM.** The vector becomes a sequence of one step (["Vector → sequence"](edge/to_sequence)).
 - **A vector → [Conv2d](layer/Conv2d).** The vector is folded into a square picture (["Fold into an image"](edge/to_image)).
+- **A sequence → Conv2d or [Patch embedding](layer/PatchEmbed).** The sequence becomes a one-channel picture or, if the layer cannot take that one, a picture of another shape made of the same numbers.
 - **Branches into [Concat](layer/Concat).** Pictures and sequences are flattened into vectors if they cannot be joined otherwise.
 - **Branches into [Add](layer/Add).** A branch is rearranged (["Reshape (same values)"](edge/reshape)) or projected (["Learnable projection"](edge/project)) into the other branch's shape.
 
@@ -48,7 +49,7 @@ Auto takes the first thing the next layer accepts:
 | What arrives | What Auto tries, in order |
 |---|---|
 | a vector | direct → one sequence step → pictures of various shapes (square ones with few channels first) → one number per step → a learnable projection into a 1×8×8 picture, if it needs no more than a million weights |
-| an L×F sequence | direct → flatten into a vector → a 1×L×F picture → the last step |
+| an L×F sequence | direct → flatten into a vector → a 1×L×F picture → the last step → pictures of other shapes (square ones with few channels first) |
 | a C×H×W picture | direct → flatten into a vector → read by rows → by pixels → by columns → the mean of each channel |
 
 Merges have rules of their own:

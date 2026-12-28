@@ -123,18 +123,20 @@ export function countText(q: number, what: readonly [string, string] | string): 
   return w ? `${q}${q !== 1 ? w : singular(w)}` : String(q);
 }
 
-/** "Set heads to 5 (30 ÷ 5 = 6 numbers per head)" — the nearest values of `param` that divide n. */
+/** "Set “Heads” to 5 (30 ÷ 5 = 6 numbers per head)" — the nearest values of the layer `node`'s setting `param` that
+ * divide n, named as its field names it. */
 export function divisorFixes(
-  node: string,
+  node: { readonly id: string; paramLabel(name: string): string },
   param: string,
   n: number,
   k: number,
   what: readonly [string, string] | string = '',
   also: number | null = null,
 ): Fix[] {
+  const label = node.paramLabel(param);
   return nearestDivisors(n, k, also).map((d) => {
     const q = Math.floor(n / d);
-    return setParam(node, param, d, tr('Set {param} to {d} ({n} ÷ {d} = {count})', { param, d, n, count: countText(q, what) }));
+    return setParam(node.id, param, d, tr('Set “{label}” to {d} ({n} ÷ {d} = {count})', { label, d, n, count: countText(q, what) }));
   });
 }
 

@@ -64,6 +64,8 @@ The editor refuses a connection when:
 - **The transform's label**, if it does something, for example `flatten` or `→ 2×8×8`. A label Auto chose is in italics. For layers with ports the port's name stands next to it.
 - **The colour.** A wire with a problem is red, one with a warning yellow.
 
+If the network does not fit together somewhere, the shapes and labels stay on every wire up to that place. They show where the shape went wrong: for example, that a sequence was folded into another picture than you expected.
+
 In the canvas's compact view the labels show only on wires with a transform and on highlighted ones — selected, or under the pointer.
 
 ## Limits

@@ -497,9 +497,11 @@ function* autoPlan(inShape: Shape): Generator<[string, Params]> {
     yield ['image_to_sequence', { mode: 'columns' }];
     yield ['global_pool', { mode: 'avg' }];
   } else if (rank === 2) {
+    const pictures = ToImage.presets(inShape);
     yield ['flatten', {}];
-    yield ['to_image', ToImage.presets(inShape)[0]];
+    yield ['to_image', pictures[0]];
     yield ['seq_pool', { mode: 'last' }];
+    for (const p of pictures.slice(1)) yield ['to_image', p]; // 27.12: then every other picture of the same numbers, as for a vector
   } else if (rank === 1) {
     yield ['to_sequence', { length: 1 }];
     for (const p of ToImage.presets(inShape)) yield ['to_image', p];

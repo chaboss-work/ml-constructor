@@ -32,7 +32,7 @@ When it does not fit:
 
 1. Click a wire. The Connection panel opens on the right.
 2. In the Transform field, choose "Reshape (same values)". The entry is there for data of any shape.
-3. A ready shape is set at once: the one Auto would bring this connection to, or, for an input of a merge, the other branch's shape. If there is more than one option, buttons such as `64` or `8×8` appear.
+3. A ready shape is set at once: the one Auto would bring this connection to, or, for an input of a merge, the other branch's shape. If Auto found nothing but the numbers arriving exactly fill a shape the layer takes, that one is set: 64 numbers in front of [Unpatchify](layer/Unpatchify) are `4×16`, 4 tokens of 16 numbers. If there is more than one option, buttons such as `64` or `8×8` appear.
 4. Type the shape you want into the Shape field.
 5. The top of the panel shows what came in and what goes out, for example `96` and `3×32`; the wire shows `→ 3×32`.
 

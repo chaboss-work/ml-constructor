@@ -138,6 +138,8 @@
  "Cross-attention per level": "Перекрёстное внимание по уровням",
  "1 = the level reads the text (transformer blocks), 0 = convolutions only": "1 = уровень читает текст (блоки трансформера), 0 = только свёртки",
  "Image channels": "Каналы картинки",
+ "Rows of patches": "Рядов патчей",
+ "0 = as many rows as columns: a square picture": "0 — рядов столько же, сколько столбцов: картинка квадратная",
  "Scale": "Масштаб",
  "Mode": "Режим",
  "Picture channels": "Каналы картинки",

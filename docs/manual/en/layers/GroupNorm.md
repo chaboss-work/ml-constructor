@@ -40,7 +40,7 @@ How many groups to split the channels into. 8 by default, at least 1. The number
 - **C**: every channel on its own (instance normalization).
 - **In between** is the usual choice: 8 groups of 4 channels for a 32-channel convolution, 32 groups in the blocks of the Stable Diffusion U-Net.
 
-If the channels do not divide by the number of groups, the editor suggests the nearest values that fit: "Set num_groups to …". What happens when the connection picks a shape by itself is described under "Limits".
+If the channels do not divide by the number of groups, the editor suggests the nearest values that fit: "Set “Groups” to …". What happens when the connection picks a shape by itself is described under "Limits".
 
 The epsilon that guards against dividing by zero cannot be set: it is 0.00001, PyTorch's default.
 

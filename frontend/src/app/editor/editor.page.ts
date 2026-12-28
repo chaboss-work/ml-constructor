@@ -1418,7 +1418,10 @@ export class EditorPage {
     return map;
   });
 
-  edgeInfo = computed(() => new Map((this.liveBuild()?.edges ?? []).map((e) => [`${e.source}->${e.target}`, e])));
+  // (27.12: a broken graph still shows what its connections do, as far as it could be worked out)
+  edgeInfo = computed(
+    () => new Map((this.liveBuild()?.edges ?? this.diagnosis()?.edges ?? []).map((e) => [`${e.source}->${e.target}`, e])),
+  );
 
   /** Where the current problem is: the explicit Build's error first, else the live one. */
   private problem = computed(() => this.runErrorInfo() ?? this.analysisError());

@@ -48,7 +48,7 @@ Tip: start with 1. If the reconstructions are too blurry, try a smaller weight. 
 
 ## Limits
 
-- **The input's first axis must be even.** The layer cuts it in half. If it is odd, the build stops with "its first axis (15) must be even: half a mean, half a log-variance", and the hint suggests giving the layer before twice the code size.
+- **The input's first axis must be even.** The layer cuts it in half. If it is odd, the build stops with "its first axis (15) must be even: half a mean, half a log-variance", and the hint suggests giving the layer before twice the code size, while the button puts a [learnable projection](edge/project) on the connection, which makes the axis one longer.
 - **It always splits the example's first axis.** For a vector (2k) that is the numbers themselves, and the output is (k). For a picture (2C, H, W) it is the channels, and the output is (C, H, W). For a sequence (L, D) it is the positions, not the features: you get (L/2, D), which is rarely what you want for tokens.
 - **The KL penalty only works when the network learns to reconstruct.** That needs one Input and an Output with "Any shape" switched on and the input's shape. If the network learns classification, the layer still adds noise to the code, but KL never reaches the loss.
 - **The log-variance is clipped** to the range −30 to 20, so that e raised to it cannot overflow. You cannot change these bounds.

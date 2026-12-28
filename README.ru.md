@@ -433,7 +433,7 @@ node tools/build-manual.ts   # Node 23+: docs/manual → src/app/core/manual/man
 *source-available*, а не строго OSI-«open source».
 
 **Нужно коммерческое использование?** Доступна коммерческая лицензия для одной организации:
-https://3d-room.exz.info/p/ml-constructor-commercial-license
+[https://3d-room.exz.info/p/ml-constructor-commercial-license](https://3d-room.exz.info/p/ml-constructor-commercial-license?utm_source=github&utm_medium=readme&utm_campaign=ml-constructor)
 
 ## Ссылки
 

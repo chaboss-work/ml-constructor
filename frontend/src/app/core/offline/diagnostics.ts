@@ -8,13 +8,15 @@
  */
 import { entry, glossary, layerDefaults, maxFixes, maxTrainParams, optimizerById } from './catalog';
 import { AUTO, MAX_AUTO_PARAMS, TRANSFORMS, makeTransform, projectionParams, resolveSingle } from './connections';
-import { PortTarget, buildModel, connectionOptions, edgeSettingsMap, ekey, planGraph, type BuildResult, type GraphPlan } from './builder';
+import {
+  PortTarget, buildModel, connectionOptions, edgeSettingsMap, edgeSummary, ekey, planGraph, type BuildResult, type EdgeSummary, type GraphPlan,
+} from './builder';
 import { canonicalDatasetId, checkDataset, getDataset } from './datasets';
 import { formulaFindings } from './formula-check';
 import * as fx from './fx';
 import { resolveTask, type TaskPlan } from './generative';
-import { plural, tr } from './i18n';
-import { PyError, PyFloat, PyTuple, f, float, floatRepr, int, num, prod, pyRound, str, truthy, type PyVal } from './py';
+import { N_, plural, tr } from './i18n';
+import { PyError, PyFloat, PyTuple, eq, f, float, floatRepr, floordiv, int, mod, num, prod, pyRound, str, truthy, type PyVal } from './py';
 import { GraphError, fmt, type Fix, type Op, type Shape } from './shapes';
 import type { GraphSpec, NodeSpec, Params } from './spec';
 import type { LayerClass } from './layers/base';
@@ -718,6 +720,11 @@ function presetText(params: Params): string {
   return keys.map((k) => `${k} ${str(params[k])}`).join(', ');
 }
 
+function setTransformFix(s: string, t: string, kind: string, label: string, params: Params): Fix {
+  const extra = presetText(params);
+  return fx.fix(tr('Set the connection {s} → {t} to “{label}”', { s, t, label }) + (extra ? ` (${extra})` : ''), fx.opSetTransform(s, t, kind, params));
+}
+
 /** The connection inspector's transforms that make s -> t fit. */
 function edgeOptions(c: Ctx, s: string, t: string, limit = 3): Fix[] {
   let opts;
@@ -734,12 +741,143 @@ function edgeOptions(c: Ctx, s: string, t: string, limit = 3): Fix[] {
     const shape = params['shape'];
     if (o.transform === 'project' && opts.in_shape && truthy(shape ?? null) && projectionParams(opts.in_shape, (shape as number[]).map((d) => num(d))) > MAX_AUTO_PARAMS)
       continue;
-    const extra = presetText(params);
-    out.push(
-      fx.fix(tr('Set the connection {s} → {t} to “{label}”', { s, t, label: o.label }) + (extra ? ` (${extra})` : ''), fx.opSetTransform(s, t, o.transform, params)),
-    );
+    out.push(setTransformFix(s, t, o.transform, o.label, params));
   }
   return out.slice(0, limit);
+}
+
+/** 27.12 — the transforms that lay the same numbers out another way: no weights, nothing dropped */
+const REFOLDS = new Set(['to_image', 'image_to_sequence', 'to_sequence']);
+
+/** 27.12 — the size that does not fit `x` was often set further up, by a connection that folded the numbers: a 32×96
+ * sequence read as a 1×32×96 picture gives 2×6 patches, and no patch size makes them a square. Going up through
+ * single-input layers, the nearest such connection, with the first other way to fold the same numbers after which `x`
+ * works. */
+function refoldAbove(c: Ctx, x: string, links = 3): Fix[] {
+  let cur = x;
+  for (let above = 0; above <= links; above++) {
+    const ps = c.preds(cur);
+    const node = c.plan?.nodes.get(cur);
+    if (!node || ps.length !== 1 || node.inputPorts().length) return [];
+    const r = c.plan!.edges.get(ekey(ps[0], cur));
+    if (above && r && REFOLDS.has(r.transform.kind)) {
+      // (its own connection: edgeOptions)
+      const now = r.transform.resolvedParams(r.in_shape);
+      const cls = TRANSFORMS.get(r.transform.kind)!;
+      for (const params of cls.presets(r.in_shape)) {
+        if (eq(params, now)) continue;
+        const f = setTransformFix(ps[0], cur, r.transform.kind, tr(cls.label), { ...params });
+        try {
+          if (planGraph(fx.applyFix(c.spec, f), true).out_shapes.has(x)) return [f];
+        } catch (e) {
+          if (!caught(e, 'ValueError', 'TypeError')) throw e;
+        }
+      }
+    }
+    cur = ps[0];
+  }
+  return [];
+}
+
+/** 27.12 — the Patch embedding whose tokens reach `x` one for one: its id, its rows and columns of patches, and whether
+ * it puts a class token in front. null when a layer on the way changes how many there are. */
+function patchSource(c: Ctx, x: string): [cut: string, rows: number, columns: number, classToken: boolean] | null {
+  let cur = x;
+  let count: number | null = null;
+  for (;;) {
+    const at = c.plan?.nodes.get(cur);
+    if (!at || at.isMerge || !c.preds(cur).length) return null;
+    cur = c.preds(cur)[0]; // a several-input layer's tokens come first
+    const shape = c.shape(cur);
+    if (shape === null || shape.length !== 2 || (count !== null && count !== shape[0])) return null;
+    count = shape[0];
+    if (c.type(cur) === 'PatchEmbed') {
+      const node = c.plan!.nodes.get(cur)!;
+      const picture = c.plan!.node_in.get(cur)!;
+      const patch = int(node.p('patch_size', 16));
+      return [cur, floordiv(picture[1], patch), floordiv(picture[2], patch), truthy(node.p('cls_token', false))];
+    }
+  }
+}
+
+/** 27.12 — an Unpatchify that cannot put its tokens together: the fixes to offer first, and those to offer last. */
+function fixPatches(c: Ctx, x: string): [first: Fix[], last: Fix[]] {
+  /** 27.12 — the most square rectangle n patches make: 12 -> 3×4. null when they only make a strip. */
+  const rectangle = (n: number): [rows: number, columns: number] | null => {
+    for (let r = Math.floor(Math.sqrt(n)); r > 1; r--) if (mod(n, r) === 0) return [r, floordiv(n, r)];
+    return null;
+  };
+  if (c.plan === null || c.type(x) !== 'Unpatchify' || c.preds(x).length !== 1) return [[], []];
+  const before = c.preds(x)[0];
+  const got = c.shape(before);
+  if (got === null || (got.length !== 2 && got.length !== 3)) return [[], []];
+  const node = c.plan.nodes.get(x)!;
+  const patch = int(node.p('patch_size', 2));
+  const want = patch * patch * int(node.p('channels', 4));
+  let given = 0;
+  try {
+    const rowsGiven = node.p('rows', 0);
+    given = int(truthy(rowsGiven) ? rowsGiven : 0);
+  } catch (e) {
+    if (!pyErr(e, 'TypeError', 'ValueError')) throw e; // not a number: told once the tokens fit
+  }
+  if (got.length === 3) {
+    // a whole picture: cut it into patches first
+    if (mod(got[1], patch) || mod(got[2], patch)) return [[], []];
+    const rows = got[1] !== got[2] ? floordiv(got[1], patch) : 0;
+    return [
+      [
+        fx.fix(
+          tr('Insert a PatchEmbed between “{s}” and “{x}”: it cuts the picture into {p}×{p} patches', { s: before, x, p: patch }),
+          fx.opInsertNode(before, x, c.newId('PatchEmbed'), 'PatchEmbed', { patch_size: patch, dim: want, position: 'none' }),
+          ...(rows !== given ? [fx.opSetParam(x, 'rows', rows)] : []),
+        ),
+      ],
+      [],
+    ];
+  }
+  const source = patchSource(c, x);
+  if (got[1] !== want) {
+    // the tokens hold another number of numbers: the layer before it can make them so
+    const also: Op[] = [];
+    let tail = '';
+    const whole = given ? mod(got[0], given) === 0 : Math.floor(Math.sqrt(got[0])) ** 2 === got[0];
+    const lie = source === null ? rectangle(got[0]) : source[3] ? null : [source[1], source[2]];
+    if (!whole && lie !== null) {
+      // and there are not as many as it takes: both at once
+      also.push(fx.opSetParam(x, 'rows', lie[0]));
+      tail = tr(', and put the patches together as {rows}×{columns}', { rows: lie[0], columns: lie[1] });
+    }
+    const first: Fix[] = [];
+    const last: Fix[] = [];
+    const width = c.type(before) === 'PatchEmbed' ? 'dim' : c.type(before) === 'Linear' ? 'out_features' : null;
+    if (width !== null)
+      first.push(fx.fix(tr('Make the tokens of “{p}” {d} numbers long', { p: before, d: want }) + tail, fx.opSetParam(before, width, want), ...also));
+    if (mod(got[1], patch * patch) === 0) {
+      const value = floordiv(got[1], patch * patch);
+      last.push(fx.fix(tr('Set “{label}” to {value}', { label: tr('Image channels'), value }) + tail, fx.opSetParam(x, 'channels', value), ...also));
+    }
+    return [first, last];
+  }
+  const others = given ? fx.divisorFixes(node, 'rows', got[0], given, ['patch', N_(' a row')]) : [];
+  if (source === null) {
+    const lie = given ? null : rectangle(got[0]);
+    const put = lie && fx.fix(tr('Put the patches together as {rows}×{columns}', { rows: lie[0], columns: lie[1] }), fx.opSetParam(x, 'rows', lie[0]));
+    return [[...others, ...(put ? [put] : [])], []];
+  }
+  const [cut, rows, columns, classToken] = source;
+  const ops: Op[] = classToken ? [fx.opSetParam(cut, 'cls_token', false)] : [];
+  let label: string;
+  if (rows !== columns) {
+    ops.push(fx.opSetParam(x, 'rows', rows));
+    label = classToken
+      ? tr('Leave out the class token of “{p}” and put the patches together as {rows}×{columns}, the way it cut them', { p: cut, rows, columns })
+      : tr('Put the patches together as {rows}×{columns}, the way “{p}” cut them', { p: cut, rows, columns });
+  } else {
+    if (given) ops.push(fx.opSetParam(x, 'rows', 0));
+    label = classToken ? tr('Leave out the class token of “{p}”', { p: cut }) : tr('Set “{label}” to {value}', { label: tr('Rows of patches'), value: 0 });
+  }
+  return [[...(ops.length ? [fx.fix(label, ...ops)] : []), ...others], []];
 }
 
 /** Stage 39 — what a layer's output usually is, in the words of the inputs it goes to. */
@@ -831,8 +969,16 @@ const fixShape: Fixer = (exc, c) => {
   if (x && exc.inner === null) out.push(...fixPortOrder(c, x));
   const single =
     x !== null && exc.inner === null && c.plan !== null && c.plan.nodes.has(x) && c.preds(x).length === 1 && !c.plan.nodes.get(x)!.inputPorts().length;
-  if (exc.edge) out.push(...edgeOptions(c, exc.edge[0], exc.edge[1]));
-  else if (single) out.push(...edgeOptions(c, c.preds(x)[0], x!));
+  if (exc.edge) {
+    const [first, last] = single && exc.code === 'no_auto_transform' ? fixPatches(c, x!) : [[], []];
+    out.push(...first, ...edgeOptions(c, exc.edge[0], exc.edge[1]), ...last);
+  } else if (single) {
+    const own = edgeOptions(c, c.preds(x)[0], x!);
+    const [first, last] = exc.code === 'wrong_shape' ? fixPatches(c, x!) : [[], []];
+    const above = exc.code === 'wrong_shape' ? refoldAbove(c, x!) : [];
+    const learned = (g: Fix): boolean => g.ops.some((o) => o['transform'] === 'project'); // adds weights: after the rest
+    out.push(...first, ...own.filter((g) => !learned(g)), ...above, ...own.filter(learned), ...last);
+  }
   if (exc.inner !== null && exc.code === 'wrong_rank') {
     const i = exc.inner;
     out.push(fx.fix(tr('Insert a Flatten inside the block, before layer {v}', { v: i + 1 }), fx.opAddInner(x!, 'Flatten', {}, i)));
@@ -1756,6 +1902,8 @@ export interface Diagnosis {
   build: BuildResult | null;
   train_issue: Problem | null;
   shapes: Record<string, number[]>;
+  /** 27.12 — what each connection does, as far as the graph could be worked out, when there is no build to tell it */
+  edges: EdgeSummary[];
 }
 
 /** trainer.full_loss_error: L-BFGS cannot train a generative network. */
@@ -1777,7 +1925,7 @@ export function diagnose(spec: GraphSpec): Diagnosis {
     plan = planGraph(spec, true);
   } catch (e) {
     if (e instanceof GraphError)
-      return { ok: false, problems: [problemOf(e, spec, null)], warnings: [], build: null, train_issue: null, shapes: {} };
+      return { ok: false, problems: [problemOf(e, spec, null)], warnings: [], build: null, train_issue: null, shapes: {}, edges: [] };
     throw e;
   }
   const problems = plan.errors.map((e) => problemOf(e, spec, plan));
@@ -1813,5 +1961,6 @@ export function diagnose(spec: GraphSpec): Diagnosis {
     const task = taskPlan !== null ? taskPlan.task : null;
     warnings = lint(spec, plan, build, task).map((w) => problemOf(w, spec, plan, 'warning'));
   }
-  return { ok: !problems.length, problems, warnings, build, train_issue: trainIssue, shapes };
+  const edges = build !== null ? [] : spec.edges.map(([a, b]) => edgeSummary(plan, a, b)).filter((s): s is EdgeSummary => s !== null);
+  return { ok: !problems.length, problems, warnings, build, train_issue: trainIssue, shapes, edges };
 }

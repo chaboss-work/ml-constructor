@@ -89,16 +89,17 @@ class GQAttentionNode extends SeqNode {
         hint: tr('Make the query heads a multiple of the key/value heads (e.g. 8 and 2).'),
         code: 'not_divisible',
         param: 'kv_heads',
-        fixes: fx.divisorFixes(this.id, 'kv_heads', heads, kv, ['query head', N_(' per key/value head')]),
+        fixes: fx.divisorFixes(this, 'kv_heads', heads, kv, ['query head', N_(' per key/value head')]),
       });
     if (!this.pInt('head_dim', 0) && mod(dim, heads)) {
-      const all = fx.divisorFixes(this.id, 'heads', dim, heads, ['number', N_(' per head')]);
+      const all = fx.divisorFixes(this, 'heads', dim, heads, ['number', N_(' per head')]);
       const even = all.filter((f) => mod(Number(f.ops[0]['value']), kv) === 0);
+      const own = floordiv(dim, heads) + 1 + mod(floordiv(dim, heads) + 1, 2); // 27.12: or a head size of its own, the next even one up
       this.fail(tr('model size {dim} does not split into {heads} heads', { dim, heads }), {
         hint: tr('Set the head size explicitly, or pick a head count that divides the model size.'),
         code: 'not_divisible',
         param: 'heads',
-        fixes: even.length ? even : fx.divisorFixes(this.id, 'heads', dim, heads, ['number', N_(' per head')]),
+        fixes: [...(even.length ? even : all), fx.setParam(this.id, 'head_dim', own, tr('Set the head size to {v}', { v: own }))],
       });
     }
     if (mod(headDim, 2))

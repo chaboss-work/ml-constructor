@@ -59,7 +59,7 @@ class MultiheadAttentionNode(LayerNode):
             raise ShapeError(
                 tr("MultiheadAttention “{id}”: its vectors of {embed} numbers (embed_dim) do not split into {heads} equal heads (num_heads)", id=self.id, embed=embed, heads=heads),
                 code="not_divisible", param="num_heads",
-                fixes=fx.divisor_fixes(self.id, "num_heads", embed, heads, ("number", N_(" per head"))),
+                fixes=fx.divisor_fixes(self, "num_heads", embed, heads, ("number", N_(" per head"))),
             )
         return int(length), int(embed), heads
 
@@ -97,7 +97,7 @@ class TransformerEncoderLayerNode(LayerNode):
             raise ShapeError(
                 tr("TransformerEncoderLayer “{id}”: its vectors of {dmodel} numbers (d_model) do not split into {heads} equal heads (nhead)", id=self.id, dmodel=dmodel, heads=heads),
                 code="not_divisible", param="nhead",
-                fixes=fx.divisor_fixes(self.id, "nhead", dmodel, heads, ("number", N_(" per head"))),
+                fixes=fx.divisor_fixes(self, "nhead", dmodel, heads, ("number", N_(" per head"))),
             )
         act = str(self.p("activation", "relu"))
         if act not in ("relu", "gelu"):

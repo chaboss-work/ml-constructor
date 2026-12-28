@@ -583,8 +583,10 @@ def _auto_plan(in_shape: Shape):
         yield ("global_pool", {"mode": "avg"})
     elif rank == 2:
         yield ("flatten", {})
-        yield ("to_image", ToImage.presets(in_shape)[0])
+        pictures = ToImage.presets(in_shape)
+        yield ("to_image", pictures[0])
         yield ("seq_pool", {"mode": "last"})
+        yield from (("to_image", p) for p in pictures[1:])  # 27.12: then every other picture of the same numbers, as for a vector
     elif rank == 1:
         yield ("to_sequence", {"length": 1})
         yield from (("to_image", p) for p in ToImage.presets(in_shape))

@@ -263,6 +263,9 @@ export interface Diagnosis {
   train_issue: Problem | null;
   /** every node's output shape the graph could work out (upstream of a problem too) */
   shapes: Record<string, number[]>;
+  /** 27.12 — what each connection does, as far as the graph could be worked out, when there is no build to tell it
+   * (none from an older backend) */
+  edges?: EdgeSummary[];
 }
 
 export interface TrainCfg {

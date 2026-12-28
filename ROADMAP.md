@@ -1507,6 +1507,27 @@ The four places stage 38 left as tasks of their own; asked on 2026-12-24 to take
   several inputs…), or, for a network over the 25 million parameters training allows, "Too big to
   train in Colab: over 25 million parameters…" with what to do instead. The manual's page on Colab
   says so too.
+- **Fix-up of 2026-12-27** (the user's screenshot of a network that would not build: "something does
+  not add up"). A 32×96 sequence went into a Patch embedding; "auto" folded it into a 1×32×96
+  picture, which makes 2×6 patches, and the Unpatchify after it took a square number of patches only
+  — with no fix offered. Now:
+  - Unpatchify has "Rows of patches" (0 = a square, as before): the patches of a picture that is not
+    square go back together as a rectangle, in the exported script too;
+  - the problem says how many patches it takes ("12 patches do not form a square: that takes 9 or
+    16") and offers several ways out, each tried on a copy of the network first: put the patches
+    together the way the Patch embedding cut them (2×6), fold the sequence into another picture on
+    the connection above (3×32×32), or put a learnable projection on the connection;
+  - the connections say on the canvas what they do ("→ 1×32×96") when the network does not build too;
+  - "auto" on a sequence tries every picture its numbers make, as it did on a vector, not only the
+    first one;
+  - the same dead end is gone elsewhere: a head count that does not divide the token (Attention
+    block, Cross-attention block, DiT block, GQA), a picture whose sides a VAE encoder cannot halve,
+    an odd first axis before VAE sampling, a whole picture or a vector into an Unpatchify. A test
+    goes over the palette with 13 kinds of data and fails if a layer's problem comes without a button
+    (the exceptions are layers whose data has to be made for them: Conv3d, Timestep embedding and
+    the triplane layers);
+  - a button with a count that fits calls the setting what its field calls it: "Set “Heads” to 7
+    (28 ÷ 7 = 4 numbers per head)", not "Set heads to 7".
 
 ---
 
@@ -2923,3 +2944,24 @@ Colab, — поэтому редактор передаёт Colab задание
   сети больше предела обучения в 25 миллионов параметров, «Слишком большая для обучения в Colab:
   больше 25 миллионов параметров…» и что делать вместо этого. Об этом говорит и страница справки о
   Colab.
+- **Правка 2026-12-27** (скриншот пользователя с сетью, которая не собирается: «что-то не сходится»).
+  Последовательность 32×96 шла в Patch embedding; «Авто» сложило её в картинку 1×32×96, это 2×6
+  патчей, а Unpatchify после него брал только квадратное число патчей — и не предлагал ни одного
+  исправления. Теперь:
+  - у Unpatchify есть «Рядов патчей» (0 — квадрат, как раньше): патчи вытянутой картинки собираются
+    обратно прямоугольником, в экспортированном скрипте тоже;
+  - ошибка говорит, сколько патчей нужно («патчи не складываются в квадрат: их 12, а нужно 9 или
+    16»), и предлагает несколько выходов, каждый сначала проверен на копии сети: собрать патчи так,
+    как их порезал Patch embedding (2×6), сложить последовательность в другую картинку на связи выше
+    (3×32×32) или поставить на связь обучаемую проекцию;
+  - связи пишут на холсте, что они делают («→ 1×32×96»), и тогда, когда сеть не собирается;
+  - «Авто» на последовательности пробует все картинки, которые складываются из её чисел, как и на
+    векторе, а не только первую;
+  - такой же тупик убран в других местах: число голов, на которое токен не делится (блок внимания,
+    блок перекрёстного внимания, DiT, GQA), картинка, стороны которой энкодер VAE не может уменьшить
+    вдвое, нечётная первая ось перед сэмплированием VAE, целая картинка или вектор перед Unpatchify.
+    Тест обходит всю палитру с 13 видами данных и падает, если ошибка слоя пришла без кнопки
+    (исключения — слои, чьи данные надо готовить отдельно: Conv3d, Timestep embedding и слои
+    триплана);
+  - кнопка с подходящим числом называет настройку так же, как её поле: «Задать «Головы внимания» = 7
+    (28 ÷ 7 = 4 числа на голову)», а не «Задать heads = 7».

@@ -66,7 +66,7 @@ When the encoder and the decoder follow each other with the same scale, the mult
 ## Limits
 
 - **The input is a picture (C, H, W).** If a vector arrives, the "auto" connection tries to fold it into a picture ([vector → picture](edge/to_image)). If that fails, the build stops with a shape error.
-- **The sides must divide by 2 to the power (levels − 1).** Otherwise you get an error such as "the image 30×30 must divide by 4 (it is halved 2 times)". Change the Input's size or the number of levels.
+- **The sides must divide by 2 to the power (levels − 1).** Otherwise you get an error such as "the image 30×30 must divide by 4 (it is halved 2 times)". Change the Input's size or the number of levels. Or take the fix in Problems: a [learnable projection](edge/project) on the connection stretches the picture to the nearest size that fits, 32×32 here.
 - **The channels must divide by the groups.** Otherwise: "every level's channels must divide by the 32 norm groups, got [24, 64]". The editor offers a group count that fits, one click away.
 - **The list of levels cannot be empty**, and it must hold whole numbers above zero.
 - **Only the mean comes out.** The last convolutions compute 2 · latent_channels channels, a mean and a log-variance, as in Stable Diffusion, but the layer drops the second half. For a VAE with a random code, put [VAE sampling](layer/Reparameterize) after it.

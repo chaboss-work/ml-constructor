@@ -2,7 +2,7 @@
  * Stage 36.2 — what the generative layers share (mlconstructor/layers/gen.py: _fmt, _Gen, _Ported, _heads).
  */
 import * as fx from '../fx';
-import { tr } from '../i18n';
+import { N_, tr } from '../i18n';
 import { PyError, int, iter, mod, prod, str } from '../py';
 import { ShapeError, type Fix, type Shape } from '../shapes';
 import { LayerNode, type Built } from './base';
@@ -127,6 +127,11 @@ export abstract class PortedNode extends GenNode {
 export function headsOf(node: GenNode, dim: number): number {
   const heads = node.intAtLeast('heads', 8);
   if (mod(dim, heads))
-    node.fail(tr('token size {dim} does not split into {heads} heads', { dim, heads }), { hint: tr('Pick a head count that divides the token size.') });
+    node.fail(tr('token size {dim} does not split into {heads} heads', { dim, heads }), {
+      hint: tr('Pick a head count that divides the token size.'),
+      code: 'not_divisible',
+      param: 'heads',
+      fixes: fx.divisorFixes(node, 'heads', dim, heads, ['number', N_(' per head')]),
+    });
   return heads;
 }

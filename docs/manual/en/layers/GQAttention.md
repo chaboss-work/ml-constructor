@@ -138,7 +138,7 @@ A small number for all the block's RMSNorms: the input one, the query/key ones a
 
 - **The input is a sequence (L, D).** An "auto" connection turns a vector into a sequence of one token, and then the token has nobody to look at but itself. It reads a picture (C, H, W) as a sequence of rows. If nothing fits, the build stops with the error "GQAttention “…” reads a sequence (L steps × D numbers each) …, but receives …".
 - **At least one head of each kind.** With zero heads the error is "needs at least one query head and one key/value head", with the fix "Use 4 query heads and 2 key/value heads".
-- **Divisibility.** heads must be divisible by kv_heads. With a head size of 0, the token size D must be divisible by heads; otherwise the error is "model size 60 does not split into 8 heads", and the editor offers head counts that divide D, preferably multiples of the key/value heads.
+- **Divisibility.** heads must be divisible by kv_heads. With a head size of 0, the token size D must be divisible by heads; otherwise the error is "model size 60 does not split into 8 heads", and the editor offers head counts that divide D, preferably multiples of the key/value heads, or a head size of its own — the next even one, 8 here.
 - **An even head size,** or RoPE cannot split it into pairs.
 - **The token size does not change:** the residual connection needs the same D at the output.
 - **The work grows with the square of the length.** Each of the L positions is compared with each, which is L² pairs in every head. The window does not cut this work in this implementation.

@@ -76,7 +76,7 @@ class MultiheadAttentionNode extends LayerNode {
           embed,
           heads,
         }),
-        { code: 'not_divisible', param: 'num_heads', fixes: fx.divisorFixes(this.id, 'num_heads', embed, heads, ['number', N_(' per head')]) },
+        { code: 'not_divisible', param: 'num_heads', fixes: fx.divisorFixes(this, 'num_heads', embed, heads, ['number', N_(' per head')]) },
       );
     return [length, embed, heads];
   }
@@ -104,7 +104,7 @@ class TransformerEncoderLayerNode extends LayerNode {
           dmodel,
           heads,
         }),
-        { code: 'not_divisible', param: 'nhead', fixes: fx.divisorFixes(this.id, 'nhead', dmodel, heads, ['number', N_(' per head')]) },
+        { code: 'not_divisible', param: 'nhead', fixes: fx.divisorFixes(this, 'nhead', dmodel, heads, ['number', N_(' per head')]) },
       );
     const act = this.pStr('activation', 'relu');
     if (act !== 'relu' && act !== 'gelu')

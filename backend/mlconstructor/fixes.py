@@ -164,14 +164,15 @@ def _count(q: int, what: "tuple[str, str] | str") -> str:
     return f"{q}{what if q != 1 else _singular(what)}" if what else str(q)
 
 
-def divisor_fixes(node: str, param: str, n: int, k: int, what: "tuple[str, str] | str" = "",
+def divisor_fixes(node, param: str, n: int, k: int, what: "tuple[str, str] | str" = "",
                   also: int | None = None) -> list[dict]:
-    """"Set heads to 5 (30 ÷ 5 = 6 numbers per head)" — the nearest values of ``param`` that divide ``n``."""
-    out = []
+    """"Set “Heads” to 5 (30 ÷ 5 = 6 numbers per head)" — the nearest values of the layer ``node``'s setting
+    ``param`` that divide ``n``, named as its field names it."""
+    label, out = node.param_label(param), []
     for d in nearest_divisors(n, k, also):
         q = n // d
-        out.append(set_param(node, param, d, tr("Set {param} to {d} ({n} ÷ {d} = {count})", param=param, d=d, n=n,
-                                                count=_count(q, what))))
+        out.append(set_param(node.id, param, d, tr("Set “{label}” to {d} ({n} ÷ {d} = {count})", label=label, d=d, n=n,
+                                                   count=_count(q, what))))
     return out
 
 

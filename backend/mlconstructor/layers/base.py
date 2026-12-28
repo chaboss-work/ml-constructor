@@ -57,6 +57,10 @@ class LayerNode(ABC):
         """Editable parameters for the UI palette. Override per layer."""
         return []
 
+    def param_label(self, name: str) -> str:
+        """What the setting ``name`` is called in its field, in the screen's language."""
+        return next((tr(p.label) for p in self.param_defs() if p.name == name and p.label), name)
+
     def check_settings(self) -> None:
         """Stage 38 — a number setting outside the range its field shows (a stride of 0, a Dropout's p of 1.5) stops
         here, named, with a fix — not deep inside PyTorch (a server error, or PyTorch's own English). A setting that is
@@ -119,6 +123,11 @@ class LayerNode(ABC):
     def port_examples(self, index: int) -> list[Shape]:
         """Shapes the ``index``-th input takes with this layer's settings — what a fix gives a new Input
         for it (tried before the usual ones). Empty: the usual ones do."""
+        return []
+
+    def near_shapes(self, shape: Shape) -> list[Shape]:
+        """27.12 — shapes near ``shape`` that this single-input layer takes with its settings, best first: what a
+        learnable projection on its connection may aim at when nothing simpler fits. Empty: none known."""
         return []
 
     def out_shape_ports(self, shapes: list[Shape]) -> Shape:  # pragma: no cover - overridden

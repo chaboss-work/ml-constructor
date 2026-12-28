@@ -93,7 +93,7 @@ class GroupNormNode(LayerNode):
         if c % g != 0:
             raise ShapeError(tr("GroupNorm “{id}”: {c} channels do not split into {g} equal groups", id=self.id, c=c, g=g),
                              code="not_divisible", param="num_groups",
-                             fixes=fx.divisor_fixes(self.id, "num_groups", c, g, ("channel", N_(" per group"))))
+                             fixes=fx.divisor_fixes(self, "num_groups", c, g, ("channel", N_(" per group"))))
         return c, g
 
     def out_shape(self, in_shape: Shape | None) -> Shape:

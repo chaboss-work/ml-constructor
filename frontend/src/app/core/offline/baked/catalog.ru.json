@@ -5847,6 +5847,17 @@
      "min": 1.0,
      "name": "channels",
      "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": "0 — рядов столько же, сколько столбцов: картинка квадратная",
+     "label": "Рядов патчей",
+     "max": null,
+     "min": 0.0,
+     "name": "rows",
+     "type": "int"
     }
    ],
    "pros": "Собирает токены-патчи обратно в картинку, без весов.",

@@ -20,6 +20,7 @@ from __future__ import annotations
 import threading
 from collections import deque
 from dataclasses import dataclass, field
+from math import prod
 
 import torch
 from torch.overrides import TorchFunctionMode
@@ -28,7 +29,7 @@ from torch.utils._device import _device_constructors
 from .i18n import plural, tr, tr_opt
 from . import fixes as fx
 from .blocks import GraphModule
-from .connections import AUTO, Resolved, resolve_merge, resolve_single
+from .connections import AUTO, Resolved, projection_params, resolve_merge, resolve_single
 from .generative import resolve_task
 from .layers.base import LayerNode
 from .registry import get_layer_cls
@@ -423,6 +424,30 @@ def _tie_heads(plan: GraphPlan, modules: dict[str, object], summaries: list[Laye
     return tied
 
 
+def edge_summary(plan: GraphPlan, src: str, dst: str, num_params: int | None = None) -> EdgeSummary | None:
+    """What the connection ``src -> dst`` does, for the editor; None when the plan could not work it out.
+    ``num_params``: its weights as built (none given: counted from the shapes)."""
+    r = plan.edges.get((src, dst))
+    if r is None:
+        return None
+    port = plan.nodes[dst].input_ports()[plan.preds[dst].index(src)] if dst in plan.port_in else None
+    badge = r.transform.badge(r.in_shape)
+    if num_params is None:
+        num_params = projection_params(r.in_shape, r.out_shape) if r.transform.kind == "project" else 0
+    return EdgeSummary(
+        source=src,
+        target=dst,
+        transform=r.transform.kind,
+        auto=r.auto,
+        label=(f"{badge} · {port}" if badge else port) if port else badge,
+        port=port,
+        params=r.transform.resolved_params(r.in_shape),
+        in_shape=list(r.in_shape),
+        out_shape=list(r.out_shape),
+        num_params=int(num_params),
+    )
+
+
 def _build_model(spec: GraphSpec, plan: GraphPlan | None = None) -> tuple[GraphModule, BuildResult]:
     if plan is None or plan.errors:
         plan = plan_graph(spec)
@@ -468,22 +493,7 @@ def _build_model(spec: GraphSpec, plan: GraphPlan | None = None) -> tuple[GraphM
         if mod is not None:
             edge_modules[(src, dst)] = mod
         nparams = sum(p.numel() for p in mod.parameters()) if mod is not None else 0
-        port = plan.nodes[dst].input_ports()[plan.preds[dst].index(src)] if dst in plan.port_in else None
-        badge = r.transform.badge(r.in_shape)
-        edge_summaries.append(
-            EdgeSummary(
-                source=src,
-                target=dst,
-                transform=r.transform.kind,
-                auto=r.auto,
-                label=(f"{badge} · {port}" if badge else port) if port else badge,
-                port=port,
-                params=r.transform.resolved_params(r.in_shape),
-                in_shape=list(r.in_shape),
-                out_shape=list(r.out_shape),
-                num_params=int(nparams),
-            )
-        )
+        edge_summaries.append(edge_summary(plan, src, dst, nparams))
 
     model = GraphModule(
         order=plan.order,
@@ -512,6 +522,14 @@ def _build_model(spec: GraphSpec, plan: GraphPlan | None = None) -> tuple[GraphM
 # --------------------------------------------------------------------------- #
 # The connection inspector: every way one edge could reshape its data
 # --------------------------------------------------------------------------- #
+def _near_shapes(node: LayerNode, shape: Shape) -> list[Shape]:
+    """:meth:`LayerNode.near_shapes`, or nothing when the layer's own settings cannot be read."""
+    try:
+        return node.near_shapes(tuple(shape))
+    except (GraphError, ValueError, TypeError):
+        return []
+
+
 def connection_options(spec: GraphSpec, source: str, target: str):
     """What the editor's connection settings show for the edge ``source -> target``:
     the shape arriving, what "auto" picks right now, and every transform that
@@ -593,6 +611,10 @@ def connection_options(spec: GraphSpec, source: str, target: str):
         presets = cls.presets(in_shape)
         if cls.kind in ("project", "reshape") and ref is not None:
             presets = [{"shape": list(ref)}] + [p for p in presets if p.get("shape") != list(ref)]
+        elif cls.kind in ("project", "reshape") and not node.is_merge and not ported:
+            # 27.12: nothing simpler fits — aim at what the layer takes (the same numbers in its shape: no weights)
+            presets = [{"shape": list(s)} for s in _near_shapes(node, in_shape)
+                       if cls.kind == "project" or prod(s) == prod(in_shape)] + presets
         best = None
         for preset in presets or [{}]:
             try:

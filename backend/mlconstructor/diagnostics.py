@@ -22,12 +22,12 @@ import json
 import re
 from collections import deque
 from itertools import permutations, product
-from math import prod
+from math import isqrt, prod
 
 from . import fixes as fx
-from .builder import _UnknownNode, build_model, connection_options, edge_settings_map, plan_graph
+from .builder import _UnknownNode, build_model, connection_options, edge_settings_map, edge_summary, plan_graph
 from .error_codes import CATALOG, CATEGORIES, GLOSSARY, entry, terms_in
-from .i18n import plural, tr
+from .i18n import N_, plural, tr
 from .connections import AUTO, MAX_AUTO_PARAMS, TRANSFORMS, make_transform, projection_params, resolve_single
 from .datasets import canonical_dataset_id, check_dataset, get_dataset
 from .generative import resolve_task
@@ -648,6 +648,12 @@ def _preset_text(params: dict) -> str:
     return ", ".join(f"{k} {v}" for k, v in params.items())
 
 
+def _set_transform_fix(s: str, t: str, kind: str, label: str, params: dict) -> dict:
+    extra = _preset_text(params)
+    return fx.fix(tr("Set the connection {s} → {t} to “{label}”", s=s, t=t, label=label) + (f" ({extra})" if extra else ""),
+                  fx.op_set_transform(s, t, kind, params))
+
+
 def _edge_options(c: _Ctx, s: str, t: str, limit: int = 3) -> list[dict]:
     """The connection inspector's transforms that make ``s -> t`` fit."""
     try:
@@ -662,10 +668,121 @@ def _edge_options(c: _Ctx, s: str, t: str, limit: int = 3) -> list[dict]:
         if o.transform == "project" and opts.in_shape and params.get("shape") and projection_params(
                 tuple(opts.in_shape), tuple(params["shape"])) > MAX_AUTO_PARAMS:
             continue  # a learnable projection the size of a model is no fix
-        extra = _preset_text(params)
-        out.append(fx.fix(tr("Set the connection {s} → {t} to “{label}”", s=s, t=t, label=o.label) + (f" ({extra})" if extra else ""),
-                          fx.op_set_transform(s, t, o.transform, params)))
+        out.append(_set_transform_fix(s, t, o.transform, o.label, params))
     return out[:limit]
+
+
+#: 27.12 — the transforms that lay the same numbers out another way: no weights, nothing dropped
+_REFOLDS = ("to_image", "image_to_sequence", "to_sequence")
+
+
+def _refold_above(c: _Ctx, x: str, links: int = 3) -> list[dict]:
+    """27.12 (the author: a converter between the layers, and several ways out) — the size that does not fit ``x`` was
+    often set further up, by a connection that folded the numbers: a 32×96 sequence read as a 1×32×96 picture gives
+    2×6 patches, and no patch size makes them a square. Going up through single-input layers, the nearest such
+    connection, with the first other way to fold the same numbers after which ``x`` works."""
+    cur = x
+    for above in range(links + 1):
+        ps = c.preds(cur)
+        if c.plan is None or cur not in c.plan.nodes or len(ps) != 1 or c.plan.nodes[cur].input_ports():
+            return []
+        r = c.plan.edges.get((ps[0], cur))
+        if above and r is not None and r.transform.kind in _REFOLDS:  # (its own connection: _edge_options)
+            now = r.transform.resolved_params(r.in_shape)
+            for params in type(r.transform).presets(r.in_shape):
+                if params == now:
+                    continue
+                f = _set_transform_fix(ps[0], cur, r.transform.kind, tr(r.transform.label), dict(params))
+                try:
+                    if plan_graph(fx.apply_fix(c.spec, f), tolerant=True).out_shapes.get(x) is not None:
+                        return [f]
+                except (GraphError, ValueError, TypeError):
+                    continue
+        cur = ps[0]
+    return []
+
+
+def _patch_source(c: _Ctx, x: str) -> tuple[str, int, int, bool] | None:
+    """27.12 — the Patch embedding whose tokens reach ``x`` one for one: its id, its rows and columns of patches, and
+    whether it puts a class token in front. None when a layer on the way changes how many there are."""
+    cur, count = x, None
+    while c.plan is not None and cur in c.plan.nodes and not c.plan.nodes[cur].is_merge and c.preds(cur):
+        cur = c.preds(cur)[0]  # a several-input layer's tokens come first
+        shape = c.shape(cur)
+        if shape is None or len(shape) != 2 or count not in (None, shape[0]):
+            return None
+        count = shape[0]
+        if c.type(cur) == "PatchEmbed":
+            node, picture = c.plan.nodes[cur], c.plan.node_in[cur]
+            patch = int(node.p("patch_size", 16))
+            return cur, picture[1] // patch, picture[2] // patch, bool(node.p("cls_token", False))
+    return None
+
+
+def _rectangle(n: int) -> tuple[int, int] | None:
+    """27.12 — the most square rectangle ``n`` patches make: 12 -> 3×4. None when they only make a strip."""
+    rows = next((r for r in range(isqrt(n), 1, -1) if n % r == 0), 1)
+    return (rows, n // rows) if rows > 1 else None
+
+
+def _fix_patches(c: _Ctx, x: str) -> tuple[list[dict], list[dict]]:
+    """27.12 — an Unpatchify that cannot put its tokens together: the fixes to offer first, and those to offer last."""
+    if c.plan is None or c.type(x) != "Unpatchify" or len(c.preds(x)) != 1:
+        return [], []
+    before = c.preds(x)[0]
+    got = c.shape(before)
+    if got is None or len(got) not in (2, 3):
+        return [], []
+    node = c.plan.nodes[x]
+    patch = int(node.p("patch_size", 2))
+    want = patch * patch * int(node.p("channels", 4))
+    try:
+        given = int(node.p("rows", 0) or 0)
+    except (TypeError, ValueError):  # not a number: told once the tokens fit
+        given = 0
+    if len(got) == 3:  # a whole picture: cut it into patches first
+        if got[1] % patch or got[2] % patch:
+            return [], []
+        cut = c.new_id("PatchEmbed")
+        rows = got[1] // patch if got[1] != got[2] else 0
+        return [fx.fix(tr("Insert a PatchEmbed between “{s}” and “{x}”: it cuts the picture into {p}×{p} patches", s=before, x=x, p=patch),
+                       fx.op_insert_node(before, x, cut, "PatchEmbed", {"patch_size": patch, "dim": want, "position": "none"}),
+                       *([fx.op_set_param(x, "rows", rows)] if rows != given else []))], []
+    source = _patch_source(c, x)
+    if got[1] != want:  # the tokens hold another number of numbers: the layer before it can make them so
+        also, tail = [], ""
+        whole = got[0] % given == 0 if given else isqrt(got[0]) ** 2 == got[0]
+        lie = _rectangle(got[0]) if source is None else None if source[3] else (source[1], source[2])
+        if not whole and lie is not None:  # and there are not as many as it takes: both at once
+            also = [fx.op_set_param(x, "rows", lie[0])]
+            tail = tr(", and put the patches together as {rows}×{columns}", rows=lie[0], columns=lie[1])
+        first, last = [], []
+        width = {"PatchEmbed": "dim", "Linear": "out_features"}.get(c.type(before))
+        if width is not None:
+            first.append(fx.fix(tr("Make the tokens of “{p}” {d} numbers long", p=before, d=want) + tail,
+                                fx.op_set_param(before, width, want), *also))
+        if got[1] % (patch * patch) == 0:
+            value = got[1] // (patch * patch)
+            last.append(fx.fix(tr("Set “{label}” to {value}", label=tr("Image channels"), value=value) + tail,
+                               fx.op_set_param(x, "channels", value), *also))
+        return first, last
+    others = fx.divisor_fixes(node, "rows", got[0], given, ("patch", N_(" a row"))) if given else []
+    if source is None:
+        lie = None if given else _rectangle(got[0])
+        return others + ([fx.fix(tr("Put the patches together as {rows}×{columns}", rows=lie[0], columns=lie[1]),
+                                 fx.op_set_param(x, "rows", lie[0]))] if lie else []), []
+    cut, rows, columns, class_token = source
+    ops = [fx.op_set_param(cut, "cls_token", False)] if class_token else []
+    if rows != columns:
+        ops.append(fx.op_set_param(x, "rows", rows))
+        label = (tr("Leave out the class token of “{p}” and put the patches together as {rows}×{columns}, the way it cut them",
+                    p=cut, rows=rows, columns=columns) if class_token
+                 else tr("Put the patches together as {rows}×{columns}, the way “{p}” cut them", p=cut, rows=rows, columns=columns))
+    else:
+        ops += [fx.op_set_param(x, "rows", 0)] if given else []
+        label = (tr("Leave out the class token of “{p}”", p=cut) if class_token
+                 else tr("Set “{label}” to {value}", label=tr("Rows of patches"), value=0))
+    return ([fx.fix(label, *ops)] if ops else []) + others, []
 
 
 #: Stage 39 — what a layer's output usually is, in the words of the inputs it goes to
@@ -749,9 +866,14 @@ def _fix_shape(exc, c: _Ctx) -> list[dict]:
     single = (x is not None and exc.inner is None and c.plan is not None and x in c.plan.nodes
               and len(c.preds(x)) == 1 and not c.plan.nodes[x].input_ports())
     if exc.edge:
-        out += _edge_options(c, exc.edge[0], exc.edge[1])
+        first, last = _fix_patches(c, x) if single and exc.code == "no_auto_transform" else ([], [])
+        out += first + _edge_options(c, exc.edge[0], exc.edge[1]) + last
     elif single:
-        out += _edge_options(c, c.preds(x)[0], x)
+        own = _edge_options(c, c.preds(x)[0], x)
+        first, last = _fix_patches(c, x) if exc.code == "wrong_shape" else ([], [])
+        above = _refold_above(c, x) if exc.code == "wrong_shape" else []
+        learned = [f for f in own if any(o.get("transform") == "project" for o in f["ops"])]  # adds weights: after the rest
+        out += first + [f for f in own if f not in learned] + above + learned + last
     if exc.inner is not None and exc.code == "wrong_rank":
         i = exc.inner
         out.append(fx.fix(tr("Insert a Flatten inside the block, before layer {v}", v=i + 1), fx.op_add_inner(x, "Flatten", {}, i)))
@@ -1511,8 +1633,9 @@ def diagnose(spec: GraphSpec) -> Diagnosis:
     if not any(p.code in _GLOBAL_CODES for p in problems):
         task = task_plan.task if task_plan is not None else None
         warnings = [_problem(w, spec, plan, severity="warning") for w in _lint(spec, plan, build, task)]
+    edges = [] if build is not None else [s for s in (edge_summary(plan, a, b) for a, b in spec.edges) if s is not None]
     return Diagnosis(ok=not problems, problems=problems, warnings=warnings, build=build, train_issue=train_issue,
-                     shapes=shapes)
+                     shapes=shapes, edges=edges)
 
 
 def lint(spec: GraphSpec) -> list[Problem]:

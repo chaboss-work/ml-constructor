@@ -48,7 +48,7 @@ A new empty Input for "context" is offered only if none of that fits. The editor
 
 How many attention heads work side by side. 8 by default, at least 1.
 
-Each head gets its own slice of the numbers, D / heads, and looks for matches of its own in the context. D here is the size of the tokens from the "tokens" input. The context's size C does not have to divide by the heads: the block first turns the context into size D. If D does not divide by heads, the build stops, and you choose a head count yourself among the divisors of D.
+Each head gets its own slice of the numbers, D / heads, and looks for matches of its own in the context. D here is the size of the tokens from the "tokens" input. The context's size C does not have to divide by the heads: the block first turns the context into size D. If D does not divide by heads, the build stops, and Problems offers the nearest head counts that work — divisors of D.
 
 ### Bias on keys (k_bias) {#k_bias}
 
@@ -66,7 +66,7 @@ LayerNorm divides the token's numbers by the square root of their variance plus 
 
 - **Exactly two inputs, in order.** The first connection is "tokens", the second "context". A third connection is an error, and the editor offers to remove it.
 - **Both inputs are sequences with two axes.** "Auto" is worked out for every input separately. A vector (F) becomes a sequence of one position, (1, F); a picture (C, H, W) is read by rows, (H, C·W).
-- **D divides by heads.** Otherwise the error is "Cross-attention block (…): token size 30 does not split into 4 heads". The editor does not pick head counts that work: in Problems the only possible fix is resetting the default settings, and only when it helps.
+- **D divides by heads.** Otherwise the error is "Cross-attention block (…): token size 30 does not split into 4 heads", and Problems offers the nearest counts that work, 3 and 5 here.
 - **The context is not normalized.** If the context's numbers can be very large or of different scales, put a [LayerNorm](layer/LayerNorm) with "Each position" on its branch.
 - **No mask.** Every token sees the whole context. That is fine: the context is known in advance.
 - **No dropout.** If the network overfits, put a [Dropout](layer/Dropout) as a separate node.

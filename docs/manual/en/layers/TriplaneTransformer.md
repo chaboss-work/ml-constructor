@@ -58,7 +58,7 @@ How many numbers each head has. 64 by default, at least 1. Together with "Heads"
 How many groups the numbers of a triplane token are split into by the group normalization at the layer's entrance. 32 by default, at least 1.
 
 - Group normalization (GroupNorm) splits the numbers of every token into groups consecutive groups. For each group, the mean and spread are taken over all the triplane tokens of one example, and the numbers are brought to mean 0 and spread 1. Then each of the token's D numbers is multiplied by its own learned scale and gets its own learned shift, shared by all the tokens.
-- The size of a triplane token has to divide by groups. Otherwise the build stops: "token size 64 does not divide by the 48 norm groups". The editor offers the two nearest divisors, here "Set groups to 64" and "Set groups to 32".
+- The size of a triplane token has to divide by groups. Otherwise the build stops: "token size 64 does not divide by the 48 norm groups". The editor offers the two nearest divisors, here "Set “Norm groups” to 64" and "Set “Norm groups” to 32".
 - groups = 1 means one group for all the token's numbers; groups equal to the token size means every number is normalized on its own.
 
 ## Limits

@@ -108,14 +108,16 @@ class GQAttentionNode(_SeqNode):
             self._fail(tr("{heads} query heads cannot be shared evenly by {kv} key/value heads", heads=heads, kv=kv),
                        hint=tr("Make the query heads a multiple of the key/value heads (e.g. 8 and 2)."),
                        code="not_divisible", param="kv_heads",
-                       fixes=fx.divisor_fixes(self.id, "kv_heads", heads, kv, ("query head", N_(" per key/value head"))))
+                       fixes=fx.divisor_fixes(self, "kv_heads", heads, kv, ("query head", N_(" per key/value head"))))
         if not int(self.p("head_dim", 0)) and dim % heads:
+            own = dim // heads + 1 + (dim // heads + 1) % 2  # 27.12: or a head size of its own, the next even one up
             self._fail(tr("model size {dim} does not split into {heads} heads", dim=dim, heads=heads),
                        hint=tr("Set the head size explicitly, or pick a head count that divides the model size."),
                        code="not_divisible", param="heads",
-                       fixes=[f for f in fx.divisor_fixes(self.id, "heads", dim, heads, ("number", N_(" per head")))
-                              if f["ops"][0]["value"] % kv == 0] or
-                             fx.divisor_fixes(self.id, "heads", dim, heads, ("number", N_(" per head"))))
+                       fixes=([f for f in fx.divisor_fixes(self, "heads", dim, heads, ("number", N_(" per head")))
+                               if f["ops"][0]["value"] % kv == 0] or
+                              fx.divisor_fixes(self, "heads", dim, heads, ("number", N_(" per head")))) +
+                             [fx.set_param(self.id, "head_dim", own, tr("Set the head size to {v}", v=own))])
         if head_dim % 2:
             self._fail(tr("head size {head_dim} must be even (rotary positions rotate pairs)", head_dim=head_dim),
                        hint=tr("Use an even head size."), param="head_dim",

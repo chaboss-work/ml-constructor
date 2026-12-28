@@ -31,7 +31,7 @@ When you do not need it:
 
 1. Click a wire. The Connection panel opens on the right.
 2. In the Transform field, choose "Learnable projection · learns weights". The entry is there for data of any shape.
-3. A ready target shape is set at once: the one Auto would bring this connection to, or, for an input of a merge, the other branch's shape.
+3. A ready target shape is set at once: the one Auto would bring this connection to, or, for an input of a merge, the other branch's shape. If Auto found nothing but the layer knows a shape close by that it takes ([Unpatchify](layer/Unpatchify) and the [VAE encoder](layer/VAEEncoder) do), that one is set.
 4. For another shape, type it into the Target shape field.
 5. The top of the panel shows what came in, what goes out and how many weights there are, for example `32`, `64` and "2,112 weights". The wire shows `proj → 64`.
 

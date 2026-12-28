@@ -5847,6 +5847,17 @@
      "min": 1.0,
      "name": "channels",
      "type": "int"
+    },
+    {
+     "choice_labels": null,
+     "choices": null,
+     "default": 0,
+     "help": "0 = as many rows as columns: a square picture",
+     "label": "Rows of patches",
+     "max": null,
+     "min": 0.0,
+     "name": "rows",
+     "type": "int"
     }
    ],
    "pros": "Puts patch tokens back together into a picture, with no weights.",

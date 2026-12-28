@@ -343,7 +343,7 @@ function levelsOf(node: GenNode, name: string, def: readonly number[], groups: n
         hint: tr('Use multiples of the group count (e.g. 32: 128, 256, 512).'),
         code: 'not_divisible',
         param: 'groups',
-        fixes: fx.divisorFixes(node.id, 'groups', positive.length ? Math.min(...positive) : 1, groups, [
+        fixes: fx.divisorFixes(node, 'groups', positive.length ? Math.min(...positive) : 1, groups, [
           'channel',
           N_(' a group at the narrowest level'),
         ]),
@@ -382,7 +382,7 @@ class UNet2DNode extends PortedNode {
           hint: tr('Use a head count that divides every level.'),
           code: 'not_divisible',
           param: 'heads',
-          fixes: fx.divisorFixes(this.id, 'heads', common, heads, ['channel', N_(' a head at the narrowest level')]),
+          fixes: fx.divisorFixes(this, 'heads', common, heads, ['channel', N_(' a head at the narrowest level')]),
         });
       }
     }
@@ -421,6 +421,12 @@ abstract class VAENode extends GenNode {
 }
 
 class VAEEncoderNode extends VAENode {
+  override nearShapes(shape: Shape): Shape[] {
+    if (shape.length !== 2 && shape.length !== 3) return [];
+    const f = 2 ** (this.chans().length - 1); // a 28×28 picture stretched to 32×32: it can be halved three times
+    const [c, h, w] = shape.length === 2 ? [1, ...shape] : shape;
+    return [[int(c), Math.ceil(h / f) * f, Math.ceil(w / f) * f]];
+  }
   outShape(inShape: Shape | null): Shape {
     const [, h, w] = this.requireShape(inShape, 3, N_('(C, H, W): an image'));
     const factor = 2 ** (this.chans().length - 1);
@@ -489,6 +495,9 @@ register('PredictClean', class extends NoiseNode {}, {
 });
 
 class ReparameterizeNode extends GenNode {
+  override nearShapes(shape: Shape): Shape[] {
+    return shape.length ? [[int(shape[0]) + mod(int(shape[0]), 2), ...shape.slice(1).map((d) => int(d))]] : [];
+  }
   outShape(inShape: Shape | null): Shape {
     const sh = this.requireShape(inShape);
     if (!sh.length) throw new PyError('IndexError', 'tuple index out of range');
@@ -535,7 +544,7 @@ class TriplaneTransformerNode extends PortedNode {
       this.fail(tr('token size {x} does not divide by the {groups} norm groups', { x: x[1], groups }), {
         code: 'not_divisible',
         param: 'groups',
-        fixes: fx.divisorFixes(this.id, 'groups', x[1], groups, ['number', N_(' a group')]),
+        fixes: fx.divisorFixes(this, 'groups', x[1], groups, ['number', N_(' a group')]),
       });
     return {
       dim: x[1],

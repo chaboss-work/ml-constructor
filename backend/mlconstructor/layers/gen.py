@@ -142,7 +142,7 @@ class PatchEmbedNode(_Gen):
             self._bad(tr("the image {h}×{w} does not split into {p}×{p} patches", h=h, w=w, p=p),
                       hint=tr("Pick a patch size that divides the image's height and width."), code="not_divisible",
                       param="patch_size",
-                      fixes=fx.divisor_fixes(self.id, "patch_size", h, p, ("patch", N_(" a side")), also=w))
+                      fixes=fx.divisor_fixes(self, "patch_size", h, p, ("patch", N_(" a side")), also=w))
         gh, gw = h // p, w // p
         pos = self._choice("position", "learned", ("learned", "sincos", "none"))
         if pos != "none" and gh != gw:
@@ -163,7 +163,8 @@ class PatchEmbedNode(_Gen):
 @register("Unpatchify")
 class UnpatchifyNode(_Gen):
     """Patch tokens back into an image — the inverse of a patch embedding (DiT's
-    last step). (N, patch·patch·C) -> (C, H, W); the N patches form a square."""
+    last step). (N, patch·patch·C) -> (C, H, W); the N patches form a square, or a
+    rectangle of ``rows`` rows (27.12: a picture that is not square, back as it was)."""
 
     category = "vision"
     label = "Unpatchify"
@@ -173,7 +174,34 @@ class UnpatchifyNode(_Gen):
         return [
             ParamDef(name="patch_size", type="int", default=2, min=1, label="Patch size"),
             ParamDef(name="channels", type="int", default=4, min=1, label="Image channels"),
+            ParamDef(name="rows", type="int", default=0, min=0, label="Rows of patches",
+                     help="0 = as many rows as columns: a square picture"),
         ]
+
+    def _grid(self, n: int) -> tuple[int, int]:
+        """How the N patches lie: rows and columns."""
+        rows = self._int("rows", 0, low=0)
+        if rows:
+            if n % rows:
+                self._bad(tr("{n} patches do not split into {rows} equal rows", n=n, rows=rows),
+                          hint=tr("Pick a number of rows that divides the number of patches, or 0 for a square."), param="rows")
+            return rows, n // rows
+        g = math.isqrt(n)
+        if g * g != n:
+            self._bad(tr("{n} patches do not form a square: that takes {a} or {b}", n=n, a=g * g, b=(g + 1) ** 2), param="rows",
+                      hint=tr("Set “Rows of patches” to put them together as a rectangle, or make the picture square before it is cut into patches."))
+        return g, g
+
+    def near_shapes(self, shape: Shape) -> list[Shape]:
+        size, rows = self._int("patch_size", 2) ** 2 * self._int("channels", 4), self._int("rows", 0, low=0)
+        numbers = math.prod(int(d) for d in shape)
+        n = int(shape[0]) if len(shape) == 2 else math.ceil(numbers / size)
+        side = math.isqrt(n) + (math.isqrt(n) ** 2 < n)
+        near = [(math.ceil(n / rows) * rows if rows else side * side, size)]  # never fewer tokens than arrive
+        same = numbers // size if numbers % size == 0 else 0  # and as many tokens as the same numbers make
+        if same and same != near[0][0] and (same % rows == 0 if rows else math.isqrt(same) ** 2 == same):
+            near.append((same, size))
+        return near
 
     def out_shape(self, in_shape: Shape | None) -> Shape:
         n, f = self._require_shape(in_shape, ndim=2, what=N_("(N, patch·patch·C): patch tokens"))
@@ -181,14 +209,12 @@ class UnpatchifyNode(_Gen):
         if f != p * p * c:
             self._bad(tr("each token must hold {p}×{p}×{c} = {v} numbers (patch × patch × channels), got {f}", p=p, c=c, v=p * p * c, f=f),
                       hint=tr("Set the channels so that patch × patch × channels equals the token size."))
-        g = int(round(math.sqrt(n)))
-        if g * g != n:
-            self._bad(tr("{n} patches do not form a square", n=n))
-        return (c, g * p, g * p)
+        gh, gw = self._grid(int(n))
+        return (c, gh * p, gw * p)
 
     def build(self, in_shape: Shape | None) -> nn.Module:
         self.out_shape(in_shape)
-        return G.Unpatchify(self._int("patch_size", 2), self._int("channels", 4))
+        return G.Unpatchify(self._int("patch_size", 2), self._int("channels", 4), self._int("rows", 0, low=0))
 
 
 @register("PositionEmbedding")
@@ -263,7 +289,8 @@ def _heads(node: _Gen, dim: int) -> int:
     heads = node._int("heads", 8)
     if dim % heads:
         node._fail(tr("token size {dim} does not split into {heads} heads", dim=dim, heads=heads),
-                   hint=tr("Pick a head count that divides the token size."))
+                   hint=tr("Pick a head count that divides the token size."), code="not_divisible", param="heads",
+                   fixes=fx.divisor_fixes(node, "heads", dim, heads, ("number", N_(" per head"))))
     return heads
 
 
@@ -527,7 +554,7 @@ def _levels(node: _Gen, name: str, default: list[int], groups: int) -> list[int]
             node._fail(tr("every level's channels must divide by the {groups} norm groups, got {chans}", groups=groups, chans=chans),
                        hint=tr("Use multiples of the group count (e.g. 32: 128, 256, 512)."), code="not_divisible",
                        param="groups",
-                       fixes=fx.divisor_fixes(node.id, "groups", min(c for c in chans if c >= 1) if any(
+                       fixes=fx.divisor_fixes(node, "groups", min(c for c in chans if c >= 1) if any(
                            c >= 1 for c in chans) else 1, groups, ("channel", N_(" a group at the narrowest level"))))
     return chans
 
@@ -585,7 +612,7 @@ class UNet2DNode(_Ported):
                     common = gcd(common, other)
                 self._fail(tr("channels {ch} do not split into {heads} heads", ch=ch, heads=heads), hint=tr("Use a head count that divides every level."),
                            code="not_divisible", param="heads",
-                           fixes=fx.divisor_fixes(self.id, "heads", common, heads, ("channel", N_(" a head at the narrowest level"))))
+                           fixes=fx.divisor_fixes(self, "heads", common, heads, ("channel", N_(" a head at the narrowest level"))))
         factor = 2 ** (len(chans) - 1)
         if lat[1] % factor or lat[2] % factor:
             self._bad(tr("the latent {lat}×{lat2} must divide by {factor} (it is halved {v} times)", lat=lat[1], lat2=lat[2], factor=factor, v=len(chans) - 1),
@@ -633,6 +660,13 @@ class VAEEncoderNode(_VAENode):
     @classmethod
     def param_defs(cls) -> list[ParamDef]:
         return [ParamDef(name="latent_channels", type="int", default=4, min=1, label="Latent channels"), *cls._common()]
+
+    def near_shapes(self, shape: Shape) -> list[Shape]:
+        if len(shape) not in (2, 3):
+            return []
+        f = 2 ** (len(self._chans()) - 1)  # a 28×28 picture stretched to 32×32: it can be halved three times
+        c, h, w = (1, *shape) if len(shape) == 2 else shape
+        return [(int(c), math.ceil(h / f) * f, math.ceil(w / f) * f)]
 
     def out_shape(self, in_shape: Shape | None) -> Shape:
         _c, h, w = self._require_shape(in_shape, ndim=3, what=N_("(C, H, W): an image"))
@@ -740,6 +774,9 @@ class ReparameterizeNode(_Gen):
                          help="How strongly the codes are kept near N(0, I): 1 = a standard VAE, 0 = a plain "
                               "autoencoder, more = smoother but blurrier pictures")]
 
+    def near_shapes(self, shape: Shape) -> list[Shape]:
+        return [(int(shape[0]) + int(shape[0]) % 2, *[int(d) for d in shape[1:]])] if shape else []
+
     def out_shape(self, in_shape: Shape | None) -> Shape:
         sh = self._require_shape(in_shape)
         if int(sh[0]) % 2:
@@ -807,7 +844,7 @@ class TriplaneTransformerNode(_Ported):
         groups = self._int("groups", 32)
         if x[1] % groups:
             self._fail(tr("token size {x} does not divide by the {groups} norm groups", x=x[1], groups=groups), code="not_divisible",
-                       param="groups", fixes=fx.divisor_fixes(self.id, "groups", x[1], groups, ("number", N_(" a group"))))
+                       param="groups", fixes=fx.divisor_fixes(self, "groups", x[1], groups, ("number", N_(" a group"))))
         return dict(dim=x[1], context_dim=ctx[1], layers=self._int("layers", 16), heads=self._int("heads", 16),
                     head_dim=self._int("head_dim", 64), groups=groups)
 

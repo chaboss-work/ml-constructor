@@ -421,7 +421,7 @@ A non-commercial source-available license — **PolyForm Noncommercial 1.0.0**
 not OSI-"open source".
 
 **Commercial use?** A commercial license for one organization is available:
-https://3d-room.exz.info/p/ml-constructor-commercial-license
+[https://3d-room.exz.info/p/ml-constructor-commercial-license](https://3d-room.exz.info/p/ml-constructor-commercial-license?utm_source=github&utm_medium=readme&utm_campaign=ml-constructor)
 
 ## Links
 

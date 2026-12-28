@@ -6,17 +6,11 @@
  */
 import * as fx from '../fx';
 import { N_, tr } from '../i18n';
-import { PyError, floordiv, int, mod, truthy } from '../py';
+import { PyError, floordiv, int, mod, prod, truthy } from '../py';
 import { sameShape, type Shape } from '../shapes';
 import { linearParams, torchDims, type Built, type LayerNode } from './base';
 import { GenNode, PortedNode, fmtDims, headsOf } from './gen-base';
 import { register } from './registry';
-
-/** Python's round() of a float: an exact half goes to the even neighbour. */
-function pyRound(x: number): number {
-  const r = Math.round(x);
-  return Math.abs(x % 1) === 0.5 && r % 2 !== 0 ? r - 1 : r;
-}
 
 /** `a, b = (self.check_port(i, s) for i, s in enumerate(shapes))`: the ports checked in order, two expected. */
 function checkTwo(node: LayerNode, shapes: readonly Shape[]): [Shape, Shape] {
@@ -46,7 +40,7 @@ class PatchEmbedNode extends GenNode {
         hint: tr("Pick a patch size that divides the image's height and width."),
         code: 'not_divisible',
         param: 'patch_size',
-        fixes: fx.divisorFixes(this.id, 'patch_size', h, p, ['patch', N_(' a side')], w),
+        fixes: fx.divisorFixes(this, 'patch_size', h, p, ['patch', N_(' a side')], w),
       });
     const gh = floordiv(h, p);
     const gw = floordiv(w, p);
@@ -81,8 +75,40 @@ class PatchEmbedNode extends GenNode {
 }
 register('PatchEmbed', PatchEmbedNode, { category: 'vision', label: 'Patch embedding' });
 
-/** (N, patch·patch·C) -> (C, H, W): patch tokens back into an image (DiT's last step). */
+/** (N, patch·patch·C) -> (C, H, W): patch tokens back into an image (DiT's last step) — a square of patches, or a
+ * rectangle of `rows` rows (27.12: a picture that is not square, back as it was). */
 class UnpatchifyNode extends GenNode {
+  /** How the N patches lie: rows and columns. */
+  private grid(n: number): [rows: number, columns: number] {
+    const rows = this.intAtLeast('rows', 0, 0);
+    if (rows) {
+      if (mod(n, rows) !== 0)
+        this.bad(tr('{n} patches do not split into {rows} equal rows', { n, rows }), {
+          hint: tr('Pick a number of rows that divides the number of patches, or 0 for a square.'),
+          param: 'rows',
+        });
+      return [rows, floordiv(n, rows)];
+    }
+    const g = Math.floor(Math.sqrt(n));
+    if (g * g !== n)
+      this.bad(tr('{n} patches do not form a square: that takes {a} or {b}', { n, a: g * g, b: (g + 1) ** 2 }), {
+        hint: tr('Set “Rows of patches” to put them together as a rectangle, or make the picture square before it is cut into patches.'),
+        param: 'rows',
+      });
+    return [g, g];
+  }
+
+  override nearShapes(shape: Shape): Shape[] {
+    const size = this.intAtLeast('patch_size', 2) ** 2 * this.intAtLeast('channels', 4);
+    const rows = this.intAtLeast('rows', 0, 0);
+    const numbers = prod(shape);
+    const n = shape.length === 2 ? shape[0] : Math.ceil(numbers / size);
+    const near: Shape[] = [[rows ? Math.ceil(n / rows) * rows : Math.ceil(Math.sqrt(n)) ** 2, size]]; // never fewer tokens than arrive
+    const same = mod(numbers, size) === 0 ? floordiv(numbers, size) : 0; // and as many tokens as the same numbers make
+    if (same && same !== near[0][0] && (rows ? mod(same, rows) === 0 : Math.floor(Math.sqrt(same)) ** 2 === same)) near.push([same, size]);
+    return near;
+  }
+
   outShape(inShape: Shape | null): Shape {
     const [n, f] = this.requireShape(inShape, 2, N_('(N, patch·patch·C): patch tokens'));
     const p = this.intAtLeast('patch_size', 2);
@@ -91,15 +117,15 @@ class UnpatchifyNode extends GenNode {
       this.bad(tr('each token must hold {p}×{p}×{c} = {v} numbers (patch × patch × channels), got {f}', { p, c, v: p * p * c, f }), {
         hint: tr('Set the channels so that patch × patch × channels equals the token size.'),
       });
-    const g = int(pyRound(Math.sqrt(n)));
-    if (g * g !== n) this.bad(tr('{n} patches do not form a square', { n }));
-    return [c, g * p, g * p];
+    const [gh, gw] = this.grid(int(n));
+    return [c, gh * p, gw * p];
   }
 
   build(inShape: Shape | null): Built {
     this.outShape(inShape);
     this.intAtLeast('patch_size', 2);
     this.intAtLeast('channels', 4);
+    this.intAtLeast('rows', 0, 0);
     return { params: 0 };
   }
 }

@@ -7,8 +7,8 @@
  */
 import * as fx from './fx';
 import { plural, tr, trOpt } from './i18n';
-import { PyError, eq, str, type PyVal } from './py';
-import { AUTO, TRANSFORMS, resolveMerge, resolveSingle, type ParamDefInfo, type Resolved, type Target } from './connections';
+import { PyError, eq, prod, str, type PyVal } from './py';
+import { AUTO, TRANSFORMS, projectionParams, resolveMerge, resolveSingle, type ParamDefInfo, type Resolved, type Target } from './connections';
 import { GraphError, ShapeError, sameShape, type Shape } from './shapes';
 import type { GraphSpec, Params } from './spec';
 import { LayerNode, type Built } from './layers/base';
@@ -447,6 +447,27 @@ function tieHeads(plan: GraphPlan, built: Map<string, Built | null>, summaries: 
   }
 }
 
+/** What the connection src -> dst does, for the editor; null when the plan could not work it out. `nparams`: its weights
+ * as built (none given: counted from the shapes). */
+export function edgeSummary(plan: GraphPlan, src: string, dst: string, nparams: number | null = null): EdgeSummary | null {
+  const r = plan.edges.get(ekey(src, dst));
+  if (!r) return null;
+  const port = plan.port_in.has(dst) ? plan.nodes.get(dst)!.inputPorts()[plan.preds.get(dst)!.indexOf(src)] : null;
+  const badge = r.transform.badge(r.in_shape);
+  return {
+    source: src,
+    target: dst,
+    transform: r.transform.kind,
+    auto: r.auto,
+    label: port ? (badge ? `${badge} · ${port}` : port) : badge,
+    port,
+    params: r.transform.resolvedParams(r.in_shape),
+    in_shape: [...r.in_shape],
+    out_shape: [...r.out_shape],
+    num_params: nparams ?? (r.transform.kind === 'project' ? projectionParams(r.in_shape, r.out_shape) : 0),
+  };
+}
+
 /** What build_model tells: every layer's and connection's weights, the inputs — raising what making the modules would. */
 export function buildModel(spec: GraphSpec, given: GraphPlan | null = null): BuildResult {
   const plan = given === null || given.errors.length ? planGraph(spec) : given;
@@ -479,21 +500,7 @@ export function buildModel(spec: GraphSpec, given: GraphPlan | null = null): Bui
   for (const [src, dst] of spec.edges) {
     const r = plan.edges.get(ekey(src, dst));
     if (!r) continue;
-    const nparams = r.transform.build(r.in_shape) ?? 0;
-    const port = plan.port_in.has(dst) ? plan.nodes.get(dst)!.inputPorts()[plan.preds.get(dst)!.indexOf(src)] : null;
-    const badge = r.transform.badge(r.in_shape);
-    edgeSummaries.push({
-      source: src,
-      target: dst,
-      transform: r.transform.kind,
-      auto: r.auto,
-      label: port ? (badge ? `${badge} · ${port}` : port) : badge,
-      port,
-      params: r.transform.resolvedParams(r.in_shape),
-      in_shape: [...r.in_shape],
-      out_shape: [...r.out_shape],
-      num_params: nparams,
-    });
+    edgeSummaries.push(edgeSummary(plan, src, dst, r.transform.build(r.in_shape) ?? 0)!);
   }
   const total = summaries.reduce((a, s) => a + s.num_params, 0) + edgeSummaries.reduce((a, e) => a + e.num_params, 0);
   const inputs = plan.input_ids.map((i) => ({ id: i, name: str(plan.nodes.get(i)!.p('name', '') || ''), shape: [...plan.out_shapes.get(i)!] }));
@@ -538,6 +545,16 @@ export interface ConnectionOptions {
   auto_out_shape: number[] | null;
   problem: string | null;
   options: ConnectionOption[];
+}
+
+/** LayerNode.nearShapes, or nothing when the layer's own settings cannot be read. */
+function nearShapes(node: LayerNode, shape: Shape): Shape[] {
+  try {
+    return node.nearShapes([...shape]);
+  } catch (e) {
+    if (e instanceof GraphError || (e instanceof PyError && (e.pyType === 'ValueError' || e.pyType === 'TypeError'))) return [];
+    throw e;
+  }
 }
 
 export function connectionOptions(spec: GraphSpec, source: string, target: string): ConnectionOptions {
@@ -626,6 +643,10 @@ export function connectionOptions(spec: GraphSpec, source: string, target: strin
     if ((cls.kind === 'project' || cls.kind === 'reshape') && ref !== null) {
       const r = [...ref];
       presets = [{ shape: r }, ...presets.filter((p) => !eq(p['shape'] ?? null, r as PyVal))];
+    } else if ((cls.kind === 'project' || cls.kind === 'reshape') && !node.isMerge && !ported) {
+      // 27.12: nothing simpler fits — aim at what the layer takes (the same numbers in its shape: no weights)
+      const near = nearShapes(node, inShape).filter((s) => cls.kind === 'project' || prod(s) === prod(inShape));
+      presets = [...near.map((s) => ({ shape: [...s] })), ...presets];
     }
     let best: [Params, number[] | null, boolean, string | null] | null = null;
     for (const preset of presets.length ? presets : [{}]) {

@@ -429,6 +429,8 @@ class FakeApi {
   trainIssue: ((spec: GraphSpec) => unknown) | null = null;
   /** What the live check builds (null: no build — the editor then knows only the problems) */
   buildOf: ((spec: GraphSpec) => unknown) | null = null;
+  /** 27.12 — what /diagnose tells of the connections when there is no build (null: nothing) */
+  edgesOf: ((spec: GraphSpec) => unknown[]) | null = null;
   optimizers() {
     this.optimizerCalls++;
     return of(OPTS);
@@ -459,7 +461,7 @@ class FakeApi {
       }
     }
     return of({ ok: !noRows, problems, warnings: [], build: this.buildOf ? this.buildOf(spec) : null,
-      train_issue: this.trainIssue ? this.trainIssue(spec) : null, shapes });
+      train_issue: this.trainIssue ? this.trainIssue(spec) : null, shapes, edges: this.edgesOf ? this.edgesOf(spec) : [] });
   }
   connectionOptions(_spec: GraphSpec, source: string, target: string) {
     return of({
@@ -907,6 +909,49 @@ describe('the right-click menu', () => {
     const spec = api.diagnosed[api.diagnosed.length - 1];
     expect(spec.nodes.map((n) => n.id)).not.toContain('relu_4');
     expect(spec.edges).toContainEqual(['linear_3', 'linear_5']);
+  });
+});
+
+describe('the connections of a network that does not build (27.12)', () => {
+  it('still say on the canvas what they do: "auto" folding a sequence into a picture', async () => {
+    const page = ed as unknown as { snapshot(): EditorSnapshot; applySnapshot(s: EditorSnapshot): void };
+    const told = (label: string, auto: boolean, out_shape: number[]) => ({
+      source: 'fc', target: 'pe', transform: 'to_image', auto, label, params: {}, in_shape: [32, 96], out_shape, num_params: 0,
+    });
+    const badge = () => host.querySelector<HTMLElement>('.edge-badge.tf');
+    const pause = () => new Promise((r) => setTimeout(r, 520)); // the live check runs after a pause
+    async function open(features: number): Promise<void> {
+      page.applySnapshot({
+        ...page.snapshot(),
+        nodes: [
+          { id: 'in', type: 'Input', x: 40, y: 20, params: { shape: [32, 32] } },
+          { id: 'fc', type: 'Linear', x: 40, y: 120, params: { out_features: features, bias: true } },
+          { id: 'pe', type: 'Flatten', x: 40, y: 220, params: {} },
+          { id: 'out', type: 'Output', x: 40, y: 320, params: {} },
+        ],
+        edges: [{ source: 'in', target: 'fc' }, { source: 'fc', target: 'pe' }, { source: 'pe', target: 'out' }],
+      });
+      await pause();
+      await settle();
+    }
+    // no build: the wire says what "auto" did, and what came out of it
+    api.edgesOf = () => [told('→ 1×32×96', true, [1, 32, 96])];
+    await open(96);
+    expect(badge()!.querySelector('.eb-tf')!.textContent!.trim()).toBe('→ 1×32×96');
+    expect(badge()!.querySelector('.eb-shape')!.textContent!.trim()).toBe('1×32×96');
+    expect(badge()!.classList.contains('auto')).toBe(true);
+    expect(badge()!.title).toContain('fc → pe · → 1×32×96 · [32×96] → [1×32×96]');
+    // a build tells it itself: its own words are shown
+    api.edgesOf = () => [];
+    api.buildOf = () => ({ ok: true, order: [], layers: [], total_params: 1, edges: [told('→ 3×32×32', false, [3, 32, 32])] });
+    await open(97);
+    expect(badge()!.querySelector('.eb-tf')!.textContent!.trim()).toBe('→ 3×32×32');
+    expect(badge()!.classList.contains('auto')).toBe(false);
+    // and an older backend, which tells nothing without a build: nothing to show, no crash
+    api.buildOf = null;
+    api.edgesOf = () => undefined as unknown as unknown[];
+    await open(98);
+    expect(badge()).toBeNull();
   });
 });
 

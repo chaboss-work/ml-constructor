@@ -27913,7 +27913,7 @@
       {
        "t": "p",
        "c": [
-        "If the channels do not divide by the number of groups, the editor suggests the nearest values that fit: \"Set num_groups to …\". What happens when the connection picks a shape by itself is described under \"Limits\"."
+        "If the channels do not divide by the number of groups, the editor suggests the nearest values that fit: \"Set “Groups” to …\". What happens when the connection picks a shape by itself is described under \"Limits\"."
        ]
       },
       {
@@ -39977,7 +39977,7 @@
       {
        "t": "p",
        "c": [
-        "If D does not divide by heads, the build stops. The editor does not pick head counts that work: choose one yourself among the divisors of D. For D = 64, say, 1, 2, 4, 8, 16 and 32 fit."
+        "If D does not divide by heads, the build stops, and Problems offers the nearest head counts that work: a smaller one and a larger one. Any other divisor of D fits too: for D = 64, say, 1, 2, 4, 8, 16 and 32."
        ]
       },
       {
@@ -40105,7 +40105,7 @@
            "D divides by heads."
           ]
          },
-         " Otherwise the error is \"Attention block (…): token size 30 does not split into 4 heads\". In Problems the only possible fix is \"reset to the default settings\", and only when it really helps (",
+         " Otherwise the error is \"Attention block (…): token size 30 does not split into 4 heads\", and Problems offers the nearest counts that work, 3 and 5 here (",
          {
           "link": "check/diagnosis",
           "c": [
@@ -41881,7 +41881,7 @@
       {
        "t": "p",
        "c": [
-        "Each head gets its own slice of the numbers, D / heads, and looks for matches of its own in the context. D here is the size of the tokens from the \"tokens\" input. The context's size C does not have to divide by the heads: the block first turns the context into size D. If D does not divide by heads, the build stops, and you choose a head count yourself among the divisors of D."
+        "Each head gets its own slice of the numbers, D / heads, and looks for matches of its own in the context. D here is the size of the tokens from the \"tokens\" input. The context's size C does not have to divide by the heads: the block first turns the context into size D. If D does not divide by heads, the build stops, and Problems offers the nearest head counts that work — divisors of D."
        ]
       },
       {
@@ -41955,7 +41955,7 @@
            "D divides by heads."
           ]
          },
-         " Otherwise the error is \"Cross-attention block (…): token size 30 does not split into 4 heads\". The editor does not pick head counts that work: in Problems the only possible fix is resetting the default settings, and only when it helps."
+         " Otherwise the error is \"Cross-attention block (…): token size 30 does not split into 4 heads\", and Problems offers the nearest counts that work, 3 and 5 here."
         ],
         [
          {
@@ -46169,7 +46169,7 @@
            "Divisibility."
           ]
          },
-         " heads must be divisible by kv_heads. With a head size of 0, the token size D must be divisible by heads; otherwise the error is \"model size 60 does not split into 8 heads\", and the editor offers head counts that divide D, preferably multiples of the key/value heads."
+         " heads must be divisible by kv_heads. With a head size of 0, the token size D must be divisible by heads; otherwise the error is \"model size 60 does not split into 8 heads\", and the editor offers head counts that divide D, preferably multiples of the key/value heads, or a head size of its own — the next even one, 8 here."
         ],
         [
          {
@@ -51318,7 +51318,7 @@
       {
        "t": "p",
        "c": [
-        "The layer takes N tokens, lays each one out as a p×p square of pixels with c channels, and places the squares in a grid row by row — left to right, top to bottom. 49 tokens of 16 numbers, with patches of 4 and one channel, give a 28×28 picture."
+        "The layer takes N tokens, lays each one out as a p×p square of pixels with c channels, and places the squares in a grid row by row — left to right, top to bottom. 49 tokens of 16 numbers, with patches of 4 and one channel, give a 28×28 picture. The grid is usually square; for a picture that is not, you set the number of rows."
        ]
       },
       {
@@ -51460,7 +51460,7 @@
          " with \"Every position (last axis)\" on and p·p·c outputs."
         ],
         [
-         "Set the patch size and the channels so that p·p·c equals F."
+         "Set the patch size and the channels so that p·p·c equals F. If the picture that was cut into patches was not square, set the number of rows too."
         ],
         [
          "Draw a connection to the ",
@@ -51513,7 +51513,7 @@
       {
        "t": "p",
        "c": [
-        "It usually equals the Patch embedding's patch size at the start of the network: then the picture comes out the same size as it went in. The layer itself knows nothing about the Patch embedding and takes the size from this setting only. The output picture's side is √N · p: 49 tokens with patches of 4 give 7 · 4 = 28."
+        "It usually equals the Patch embedding's patch size at the start of the network: then the picture comes out the same size as it went in. The layer itself knows nothing about the Patch embedding and takes the size from this setting only. The output picture is as many pixels high as there are rows times p, and as wide as there are columns times p: 49 tokens are a 7×7 grid, and with patches of 4 that is 28×28."
        ]
       },
       {
@@ -51534,6 +51534,32 @@
        "t": "p",
        "c": [
         "Use 1 for MNIST digits and 3 for colour pictures. The token size must be exactly p·p·c. It is easiest to pick the patch and the channels first, then give the Linear before the layer exactly that many outputs: 16 for patches of 4 and one channel, 32 for patches of 2 and eight channels."
+       ]
+      },
+      {
+       "t": "h",
+       "level": 3,
+       "id": "rows",
+       "c": [
+        "Rows of patches (rows)"
+       ]
+      },
+      {
+       "t": "p",
+       "c": [
+        "How many rows of patches the output picture has. 0 by default: as many rows as columns, so the picture comes out square."
+       ]
+      },
+      {
+       "t": "p",
+       "c": [
+        "Set a number when the picture that was cut into patches was not square. A 32×96 picture with patches of 16 is 2 rows of 6 patches, 12 tokens in all. 12 patches do not form a square, but with 2 rows the layer puts them back: 2 rows of 12 / 2 = 6 columns."
+       ]
+      },
+      {
+       "t": "p",
+       "c": [
+        "Use as many rows as there were when the picture was cut: its height divided by the patch size. With another number that divides N the network builds too, but the patches land in the wrong places."
        ]
       }
      ]
@@ -51564,10 +51590,18 @@
         [
          {
           "b": [
-           "The number of tokens is a whole number squared:"
+           "The tokens form a grid."
           ]
          },
-         " 16, 49, 64, 256… Otherwise the error is \"N patches do not form a square\". So the output picture is always square. The class token and any text tokens must be gone before this layer: leave the Patch embedding's class token off, or cut the extra tokens away with ",
+         " While the number of rows is not set, there must be as many tokens as a square has cells: 16, 49, 64, 256… Otherwise the error is \"12 patches do not form a square: that takes 9 or 16\". With a number of rows set, the tokens must split into that many equal rows."
+        ],
+        [
+         {
+          "b": [
+           "One token per patch."
+          ]
+         },
+         " The class token and any text tokens must be gone before this layer: leave the Patch embedding's class token off, or cut the extra tokens away with ",
          {
           "link": "layer/SliceTokens",
           "c": [
@@ -51630,13 +51664,13 @@
           "Moving numbers."
          ]
         },
-        " Say there are N = g · g tokens, each of p · p · c numbers. Token number k = i · g + j stands for the patch in row i and column j. Inside a token the numbers go by the pixel's row in the patch py, its column px and the channel ch. The layer puts every number in its place:"
+        " Say the N tokens lie in a grid of gh rows and gw columns, gh · gw = N (in a square gh = gw = √N). Each token holds p · p · c numbers. Token number k = i · gw + j stands for the patch in row i and column j. Inside a token the numbers go by the pixel's row in the patch py, its column px and the channel ch. The layer puts every number in its place:"
        ]
       },
       {
        "t": "note",
        "c": [
-        "pixel(ch, i · p + py, j · p + px) = token(i · g + j)[(py · p + px) · c + ch]"
+        "pixel(ch, i · p + py, j · p + px) = token(i · gw + j)[(py · p + px) · c + ch]"
        ]
       },
       {
@@ -51662,13 +51696,13 @@
          "The input is (N, p · p · c)."
         ],
         [
-         "Each token is split into (p, p, c) and the N tokens into a g×g grid: (g, g, p, p, c)."
+         "Each token is split into (p, p, c) and the N tokens into a gh×gw grid: (gh, gw, p, p, c)."
         ],
         [
-         "The axes are reordered into (c, g, p, g, p): channel, patch row, row within the patch, patch column, column within the patch."
+         "The axes are reordered into (c, gh, p, gw, p): channel, patch row, row within the patch, patch column, column within the patch."
         ],
         [
-         "Neighbouring axes are merged: (c, g · p, g · p)."
+         "Neighbouring axes are merged: (c, gh · p, gw · p)."
         ]
        ]
       },
@@ -51708,7 +51742,31 @@
        "t": "ul",
        "items": [
         [
-         "It checks that a sequence arrives, that the token size equals p·p·c and that the number of tokens is a square."
+         "It checks that a sequence arrives, that the token size equals p·p·c and that the tokens form a grid."
+        ],
+        [
+         "If they do not, ",
+         {
+          "link": "check/diagnosis",
+          "c": [
+           "Problems"
+          ]
+         },
+         " offers several ways out: put the patches together as a rectangle — the way the Patch embedding cut them, or without one the nearest to a square; fold the picture another way on the connection before it is cut, so that it becomes square; or put a ",
+         {
+          "link": "edge/project",
+          "c": [
+           "learnable projection"
+          ]
+         },
+         " on the connection. A wrong token size can be put right in the layer before Unpatchify, with a projection like that, or with the number of channels. If a whole picture arrives instead of tokens, a button puts a ",
+         {
+          "link": "layer/PatchEmbed",
+          "c": [
+           "Patch embedding"
+          ]
+         },
+         " in front of the layer to cut it."
         ],
         [
          "It works out the output picture's shape and shows it on the node."
@@ -51725,7 +51783,11 @@
          {
           "code": "Unpatchify(patch=2, channels=4)"
          },
-         ", and the code of the ",
+         " — with a number of rows, ",
+         {
+          "code": "Unpatchify(patch=2, channels=4, rows=2)"
+         },
+         " — and the code of the ",
          {
           "code": "Unpatchify"
          },
@@ -51736,7 +51798,7 @@
       {
        "t": "code",
        "lang": "python",
-       "text": "import torch\n\nx = torch.randn(1, 49, 16)        # 49 tokens of 4 · 4 · 1 = 16 numbers\nb, n, _ = x.shape\ng, p, c = 7, 4, 1                 # a 7×7 grid, patches of 4, one channel\nimg = x.reshape(b, g, g, p, p, c).permute(0, 5, 1, 3, 2, 4).reshape(b, c, g * p, g * p)\nprint(img.shape)                  # torch.Size([1, 1, 28, 28])"
+       "text": "import torch\n\nx = torch.randn(1, 49, 16)        # 49 tokens of 4 · 4 · 1 = 16 numbers\nb, n, _ = x.shape\ngh, gw, p, c = 7, 7, 4, 1         # 7 rows of 7 patches, patches of 4, one channel\nimg = x.reshape(b, gh, gw, p, p, c).permute(0, 5, 1, 3, 2, 4).reshape(b, c, gh * p, gw * p)\nprint(img.shape)                  # torch.Size([1, 1, 28, 28])"
       }
      ]
     },
@@ -53288,7 +53350,14 @@
            "The input's first axis must be even."
           ]
          },
-         " The layer cuts it in half. If it is odd, the build stops with \"its first axis (15) must be even: half a mean, half a log-variance\", and the hint suggests giving the layer before twice the code size."
+         " The layer cuts it in half. If it is odd, the build stops with \"its first axis (15) must be even: half a mean, half a log-variance\", and the hint suggests giving the layer before twice the code size, while the button puts a ",
+         {
+          "link": "edge/project",
+          "c": [
+           "learnable projection"
+          ]
+         },
+         " on the connection, which makes the axis one longer."
         ],
         [
          {
@@ -54311,7 +54380,14 @@
            "The sides must divide by 2 to the power (levels − 1)."
           ]
          },
-         " Otherwise you get an error such as \"the image 30×30 must divide by 4 (it is halved 2 times)\". Change the Input's size or the number of levels."
+         " Otherwise you get an error such as \"the image 30×30 must divide by 4 (it is halved 2 times)\". Change the Input's size or the number of levels. Or take the fix in Problems: a ",
+         {
+          "link": "edge/project",
+          "c": [
+           "learnable projection"
+          ]
+         },
+         " on the connection stretches the picture to the nearest size that fits, 32×32 here."
         ],
         [
          {
@@ -61056,7 +61132,7 @@
            "The token size divides by the number of heads."
           ]
          },
-         " Otherwise the error is \"token size D does not split into h heads\", with a hint to pick a fitting number."
+         " Otherwise the error is \"token size D does not split into h heads\", with buttons for the nearest numbers that fit."
         ],
         [
          {
@@ -65119,7 +65195,7 @@
          "Group normalization (GroupNorm) splits the numbers of every token into groups consecutive groups. For each group, the mean and spread are taken over all the triplane tokens of one example, and the numbers are brought to mean 0 and spread 1. Then each of the token's D numbers is multiplied by its own learned scale and gets its own learned shift, shared by all the tokens."
         ],
         [
-         "The size of a triplane token has to divide by groups. Otherwise the build stops: \"token size 64 does not divide by the 48 norm groups\". The editor offers the two nearest divisors, here \"Set groups to 64\" and \"Set groups to 32\"."
+         "The size of a triplane token has to divide by groups. Otherwise the build stops: \"token size 64 does not divide by the 48 norm groups\". The editor offers the two nearest divisors, here \"Set “Norm groups” to 64\" and \"Set “Norm groups” to 32\"."
         ],
         [
          "groups = 1 means one group for all the token's numbers; groups equal to the token size means every number is normalized on its own."
@@ -69478,6 +69554,12 @@
       {
        "t": "p",
        "c": [
+        "If the network does not fit together somewhere, the shapes and labels stay on every wire up to that place. They show where the shape went wrong: for example, that a sequence was folded into another picture than you expected."
+       ]
+      },
+      {
+       "t": "p",
+       "c": [
         "In the canvas's compact view the labels show only on wires with a transform and on highlighted ones — selected, or under the pointer."
        ]
       }
@@ -70142,6 +70224,21 @@
         [
          {
           "b": [
+           "A sequence → Conv2d or ",
+           {
+            "link": "layer/PatchEmbed",
+            "c": [
+             "Patch embedding"
+            ]
+           },
+           "."
+          ]
+         },
+         " The sequence becomes a one-channel picture or, if the layer cannot take that one, a picture of another shape made of the same numbers."
+        ],
+        [
+         {
+          "b": [
            "Branches into ",
            {
             "link": "layer/Concat",
@@ -70338,7 +70435,7 @@
           "an L×F sequence"
          ],
          [
-          "direct → flatten into a vector → a 1×L×F picture → the last step"
+          "direct → flatten into a vector → a 1×L×F picture → the last step → pictures of other shapes (square ones with few channels first)"
          ]
         ],
         [
@@ -76535,7 +76632,18 @@
          "In the Transform field, choose \"Reshape (same values)\". The entry is there for data of any shape."
         ],
         [
-         "A ready shape is set at once: the one Auto would bring this connection to, or, for an input of a merge, the other branch's shape. If there is more than one option, buttons such as ",
+         "A ready shape is set at once: the one Auto would bring this connection to, or, for an input of a merge, the other branch's shape. If Auto found nothing but the numbers arriving exactly fill a shape the layer takes, that one is set: 64 numbers in front of ",
+         {
+          "link": "layer/Unpatchify",
+          "c": [
+           "Unpatchify"
+          ]
+         },
+         " are ",
+         {
+          "code": "4×16"
+         },
+         ", 4 tokens of 16 numbers. If there is more than one option, buttons such as ",
          {
           "code": "64"
          },
@@ -77271,7 +77379,21 @@
          "In the Transform field, choose \"Learnable projection · learns weights\". The entry is there for data of any shape."
         ],
         [
-         "A ready target shape is set at once: the one Auto would bring this connection to, or, for an input of a merge, the other branch's shape."
+         "A ready target shape is set at once: the one Auto would bring this connection to, or, for an input of a merge, the other branch's shape. If Auto found nothing but the layer knows a shape close by that it takes (",
+         {
+          "link": "layer/Unpatchify",
+          "c": [
+           "Unpatchify"
+          ]
+         },
+         " and the ",
+         {
+          "link": "layer/VAEEncoder",
+          "c": [
+           "VAE encoder"
+          ]
+         },
+         " do), that one is set."
         ],
         [
          "For another shape, type it into the Target shape field."
@@ -78363,7 +78485,7 @@
           "The fixes."
          ]
         },
-        " For each error the editor gathers possible changes: set a setting, insert a layer, pick a connection transform, remove an extra connection. It tries each change on a copy of the network and checks it again. If the problem is still there, the change is dropped. The rest are sorted: first those after which the network has no problem at all."
+        " For each error the editor gathers possible changes: set a setting, insert a layer, pick a connection transform, remove an extra connection. If the shape went wrong before the layer that could not take it, a transform on a connection further up is offered too. It tries each change on a copy of the network and checks it again. If the problem is still there, the change is dropped. The rest are sorted: first those after which the network has no problem at all."
        ]
       },
       {

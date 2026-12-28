@@ -3386,6 +3386,11 @@ _DENOISER_BODY = [["noisy", "h1"], ["timestep", "temb"], ["h1", "norm"], ["temb"
 _DENOISER_EDGES = _DENOISER_BODY + [["noisy", "clean"], ["h2", "clean"], ["timestep", "clean"], ["clean", "out"]]
 _FOLD_H2 = [{"source": "h2", "target": "clean", "transform": "to_image", "params": {"channels": 1, "height": 28, "width": 28}}]
 
+#: 27.12 — a picture read as rows by an attention block, cut into patches and put together again
+_PATCHED = [("in", "Input", {"shape": [3, 32, 32]}), ("att", "AttentionBlock", {"heads": 8})]
+_UNPATCH = [("un", "Unpatchify", {"patch_size": 2, "channels": 1}), ("fc", "Linear", {"out_features": 10}), _OUT]
+_PATCHED_EDGES = [["in", "att"], ["att", "pe"], ["pe", "un"], ["un", "fc"], ["fc", "out"]]
+
 #: The test set of broken graphs (Stage 21's "done when"): name -> (graph, the code it must report, where:
 #: the node and/or the connection). A newcomer must repair every one with the offered buttons alone.
 BROKEN_GRAPHS = {
@@ -3445,6 +3450,31 @@ BROKEN_GRAPHS = {
     "wrong_shape": (_g([("in", "Input", {"shape": [3, 28, 56]}), ("pe", "PatchEmbed", {"patch_size": 4, "dim": 32}),
                         ("fc", "Linear", {"out_features": 10}), _OUT], [["in", "pe"], ["pe", "fc"], ["fc", "out"]]),
                     "wrong_shape", "pe", None),
+    # 27.12 (the author's network) — "auto" folded a 32×96 sequence into a 1×32×96 picture: 2×6 patches, a square at no
+    # patch size; a token of another size; and a class token among the patches
+    "patches_rectangle": (_g(_PATCHED + [("pe", "PatchEmbed", {"patch_size": 16, "dim": 4, "position": "none"}), *_UNPATCH],
+                             _PATCHED_EDGES), "wrong_shape", "un", None),
+    "patches_token_size": (_g(_PATCHED + [("pe", "PatchEmbed", {"patch_size": 16, "dim": 32}), *_UNPATCH],
+                              _PATCHED_EDGES), "wrong_shape", "un", None),
+    "patches_class_token": (_g(_PATCHED + [("pe", "PatchEmbed", {"patch_size": 16, "dim": 4, "cls_token": True}), *_UNPATCH],
+                               _PATCHED_EDGES), "wrong_shape", "un", None),
+    "patches_rows": (_g([("in", "Input", {"shape": [3, 32, 96]}), ("pe", "PatchEmbed", {"patch_size": 16, "dim": 4, "position": "none"}),
+                         ("un", "Unpatchify", {"patch_size": 2, "channels": 1, "rows": 5}), ("fc", "Linear", {"out_features": 10}), _OUT],
+                        [["in", "pe"], ["pe", "un"], ["un", "fc"], ["fc", "out"]]), "wrong_shape", "un", None),
+    # 27.12: the same dead end elsewhere — a problem that came without a single button
+    "patches_strip": (_g([("in", "Input", {"shape": [12, 16]}), ("un", "Unpatchify", {}), ("fc", "Linear", {"out_features": 10}), _OUT],
+                         [["in", "un"], ["un", "fc"], ["fc", "out"]]), "wrong_shape", "un", None),
+    "patches_picture": (_g([("in", "Input", {"shape": [3, 32, 96]}), ("un", "Unpatchify", {}), ("fc", "Linear", {"out_features": 10}), _OUT],
+                           [["in", "un"], ["un", "fc"], ["fc", "out"]]), "no_auto_transform", "un", ("in", "un")),
+    "heads_block": (_g([("in", "Input", {"shape": [1, 28, 28]}), ("att", "AttentionBlock", {}), ("fc", "Linear", {"out_features": 10}), _OUT],
+                       [["in", "att"], ["att", "fc"], ["fc", "out"]]), "not_divisible", "att", None),
+    "heads_rope": (_g([("in", "Input", {"shape": [10, 30]}), ("att", "GQAttention", {}), ("fc", "Linear", {"out_features": 10}), _OUT],
+                      [["in", "att"], ["att", "fc"], ["fc", "out"]]), "not_divisible", "att", None),
+    "vae_picture": (_g([("in", "Input", {"shape": [1, 28, 28]}), ("enc", "VAEEncoder", {"block_channels": [32, 32, 32, 32], "layers_per_block": 1}),
+                        ("fc", "Linear", {"out_features": 10}), _OUT], [["in", "enc"], ["enc", "fc"], ["fc", "out"]]), "wrong_shape", "enc", None),
+    "odd_code": (_g([("in", "Input", {"shape": [1, 28, 28]}), ("fc", "Linear", {"out_features": 15}), ("vae", "Reparameterize", {}),
+                     ("head", "Linear", {"out_features": 10}), _OUT],
+                    [["in", "fc"], ["fc", "vae"], ["vae", "head"], ["head", "out"]]), "wrong_shape", "vae", None),
     "not_divisible": (_g([("in", "Input", {"shape": [10, 30]}), ("att", "MultiheadAttention", {"num_heads": 4}),
                           ("fc", "Linear", {"out_features": 10}), _OUT], [["in", "att"], ["att", "fc"], ["fc", "out"]]),
                       "not_divisible", "att", None),
@@ -6523,6 +6553,123 @@ def test_stage39_wiring_checks():
     print("[stage39] PredictClean before the Output, inputs in the wrong order and an AdaLayerNorm on a picture are told and fixed")
 
 
+def test_patches_that_are_not_a_square_are_put_together():
+    """27.12 (the author's network: a 32×96 sequence into a Patch embedding, then an Unpatchify that takes a square
+    only, with no fix offered) — patches go back together as a rectangle; the problem offers several ways out, two of
+    them a converter on a connection, and each one works; with a position table "auto" finds the square picture by
+    itself; and a network that does not build still tells what each of its connections does."""
+    from mlconstructor.i18n import language
+
+    # cut 32×96 into 2×6 patches and put them back: the very same picture
+    G = mlc.gen_modules
+    img = torch.randn(2, 3, 32, 96)
+    tokens = img.reshape(2, 3, 2, 16, 6, 16).permute(0, 2, 4, 3, 5, 1).reshape(2, 12, 16 * 16 * 3)
+    assert torch.equal(G.Unpatchify(16, 3, rows=2)(tokens), img)
+    assert "rows" not in G.Unpatchify(2, 4).config  # a square one is exported as before
+    # the author's network: what happened is said, and every way out works
+    spec = _broken("patches_rectangle")
+    d = mlc.diagnose(spec)
+    (p,) = d.problems
+    assert "12 patches do not form a square: that takes 9 or 16" in p.message and "Rows of patches" in p.todo, p
+    assert [f.label for f in p.fixes] == [
+        "Put the patches together as 2×6, the way “pe” cut them",
+        "Set the connection att → pe to “Fold into an image (C×H×W)” (3×32×32)",
+        "Set the connection pe → un to “Learnable projection” (16×4)"], p.fixes
+    shapes = []
+    for f in p.fixes:
+        after = mlc.diagnose(mlc.apply_fix(spec, f.model_dump()))
+        assert after.ok and after.build is not None and after.edges == [], (f.label, after.problems)
+        shapes.append({s.id: s.out_shape for s in after.build.layers}["un"])
+    assert shapes == [[1, 4, 12], [1, 4, 4], [1, 8, 8]], shapes
+    with language("ru"):
+        (ru,) = mlc.diagnose(spec).problems
+    assert ru.fixes[0].label == "Собрать патчи прямоугольником 2×6 — так их порезал “pe”", ru.fixes
+    assert "их 12, а нужно 9 или 16" in ru.message, ru.message
+    # no build, yet the connections tell what they do: here "auto" made the picture that gives 2×6 patches
+    assert d.build is None
+    told = {(e.source, e.target): e for e in d.edges}
+    e = told[("att", "pe")]
+    assert e.transform == "to_image" and e.auto and e.label == "→ 1×32×96" and e.in_shape == [32, 96] and e.out_shape == [1, 32, 96], e
+    assert ("pe", "un") not in told and told[("in", "att")].label == "rows", told  # nothing is known past the problem
+    # the same connections as the build tells them, weights included (a projection's are counted from its shapes)
+    fixed = mlc.apply_fix(spec, p.fixes[2].model_dump())
+    build = mlc.diagnose(fixed).build
+    fixed.nodes.append(type(fixed.nodes[0])(id="loose", type="Linear", params={"out_features": 3}))  # breaks the build only
+    broken = mlc.diagnose(fixed)
+    assert broken.build is None and [x.model_dump() for x in broken.edges] == [x.model_dump() for x in build.edges], broken.edges
+    assert next(x for x in broken.edges if x.source == "pe").num_params == 12 * 4 * 64 + 64
+    # with a position table only a square grid will do, and "auto" goes on until it finds one
+    table = _g(_PATCHED + [("pe", "PatchEmbed", {"patch_size": 16, "dim": 4}), *_UNPATCH], _PATCHED_EDGES)
+    d = mlc.diagnose(table)
+    e = next(x for x in d.build.edges if x.target == "pe")
+    assert d.ok and e.auto and e.out_shape == [3, 32, 32], d
+    assert mlc.run_once(table).finite
+    # tokens of another size: the layer before sets it — and when they are no square either, one button settles both
+    d = mlc.diagnose(_broken("patches_token_size"))
+    assert [f.label for f in d.problems[0].fixes] == [
+        "Make the tokens of “pe” 4 numbers long", "Set the connection pe → un to “Learnable projection” (4×4)",
+        "Set “Image channels” to 8"], d.problems[0].fixes
+    both = _g(_PATCHED + [("pe", "PatchEmbed", {"patch_size": 16, "dim": 32, "position": "none"}), *_UNPATCH], _PATCHED_EDGES)
+    fixes = mlc.diagnose(both).problems[0].fixes
+    assert [f.label for f in fixes] == [
+        "Make the tokens of “pe” 4 numbers long, and put the patches together as 2×6",
+        "Set the connection pe → un to “Learnable projection” (16×4)",
+        "Set “Image channels” to 8, and put the patches together as 2×6"], fixes
+    assert all(mlc.diagnose(mlc.apply_fix(both, f.model_dump())).ok for f in fixes)
+    # a rectangle in the exported script: the same numbers
+    code = mlc.generate_pytorch(mlc.apply_fix(spec, p.fixes[0].model_dump()))
+    assert "Unpatchify(patch=2, channels=1, rows=2)" in code, code
+    ns: dict = {"__name__": "exported"}
+    exec(compile(code, "exported", "exec"), ns)
+    assert torch.equal(ns["Unpatchify"](16, 3, rows=2)(tokens), img)
+    print("[27.12] patches that are not a square: a rectangle, another picture above or a projection — each works; "
+          "auto finds the square by itself; connections tell what they do without a build")
+
+
+#: 27.12 — layers whose data has to be made for them (a volume, a timestep, three planes and points): no button makes it
+_MADE_FOR = {"Conv3d", "TimestepEmbedding", "TriplaneSample", "TriplaneUpsample"}
+
+
+def test_no_layer_leaves_you_without_a_button():
+    """27.12 — a head count that does not divide, a 28×28 picture into a VAE encoder, a picture or a strip of patches into
+    an Unpatchify: each says what is wrong *and* offers ways out that work. And over the whole palette: a layer with its
+    default settings, after a vector, a sequence or a picture, either works or comes with at least one button."""
+    def labels(name):
+        spec = _broken(name)
+        fixes = mlc.diagnose(spec).problems[0].fixes
+        for f in fixes:
+            after = mlc.apply_fix(spec, f.model_dump())
+            assert mlc.diagnose(after).ok and mlc.run_once(after).finite, (name, f.label)
+        return [f.label for f in fixes]
+
+    assert labels("heads_block") == ["Set “Heads” to 7 (28 ÷ 7 = 4 numbers per head)", "Set “Heads” to 14 (28 ÷ 14 = 2 numbers per head)"]
+    assert labels("heads_rope") == ["Set the head size to 8"]  # 3 and 5 divide 30, but not by the 2 key/value heads
+    assert labels("vae_picture") == ["Set the connection in → enc to “Learnable projection” (1×32×32)"]
+    assert labels("odd_code") == ["Set the connection fc → vae to “Learnable projection” (16)"]
+    assert labels("patches_strip") == ["Put the patches together as 3×4", "Set the connection in → un to “Learnable projection” (16×16)"]
+    assert labels("patches_picture") == ["Insert a PatchEmbed between “in” and “un”: it cuts the picture into 2×2 patches",
+                                         "Set the connection in → un to “Reshape (same values)” (576×16)"]
+    # a picture cut and put back: the very same size, whatever its sides
+    spec = _broken("patches_picture")
+    after = mlc.apply_fix(spec, mlc.diagnose(spec).problems[0].fixes[0].model_dump())
+    assert {s.id: s.out_shape for s in mlc.diagnose(after).build.layers}["un"] == [4, 32, 96]
+    # the same numbers fill the layer's shape: a reshape, with no weights, before the projection
+    line = _g([("in", "Input", {"shape": [64]}), ("un", "Unpatchify", {}), ("out", "Output", {"any_shape": True})], [["in", "un"], ["un", "out"]])
+    assert [f.label for f in mlc.diagnose(line).problems[0].fixes][0] == "Set the connection in → un to “Reshape (same values)” (4×16)"
+    told = {}
+    count = 0
+    for name in mlc.LAYER_REGISTRY:
+        if name in ("Input", "Output"):
+            continue
+        for shape in ([7], [64], [784], [8, 16], [10, 30], [12, 4], [28, 28], [32, 96], [64, 1, 1], [1, 28, 28], [3, 20, 20], [3, 32, 32], [3, 32, 96]):
+            d = mlc.diagnose(_g([("in", "Input", {"shape": shape}), ("l", name, {}), ("out", "Output", {"any_shape": True})], [["in", "l"], ["l", "out"]]))
+            count += 1
+            if any(not p.fixes for p in d.problems):
+                told.setdefault(name, []).append(shape)
+    assert set(told) <= _MADE_FOR, {k: v for k, v in told.items() if k not in _MADE_FOR}
+    print(f"[27.12] {count} pairs of data and layer: a problem always comes with a button (but for {', '.join(sorted(told))})")
+
+
 def test_lbfgs_cannot_train_a_generative_network():
     """Stage 31 (addition) — L-BFGS needs the same loss at every evaluation, and a generative network draws new
     noise at each: training refuses it with a code (over HTTP too), the editor tells it before training with a
@@ -8388,6 +8535,8 @@ if __name__ == "__main__":
     test_lbfgs_cannot_train_a_generative_network()
     test_moe_balances_its_experts()
     test_stage39_wiring_checks()
+    test_patches_that_are_not_a_square_are_put_together()
+    test_no_layer_leaves_you_without_a_button()
     test_a_slope_of_its_own_trains_what_the_true_one_cannot()
     test_a_layer_with_weights_trains_and_exports()
     test_weights_shapes_and_slopes_are_told()

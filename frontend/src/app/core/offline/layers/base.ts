@@ -67,6 +67,12 @@ export abstract class LayerNode {
     return this.cls.isMerge;
   }
 
+  /** What the setting `name` is called in its field, in the screen's language. */
+  paramLabel(name: string): string {
+    const label = layerParams(this.typeName).find((p) => p.name === name)?.['label'];
+    return typeof label === 'string' && label ? tr(label) : name;
+  }
+
   /** Stage 38 — a number setting outside the range its field shows (a stride of 0, a Dropout's p of 1.5) stops here,
    * named, with a fix (base.py's check_settings). A setting that is not a number at all is left to the layer. */
   checkSettings(): void {
@@ -144,6 +150,11 @@ export abstract class LayerNode {
     return [...shape];
   }
   portExamples(_index: number): Shape[] {
+    return [];
+  }
+  /** 27.12 — shapes near `shape` that this single-input layer takes with its settings, best first: what a learnable
+   * projection on its connection may aim at when nothing simpler fits (base.py's near_shapes). Empty: none known. */
+  nearShapes(_shape: Shape): Shape[] {
     return [];
   }
   outShapePorts(_shapes: Shape[]): Shape {

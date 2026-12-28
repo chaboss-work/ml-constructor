@@ -65,7 +65,7 @@ class GroupNormNode extends LayerNode {
       throw new ShapeError(tr('GroupNorm “{id}”: {c} channels do not split into {g} equal groups', { id: this.id, c, g }), {
         code: 'not_divisible',
         param: 'num_groups',
-        fixes: fx.divisorFixes(this.id, 'num_groups', c, g, ['channel', N_(' per group')]),
+        fixes: fx.divisorFixes(this, 'num_groups', c, g, ['channel', N_(' per group')]),
       });
     return [c, g];
   }

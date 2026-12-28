@@ -610,6 +610,9 @@ class Diagnosis(BaseModel):
     train_issue: Problem | None = None
     #: every node's output shape the graph could work out (upstream of a problem too)
     shapes: dict[str, list[int]] = Field(default_factory=dict)
+    #: 27.12 — what each connection does, as far as the graph could be worked out, when there is no build to tell it:
+    #: a sequence "auto" folded into a picture stays in sight while the problem further down is looked for
+    edges: list[EdgeSummary] = Field(default_factory=list)
 
 
 class CatalogEntryInfo(BaseModel):
